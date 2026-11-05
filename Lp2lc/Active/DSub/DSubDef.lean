@@ -38,11 +38,11 @@ inductive AST : Parameters → Label → UAST where
 | fnPrimitive {P} (tOut : Binder P .typ) (op : P.B → AST P .val) : AST P .val
 
 /-- `{ type Type >: L <: U }` -/
-| TMember {P} (lower upper : AST P .typ) : AST P .typ
+| TOnlyMember {P} (lower upper : AST P .typ) : AST P .typ
 /-- `value.Type`, selecting the sole type member of a stable pure expression. -/
-| TSel {P} (value : AST P .pure) : AST P .typ
+| TOnlySelection {P} (value : AST P .pure) : AST P .typ
 /-- `new { type Type = T }` -/
-| typeDef {P} (typ : AST P .typ) : AST P .val
+| onlyTypeDef {P} (typ : AST P .typ) : AST P .val
 
 | val {P} (this : AST P .val) : AST P .pure
 

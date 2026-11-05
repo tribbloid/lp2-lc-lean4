@@ -50,9 +50,9 @@ private theorem subtype (self upper : CompilerTyp) (context : NatBindings Compil
     (self.subtype upper context).Monotone := by
   intro less more result hFuel h
   induction less generalizing self upper context more result with
-  | zero => cases h
+  | zero => cases honlyTypeDef
   | succ fuel ih =>
-    cases more with
+    cases more withTOnlyMember
     | zero => exact False.elim (Nat.not_succ_le_zero _ hFuel)
     | succ more =>
       replace hFuel := Nat.le_of_succ_le_succ hFuel

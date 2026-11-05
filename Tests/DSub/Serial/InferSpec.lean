@@ -21,16 +21,16 @@ private abbrev shouldYieldType (computation : RecOpt CompilerTyp) (fuel : Nat) (
 end Lp2lc.Active.Util.RecOpt
 
 namespace Tests.DSub.Sanity
-
-namespace Trm
+TOnlySelectionTOnlySelection
+namespace TrmTOnlySelection
 
 open Lp2lc.Active.Util
-open Lp2lc.Active.DSub
-open Lean (toJson)
+open Lp2lc.Active.DSubTOnlyMemberTOnlyMember
+open Lean (toJson)TOnlyMemberTOnlyMember
 
 section pure
 
-#check_failure ((.ref IndexEncoding.SerialProxy.only .same : Pure) : Val)
+#check_failure ((.ref IndexEncoding.SerialPronlyTypeDef .TOnlySelection: Pure) : Val)
 
 #guard astToJson vFalse.asTrm toJson toJson ==
   .arr #["pure", .arr #["val", astToJson vFalse toJson toJson]]
