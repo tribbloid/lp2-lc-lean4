@@ -68,13 +68,15 @@ inductive AST : Parameters → Label → UAST where
 | TMember {P} (name : String) (lower upper : AST P .typ) : AST P .typ
 /-- `p.A`, selecting a named type member through a prepath. -/
 | TSel {P} (value : AST P .pure) (name : String) : AST P .typ
-/-- `type A = T`, with the name supplied by the enclosing `cons`. -/
-| typeDef {P} (typ : AST P .typ) : AST P .member
 
 /-- `p.type`, the singleton type of the value denoted by the path. -/
 | TSingleton {P} (value : AST P .pure) : AST P .typ
+
+/-- `type A = T`, with the name supplied by the enclosing `cons`. -/
+| typeDef {P} (typ : AST P .typ) : AST P .member
 /-- `val a = p`, defining a value member by a prepath. The enclosing `cons` supplies the name. -/
 | pathDef {P} (path : AST P .pure) : AST P .member
+
 /-- `new Object {}` has an empty list of member definitions. -/
 | nil {P} : AST P .members
 /-- `new Object { val a = p; type A = T }` adds the definition of `a` before the remaining definitions. -/
