@@ -31,7 +31,10 @@ mutual
 inductive Binder : Parameters → Label → UAST where
 | private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
 
-/-- Raw gDOT syntax; member names are strings, distinct from family tags. -/
+/-- Raw gDOT syntax; member names are strings, distinct from family tags.
+
+Docstring of each case always starts with Scala code it encodes. If missing, the case is already explained in DSub.
+-/
 inductive AST : Parameters → Label → UAST where
 | TTop {P} : AST P .typ -- Any
 | TBot {P} : AST P .typ -- Nothing
@@ -62,7 +65,6 @@ inductive AST : Parameters → Label → UAST where
 -- Named object definitions; this is the body of `obj`.
 | nil {P} : AST P .members
 | cons {P} (name : String) (member : AST P .member) (rest : AST P .members) : AST P .members
--- TODO: clarify why object types use TAnd over named TField/TMember declarations,
 -- while obj bodies use ordered named definitions; distinguish syntax from typing equivalence.
 | obj {P} (body : Binder P .members) : AST P .val -- ν self. { ... }
 

@@ -24,7 +24,7 @@ extension to System D that supports subtyping semilattice (defined through the o
 
 The original System D_Sub (only supports subtyping tree) was deliberately omitted by gDOT article for being trivial
 
-By default, docstring of each case either starts with Scala code it encodes, or can be found in DTLC.
+Docstring of each case always starts with Scala code it encodes. If missing, the case is already explained in DTLC.
 -/
 inductive AST : Parameters → Label → UAST where
 | TTop {P} : AST P .typ
