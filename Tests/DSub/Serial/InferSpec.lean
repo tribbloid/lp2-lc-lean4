@@ -21,16 +21,16 @@ private abbrev shouldYieldType (computation : RecOpt CompilerTyp) (fuel : Nat) (
 end Lp2lc.Active.Util.RecOpt
 
 namespace Tests.DSub.Sanity
-TOnlySelectionTOnlySelection
-namespace TrmTOnlySelection
+
+namespace Trm
 
 open Lp2lc.Active.Util
-open Lp2lc.Active.DSubTOnlyMemberTOnlyMember
-open Lean (toJson)TOnlyMemberTOnlyMember
+open Lp2lc.Active.DSub
+open Lean (toJson)
 
 section pure
 
-#check_failure ((.ref IndexEncoding.SerialPronlyTypeDef .TOnlySelection: Pure) : Val)
+#check_failure ((.ref IndexEncoding.SerialProxy.only .same : Pure) : Val)
 
 #guard astToJson vFalse.asTrm toJson toJson ==
   .arr #["pure", .arr #["val", astToJson vFalse toJson toJson]]
@@ -123,17 +123,17 @@ namespace InDSub
 section infer
 
 private def selectedReference {n} : Typ n :=
-  .TSel (.ref IndexEncoding.SerialProxy.only .same)
+  .TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)
 
 private def capturedSelection (member : Typ) : CompilerTyp :=
   ⟨0, selectedReference, NatBindings.empty.set 0 ⟨0, member, .empty⟩⟩
 
 private def importedSelection : Trm 1 :=
-  .pure (.val (.typeDef selectedReference))
+  .pure (.val (.onlyTypeDef selectedReference))
 
 private def importedRuntime : ExeBindings :=
-  let own : ExeBindings := NatBindings.empty.set 0 ⟨0, .typeDef .TLit, .empty⟩
-  (NatBindings.empty.set 0 ⟨0, .typeDef Typ.idFn, .empty⟩).set 1 ⟨0, .typeDef selectedReference, own⟩
+  let own : ExeBindings := NatBindings.empty.set 0 ⟨0, .onlyTypeDef .TLit, .empty⟩
+  (NatBindings.empty.set 0 ⟨0, .onlyTypeDef Typ.idFn, .empty⟩).set 1 ⟨0, .onlyTypeDef selectedReference, own⟩
 
 #guard boolType.infer.shouldYieldType 12 Typ.InDSub.boolType
 
@@ -202,7 +202,7 @@ namespace Undecidable
 section typeSelection
 
 -- A function application is a term, not an operand of pure selection.
-#check_failure (Pre.AST.TSel primitiveIdFnOnFalse)
+#check_failure (Pre.AST.TOnlySelection primitiveIdFnOnFalse)
 
 end typeSelection
 

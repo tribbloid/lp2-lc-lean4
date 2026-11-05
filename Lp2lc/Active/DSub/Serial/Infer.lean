@@ -25,8 +25,8 @@ private def freshIndex (index : Nat) (captured context : NatBindings CompilerTyp
 
 /-- An exact member records a reference substitution without replacing it by an abstract bound. -/
 private def memberAlias (index : Nat) : CompilerTyp :=
-  let selected : Typ index := .TSel (.ref IndexEncoding.SerialProxy.only .same)
-  ⟨index, .TMember selected selected, .empty⟩
+  let selected : Typ index := .TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)
+  ⟨index, .TOnlyMember selected selected, .empty⟩
 
 /-- Combine fuel-bounded checks, retaining a conclusive conjunction or disjunction. -/
 private def combine (shortCircuit : Bool) (left right : Rec.Outcome Bool) : Rec.Outcome Bool :=
@@ -42,11 +42,11 @@ private def memberBounds (self : CompilerTyp) (context : NatBindings CompilerTyp
     RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
   match fuel, self.value with
   | 0, _ => .outOfFuel
-  | _ + 1, .TMember lower upper =>
+  | _ + 1, .TOnlyMember lower upper =>
     .yield (some (⟨self.n, lower, self.captured⟩, ⟨self.n, upper, self.captured⟩))
   | _ + 1, .TBot =>
     .yield (some (⟨self.n, .TTop, self.captured⟩, ⟨self.n, .TBot, self.captured⟩))
-  | fuel + 1, .TSel value =>
+  | fuel + 1, .TOnlySelection value =>
     (selectionBounds value self.captured context fuel).flatMap (λ result =>
       match result with
       | some (_, upper) => memberBounds upper context fuel
@@ -57,7 +57,7 @@ private def selectionBounds {n} (value : Pure n) (captured context : NatBindings
     RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
   match fuel, value with
   | 0, _ => .outOfFuel
-  | _ + 1, .val (.typeDef typ) => .yield (some (⟨n, typ, captured⟩, ⟨n, typ, captured⟩))
+  | _ + 1, .val (.onlyTypeDef typ) => .yield (some (⟨n, typ, captured⟩, ⟨n, typ, captured⟩))
   | fuel + 1, .ref _ under =>
     match (captured under.sourceIndex.down).orElse (λ _ => context under.sourceIndex.down) with
     | some typ => memberBounds typ context fuel
@@ -75,7 +75,7 @@ def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .em
     | .TBot, _ => .yield true
     | _, .TTop => .yield true
     | .TLit, .TLit => .yield true
-    | .TMember lower₁ upper₁, .TMember lower₂ upper₂ =>
+    | .TOnlyMember lower₁ upper₁, .TOnlyMember lower₂ upper₂ =>
       combine false
         (subtype ⟨upper.n, lower₂, upper.captured⟩ ⟨self.n, lower₁, self.captured⟩ context fuel)
         (subtype ⟨self.n, upper₁, self.captured⟩ ⟨upper.n, upper₂, upper.captured⟩ context fuel)
@@ -91,7 +91,7 @@ def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .em
     | _, _ =>
       let sameReference :=
         match self.value, upper.value with
-        | .TSel (.ref _ left), .TSel (.ref _ right) =>
+        | .TOnlySelection (.ref _ left), .TOnlySelection (.ref _ right) =>
           (self.captured left.sourceIndex.down).isNone &&
             (upper.captured right.sourceIndex.down).isNone &&
             left.sourceIndex.down == right.sourceIndex.down && (context left.sourceIndex.down).isSome
@@ -99,7 +99,7 @@ def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .em
       if sameReference then .yield true else
       let follow (selected other : CompilerTyp) (widen : Bool) :=
         match selected.value with
-        | .TSel value =>
+        | .TOnlySelection value =>
           (selectionBounds value selected.captured context fuel).flatMap (λ result =>
             match result with
             | some (lower, upper) =>
@@ -153,9 +153,9 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
       | .TTop => .yield (some .TTop)
       | .TBot => .yield (some .TBot)
       | .TLit => .yield (some .TLit)
-      | .TMember lower upper =>
+      | .TOnlyMember lower upper =>
         andThen (visit lower get encoding captured context target names targetCaptures) (λ lower =>
-          (visit upper get encoding captured context target names targetCaptures).map (Option.map (.TMember lower)))
+          (visit upper get encoding captured context target names targetCaptures).map (Option.map (.TOnlyMember lower)))
       | .TFn input (bind output) =>
         andThen (visit input get encoding captured context target names targetCaptures) (λ input =>
           let n := (encoding ▸ P.index).down
@@ -167,8 +167,8 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
             (λ index => if index == fresh then target + 1 else names index)
             (targetCaptures.set (target + 1) alias)).map
               (Option.map (λ output => .TFn input (.mk (λ _ => output)))))
-      | .TSel (.val (.typeDef typ)) => visit typ get encoding captured context target names targetCaptures
-      | .TSel (.ref _ under) =>
+      | .TOnlySelection (.val (.onlyTypeDef typ)) => visit typ get encoding captured context target names targetCaptures
+      | .TOnlySelection (.ref _ under) =>
         let index := (encoding ▸ under.sourceIndex).down
         match captured index with
         | some typ =>
@@ -180,13 +180,13 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
           match imports with
           | some bindings =>
             match bindings index with
-            | some value => follow ⟨value.n, .TSel (.val value.value), .empty⟩ (some value.captured)
+            | some value => follow ⟨value.n, .TOnlySelection (.val value.value), .empty⟩ (some value.captured)
                 context target names targetCaptures
             | none => .yield none
           | none =>
             match context index with
             | some typ => andThen (CompilerTyp.memberBounds typ context fuel) (λ _ =>
-                .yield ((reference target (names index)).map .TSel))
+                .yield ((reference target (names index)).map .TOnlySelection))
             | none => .yield none
       | _ => .yield none
     visit self.value (λ _ => .only) rfl self.captured context target names targetCaptures
@@ -207,7 +207,7 @@ private def functionType (self : CompilerTyp) (context : NatBindings CompilerTyp
   | 0, _ => .outOfFuel
   | _ + 1, .TFn input output => .yield (some ⟨self.n, input, output, self.captured⟩)
   | _ + 1, .TBot => .yield (some ⟨self.n, .TTop, .mk (λ _ => .TBot), self.captured⟩)
-  | fuel + 1, .TSel value =>
+  | fuel + 1, .TOnlySelection value =>
     andThen (CompilerTyp.selectionBounds value self.captured context fuel) (λ (_, upper) =>
       functionType upper context fuel)
   | _ + 1, _ => .yield none
@@ -220,8 +220,8 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Co
   | fuel + 1 =>
     match self with
     | .pure (.val (.lit _)) => .yield (some ⟨n, .TLit, .empty⟩)
-    | .pure (.val (.typeDef typ)) =>
-      (resolveType typ bindings (fuel + 1)).map (Option.map (λ typ => ⟨n, .TMember typ typ, .empty⟩))
+    | .pure (.val (.onlyTypeDef typ)) =>
+      (resolveType typ bindings (fuel + 1)).map (Option.map (λ typ => ⟨n, .TOnlyMember typ typ, .empty⟩))
     | .pure (.val (.fn input body)) =>
       andThen (resolveType input bindings (fuel + 1)) (λ input =>
         let entries := bindings.set (n + 1) ⟨n, input, .empty⟩

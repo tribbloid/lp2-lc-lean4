@@ -50,9 +50,9 @@ private theorem subtype (self upper : CompilerTyp) (context : NatBindings Compil
     (self.subtype upper context).Monotone := by
   intro less more result hFuel h
   induction less generalizing self upper context more result with
-  | zero => cases honlyTypeDef
+  | zero => cases h
   | succ fuel ih =>
-    cases more withTOnlyMember
+    cases more with
     | zero => exact False.elim (Nat.not_succ_le_zero _ hFuel)
     | succ more =>
       replace hFuel := Nat.le_of_succ_le_succ hFuel
@@ -106,7 +106,7 @@ private theorem quoteType (self : CompilerTyp) (imports : Option ExeBindings)
           AST.quoteType.visit imports more (λ a b c d e f => AST.quoteType a b c d e f more)
               node get encoding captured context target names targetCaptures = .yield result := by
         match node with
-        | .TMember lower upper =>
+        | .TOnlyMember lower upper =>
           have hLower := visit lower get encoding
           have hUpper := visit upper get encoding
           simp only [AST.quoteType.visit, andThen, Rec.Outcome.map, Rec.Outcome.flatMap]
@@ -121,12 +121,12 @@ private theorem quoteType (self : CompilerTyp) (imports : Option ExeBindings)
           intro h
           repeat' split at h
           all_goals simp_all [AST.bind, Pre.Binder.mk, -Bool.forall_bool] <;> subst_vars <;> simp_all
-        | .TSel (.val (.typeDef typ)) =>
+        | .TOnlySelection (.val (.onlyTypeDef typ)) =>
           exact visit typ get encoding captured context target names targetCaptures result
-        | .TSel (.val (.lit _))
-        | .TSel (.val (.fn _ _))
-        | .TSel (.val (.fnPrimitive _ _)) => exact id
-        | .TSel (.ref _ _) =>
+        | .TOnlySelection (.val (.lit _))
+        | .TOnlySelection (.val (.fn _ _))
+        | .TOnlySelection (.val (.fnPrimitive _ _)) => exact id
+        | .TOnlySelection (.ref _ _) =>
           intro h
           simp only [AST.quoteType.visit, andThen, Rec.Outcome.flatMap] at h ⊢
           repeat' split at h
@@ -138,7 +138,7 @@ private theorem quoteType (self : CompilerTyp) (imports : Option ExeBindings)
         | .lit _
         | .fn _ _
         | .fnPrimitive _ _
-        | .typeDef _
+        | .onlyTypeDef _
         | .val _
         | .pure _
         | .ref _ _
@@ -231,9 +231,9 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) (validation
           | .lit repr =>
             let value : Val context := op repr
             -- An exact member declaration resolves the result annotation using this literal argument.
-            match infer (.pure (.val (.typeDef (output.apply .only)))) (captured.set (context + 1) argument) validation,
+            match infer (.pure (.val (.onlyTypeDef (output.apply .only)))) (captured.set (context + 1) argument) validation,
                 value.asTrm.infer captured validation with
-            | .yield (some ⟨index, .TMember _ expected, typeCaptures⟩), .yield (some actual) =>
+            | .yield (some ⟨index, .TOnlyMember _ expected, typeCaptures⟩), .yield (some actual) =>
               (actual.subtype ⟨index, expected, typeCaptures⟩ .empty validation).flatMap (λ accepted =>
                 if accepted then run value.asTrm captured else .yield .corrupted)
             | .yield _, .yield _ => .yield .corrupted

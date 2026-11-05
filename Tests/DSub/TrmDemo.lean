@@ -125,10 +125,10 @@ private def ascribed (term : Trm n) (typ : Typ n) : Trm n :=
   .apply (.pure (.val (.fn typ (.mk (λ result => .pure (.ref result .same)))))) term
 
 def boolType : Trm :=
-  .pure (.val (.typeDef .TLit))
+  .pure (.val (.onlyTypeDef .TLit))
 
 def fnType : Trm :=
-  .pure (.val (.typeDef Typ.idFn))
+  .pure (.val (.onlyTypeDef Typ.idFn))
 
 def boundedId : Trm :=
   .pure (.val (.fn Typ.InDSub.boundedMember (.mk (λ value => .pure (.ref value .same)))))
@@ -150,14 +150,14 @@ def selectedFnApplication : Trm :=
 
 def dependentId : Trm :=
   .pure (.val (.fn Typ.InDSub.abstractMember (.mk (λ x =>
-    .pure (.val (.fn (.TSel (.ref x .same)) (.mk (λ value => .pure (.ref value .same)))))))))
+    .pure (.val (.fn (.TOnlySelection (.ref x .same)) (.mk (λ value => .pure (.ref value .same)))))))))
 
 def dependentApplication : Trm :=
   .apply (.apply dependentId boolType) vFalse
 
 def dependentType : Trm :=
   .pure (.val (.fn Typ.InDSub.abstractMember (.mk (λ x =>
-    .pure (.val (.typeDef (.TSel (.ref x .same))))))))
+    .pure (.val (.onlyTypeDef (.TOnlySelection (.ref x .same))))))))
 
 def dependentTypeApplication : Trm :=
   .apply dependentType boolType
@@ -168,7 +168,7 @@ def dependentFnTypeApplication : Trm :=
 def capturedId : Trm :=
   .pure (.val (.fn Typ.InDSub.abstractMember (.mk (λ x =>
     .pure (.val (.fn Typ.InDSub.abstractMember (.mk (λ _ =>
-      .pure (.val (.fn (.TSel (.ref x (.lower .same))) (.mk (λ value =>
+      .pure (.val (.fn (.TOnlySelection (.ref x (.lower .same))) (.mk (λ value =>
         .pure (.ref value .same)))))))))))))
 
 def capturedApplication : Trm :=
@@ -179,7 +179,7 @@ def capturedFnApplication : Trm :=
 
 def boundedDependentId : Trm :=
   .pure (.val (.fn Typ.InDSub.boundedMember (.mk (λ x =>
-    .pure (.val (.fn (.TSel (.ref x .same)) (.mk (λ value =>
+    .pure (.val (.fn (.TOnlySelection (.ref x .same)) (.mk (λ value =>
       ascribed (.pure (.ref value .same)) .TLit))))))))
 
 def boundedDependentApplication : Trm :=
@@ -191,7 +191,7 @@ def applyTypeDef : Trm :=
   .apply boolType vFalse
 
 def wrongMember : Trm :=
-  .apply boundedId (.pure (.val (.typeDef .TTop)))
+  .apply boundedId (.pure (.val (.onlyTypeDef .TTop)))
 
 def wrongSelectedArgument : Trm :=
   .apply selectedId boolType
@@ -208,17 +208,17 @@ namespace Undecidable
 
 /-- Scala's `Negate[T]`, with its lexical variable represented as a pure reference. -/
 def Negate (bound : Typ n) : Typ n :=
-  .TFn (.TMember .TBot bound) (.mk (λ x => .TSel (.ref x .same)))
+  .TFn (.TOnlyMember .TBot bound) (.mk (λ x => .TOnlySelection (.ref x .same)))
 
 def ExpandingBound : Typ n :=
-  .TFn (.TMember .TBot .TTop) (.mk (λ x =>
-    Negate (.TFn (.TMember .TBot (.TSel (.ref x .same))) (.mk (λ y =>
-      Negate (.TSel (.ref y .same)))))))
+  .TFn (.TOnlyMember .TBot .TTop) (.mk (λ x =>
+    Negate (.TFn (.TOnlyMember .TBot (.TOnlySelection (.ref x .same))) (.mk (λ y =>
+      Negate (.TOnlySelection (.ref y .same)))))))
 
 def narrowNegation1 : Trm :=
   .pure (.val (.fn (Negate .TTop) (.mk (λ value =>
     ascribed
-      (.pure (.val (.fn (.TMember .TBot .TLit) (.mk (λ x =>
+      (.pure (.val (.fn (.TOnlyMember .TBot .TLit) (.mk (λ x =>
         .apply (.pure (.ref value (.lower .same))) (.pure (.ref x .same)))))))
       (Negate .TLit)))))
 
@@ -232,11 +232,11 @@ def narrow : Trm :=
 
 /-- The annotated method inside Scala's `expandingSubtypingAccepted` probe. -/
 def expandingSubtyping : Trm :=
-  .pure (.val (.fn (.TMember .TBot ExpandingBound) (.mk (λ x0 =>
-    .pure (.val (.fn (.TSel (.ref x0 .same)) (.mk (λ value =>
+  .pure (.val (.fn (.TOnlyMember .TBot ExpandingBound) (.mk (λ x0 =>
+    .pure (.val (.fn (.TOnlySelection (.ref x0 .same)) (.mk (λ value =>
       ascribed (.pure (.ref value .same))
-        (.TFn (.TMember .TBot (.TSel (.ref x0 (.lower .same)))) (.mk (λ x1 =>
-          Negate (.TSel (.ref x1 .same)))))))))))))
+        (.TFn (.TOnlyMember .TBot (.TOnlySelection (.ref x0 (.lower .same)))) (.mk (λ x1 =>
+          Negate (.TOnlySelection (.ref x1 .same)))))))))))))
 
 -- Scala's disabled cyclicBoundAccepted probe requires recursive objects, outside System DSub.
 

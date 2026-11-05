@@ -22,44 +22,44 @@ namespace InDSub
 variable {n : Nat}
 
 def boolType : Typ n :=
-  .TMember .TLit .TLit
+  .TOnlyMember .TLit .TLit
 
 def fnType : Typ n :=
-  .TMember idFn idFn
+  .TOnlyMember idFn idFn
 
 def boundedMember : Typ n :=
-  .TMember .TBot .TLit
+  .TOnlyMember .TBot .TLit
 
 def lowerBoundedMember : Typ n :=
-  .TMember .TLit .TTop
+  .TOnlyMember .TLit .TTop
 
 def abstractMember : Typ n :=
-  .TMember .TBot .TTop
+  .TOnlyMember .TBot .TTop
 
 def dependentId : Typ n :=
   .TFn abstractMember (.mk (λ x =>
-    .TFn (.TSel (.ref x .same)) (.mk (λ _ => .TSel (.ref x (.lower .same))))))
+    .TFn (.TOnlySelection (.ref x .same)) (.mk (λ _ => .TOnlySelection (.ref x (.lower .same))))))
 
 def dependentType : Typ n :=
   .TFn abstractMember (.mk (λ x =>
-    let selected := .TSel (.ref x .same)
-    .TMember selected selected))
+    let selected := .TOnlySelection (.ref x .same)
+    .TOnlyMember selected selected))
 
 def capturedId : Typ n :=
   .TFn abstractMember (.mk (λ x =>
     .TFn abstractMember (.mk (λ _ =>
-      .TFn (.TSel (.ref x (.lower .same))) (.mk (λ _ =>
-        .TSel (.ref x (.lower (.lower .same)))))))))
+      .TFn (.TOnlySelection (.ref x (.lower .same))) (.mk (λ _ =>
+        .TOnlySelection (.ref x (.lower (.lower .same)))))))))
 
 def boundedDependentId : Typ n :=
   .TFn boundedMember (.mk (λ x =>
-    .TFn (.TSel (.ref x .same)) (.mk (λ _ => .TLit))))
+    .TFn (.TOnlySelection (.ref x .same)) (.mk (λ _ => .TLit))))
 
 def selectedBool : Typ n :=
-  .TSel (.val (.typeDef .TLit))
+  .TOnlySelection (.val (.onlyTypeDef .TLit))
 
 def selectedFn : Typ n :=
-  .TSel (.val (.typeDef idFn))
+  .TOnlySelection (.val (.onlyTypeDef idFn))
 
 end InDSub
 

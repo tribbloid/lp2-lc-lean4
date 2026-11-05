@@ -3,7 +3,7 @@ import «Lp2lc».Active.Parameters
 /-!
 Syntax adapted from [DSub](https://github.com/Blaisorblade/dot-iris/blob/master/theories/DSub/syn/syn.v).
 As in GDOT, `Parameters` supplies bytecode and lexical references; `TLit` generalizes integers.
-Source `typeDef` values replace semantic stamps. The sole type member needs no name or separate path.
+Source `onlyTypeDef` values replace semantic stamps. The sole type member needs no name or separate path.
 -/
 
 namespace Lp2lc.Active.DSub

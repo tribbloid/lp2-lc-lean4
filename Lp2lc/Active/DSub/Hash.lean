@@ -24,9 +24,9 @@ private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index
   | .fn tIn (bind body) =>
     .arr #["lam", visit (body (get P.Next.index)) get sig, visit tIn get sig]
   | .fnPrimitive (bind output) _ => .arr #["primitiveFn", visit (output (get P.Next.index)) get sig]
-  | .TMember lower upper => .arr #["member", visit lower get sig, visit upper get sig]
-  | .TSel value => .arr #["select", visit value get sig]
-  | .typeDef typ => .arr #["typeDef", visit typ get sig]
+  | .TOnlyMember lower upper => .arr #["member", visit lower get sig, visit upper get sig]
+  | .TOnlySelection value => .arr #["select", visit value get sig]
+  | .onlyTypeDef typ => .arr #["typeDef", visit typ get sig]
   | .ref _ under => .arr #["ref", sig (.inl under.sourceIndex)]
   | .val value => .arr #["val", visit value get sig]
   | .pure value => .arr #["pure", visit value get sig]

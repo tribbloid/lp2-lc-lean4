@@ -121,11 +121,11 @@ private def referencedValue : Trm :=
 private def referencedCallee : Trm :=
   .apply referencedValue vFalse
 
-#guard boolType.evalShouldYield 16 (.typeDef .TLit)
+#guard boolType.evalShouldYield 16 (.onlyTypeDef .TLit)
 
-#guard fnType.evalShouldYield 16 (.typeDef Typ.idFn)
+#guard fnType.evalShouldYield 16 (.onlyTypeDef Typ.idFn)
 
-#guard boundedApplication.evalShouldYield 16 (.typeDef .TLit)
+#guard boundedApplication.evalShouldYield 16 (.onlyTypeDef .TLit)
 
 #guard selectedApplication.evalShouldYield 16 vFalse
 
@@ -140,7 +140,7 @@ private def referencedCallee : Trm :=
 
 -- Returned type definitions retain a reference in their source syntax and capture its member value.
 #guard [dependentTypeApplication, dependentFnTypeApplication].all (λ term => decide
-  (term.evalShouldYield 32 (.typeDef (.TSel (.ref IndexEncoding.SerialProxy.only .same)))))
+  (term.evalShouldYield 32 (.onlyTypeDef (.TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)))))
 
 #guard referencedValue.evalShouldYield 1 vFalse (referenceBindings vFalse)
 
