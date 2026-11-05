@@ -92,6 +92,7 @@ Tests/AGENTS.md are not exhaustive.
 - Every permanent (non-temporary) Lean file must be mentioned in its module aggregator with either:
     - an import clause (`import XXX`), or
     - an import comment (`-- import XXX`).
+- When explaining abstract syntax tree (AST) definition, always provide corresponding Scala code as the object-language.
 
 #### Don't
 
