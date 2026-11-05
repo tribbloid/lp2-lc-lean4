@@ -1,14 +1,20 @@
 import «Lp2lc».Active.Parameters
 
 /-!
-Syntax based on [gDOT v1.0](https://github.com/Blaisorblade/dot-iris/blob/v1.0/theories/Dot/syn/syn.v).
-Common cases follow [DSubDef.lean](../DSub/DSubDef.lean) in style and order.
-`Parameters` supplies bytecode and lexical references; paths use the pure-expression family.
-Here `TLit` groups all bytecode values, and unary native `fnPrimitive` values replace the concrete
-Int/Bool operations. Returning function values supports currying. Conditionals use a bytecode
+Source syntax from [Figure 3 of Scala Step-by-Step](https://iris-project.org/pdfs/2020-icfp-dot-final.pdf#page=8)
+and the [gDOT v1.0 mechanization](https://github.com/Blaisorblade/dot-iris/blob/v1.0/theories/Dot/syn/syn.v).
+Common cases follow [DSubDef.lean](../DSub/DSubDef.lean) and [DTLCDef.lean](../DTLC/DTLCDef.lean).
+The `.pure` family encodes prepaths with value and reference bases and chained field selections.
+Both kinds of member labels use strings, as in the mechanization.
+Type definitions contain source types. Section 5.1 uses stamps in a separate semantic syntax.
+
+The mechanization's primitive extension is adapted to the project's bytecode convention.
+`TLit` groups all bytecode values, and unary native `fnPrimitive` values replace the concrete
+Int/Boolean operations. Returning function values supports currying. Conditionals use a bytecode
 predicate to select between `.fn` thunks, then apply only the chosen thunk.
-Type definitions contain source syntax. Guarded reference constructs are commented out below
-until their typing rules are settled. These are syntax declarations, independent of a proof framework.
+
+The guarded forms are recorded below for reference. Section 4 uses them in the typing rules for
+recursive self references and type-member selections.
 -/
 
 namespace Lp2lc.Active.GDOT
@@ -31,15 +37,19 @@ mutual
 inductive Binder : Parameters → Label → UAST where
 | private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
 
-/-- Raw gDOT syntax; member names are strings, distinct from family tags.
+/-- Raw gDOT syntax indexed by lexical context and syntactic family.
 
-Docstring of each case always starts with Scala code it encodes. If missing, the case is already explained in DSub.
+Case docstrings start with the corresponding Scala code. Shared cases are documented in DSub or DTLC.
 -/
 inductive AST : Parameters → Label → UAST where
-| TTop {P} : AST P .typ -- Any
-| TBot {P} : AST P .typ -- Nothing
-| TAnd {P} (left right : AST P .typ) : AST P .typ -- &, With
-| TOr {P} (left right : AST P .typ) : AST P .typ -- |
+/-- `Any`, the top type. -/
+| TTop {P} : AST P .typ
+/-- `Nothing`, the bottom type. -/
+| TBot {P} : AST P .typ
+/-- `S & T`, the intersection of two types. -/
+| TAnd {P} (left right : AST P .typ) : AST P .typ
+/-- `S | T`, the union of two types. -/
+| TOr {P} (left right : AST P .typ) : AST P .typ
 
 | TLit {P} : AST P .typ -- primitive bytecode
 | lit {P} (repr : P.B) : AST P .val
@@ -49,30 +59,35 @@ inductive AST : Parameters → Label → UAST where
 -- A unary primitive may return another function value, so application supports currying.
 | fnPrimitive {P} (tOut : Binder P .typ) (op : P.B → AST P .val) : AST P .val
 
--- Recursive types bind self; singleton types select the type inhabited by one path.
+/-- `trait R { self => type A; val a: self.A }` illustrates the self binder in `μ self. T`. -/
 | TRec {P} (body : Binder P .typ) : AST P .typ -- μ x. T
 
+/-- `{ val a: T }`, a type declaring a named value member. -/
 | TField {P} (name : String) (typ : AST P .typ) : AST P .typ
 /-- `{ type A >: L <: U }` -/
 | TMember {P} (name : String) (lower upper : AST P .typ) : AST P .typ
-/-- `value.A`, selecting a named type member of a stable pure expression. -/
+/-- `p.A`, selecting a named type member through a prepath. -/
 | TSel {P} (value : AST P .pure) (name : String) : AST P .typ
 /-- `type A = T`, with the name supplied by the enclosing `cons`. -/
 | typeDef {P} (typ : AST P .typ) : AST P .member
 
-| TSingleton {P} (value : AST P .pure) : AST P .typ -- xx.type
+/-- `p.type`, the singleton type of the value denoted by the path. -/
+| TSingleton {P} (value : AST P .pure) : AST P .typ
+/-- `val a = p`, defining a value member by a prepath. The enclosing `cons` supplies the name. -/
 | pathDef {P} (path : AST P .pure) : AST P .member
--- Named object definitions; this is the body of `obj`.
+/-- `new Object {}` has an empty list of member definitions. -/
 | nil {P} : AST P .members
+/-- `new Object { val a = p; type A = T }` adds the definition of `a` before the remaining definitions. -/
 | cons {P} (name : String) (member : AST P .member) (rest : AST P .members) : AST P .members
--- while obj bodies use ordered named definitions; distinguish syntax from typing equivalence.
+/-- `new Object { self => type A = Int; val a: self.A = 0 }` binds self in the ordered member definitions. -/
 | obj {P} (body : Binder P .members) : AST P .val -- ν self. { ... }
 
 | val {P} (this : AST P .val) : AST P .pure
 
-/-- Lexical references are pure expressions and may occur in type selections. -/
+/-- `x`, a lexical reference that can serve as the base of a type selection. -/
 | ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
 
+/-- `p.a`, a field selection that extends a prepath. -/
 | pathSel {P} (base : AST P .pure) (name : String) : AST P .pure
 
 -- Reference forms are disabled until their typing rules are settled.
@@ -84,6 +99,7 @@ inductive AST : Parameters → Label → UAST where
 
 | pure {P} (this : AST P .pure) : AST P .trm
 | apply {P} (fn arg : AST P .trm) : AST P .trm
+/-- `e.a`, a term-level field projection whose receiver can be any term. -/
 | proj {P} (base : AST P .trm) (name : String) : AST P .trm
 
 end
