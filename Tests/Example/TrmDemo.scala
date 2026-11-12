@@ -209,6 +209,14 @@ object TrmDemo extends Preamble {
     }
 
     object Undecidable {
+
+      /*  TODO: this contains specific example for DSub, DOT et al.
+      what about the older undecidability example for System FSub, proposed by Pierce in the article:
+        "Bounded quantification is undecidable"? Can this example be:
+          - expressed as Scala code?
+          - encoded as DSub AST in lean and cause Trm.infer to run out of fuel?
+       */
+
       /* DONE: Add Scala examples illustrating undecidable subtyping.
 
         Use the bounded-quantification encoding in Hu and Lhotak, Sections 4.2-4.7:

@@ -81,6 +81,7 @@ inductive AST : Parameters → Label → UAST where
 | nil {P} : AST P .members
 /-- `new Object { val a = p; type A = T }` adds the definition of `a` before the remaining definitions. -/
 | cons {P} (name : String) (member : AST P .member) (rest : AST P .members) : AST P .members
+
 /-- `new Object { self => type A = Int; val a: self.A = 0 }` binds self in the ordered member definitions. -/
 | obj {P} (body : Binder P .members) : AST P .val -- ν self. { ... }
 
