@@ -233,6 +233,21 @@ object TrmDemo extends Preamble {
 
       import scala.compiletime.testing.typeChecks
 
+      private object __DepFnRemark {
+
+        // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
+        type DepId1[T] = (x: T) => x.type
+
+        type DepId2 = [T] =>> ((x: T) => x.type)
+
+        // ... to avoid this, declare it as a structural type instead.
+        type ActualDepId1[-T] = { def apply(x: T): x.type }
+
+        trait ActualDepId2[-T] {
+          def apply(x: T): x.type
+        }
+      }
+
       // Bounded quantification selects x.Type from a structural member, as in Hu and Lhotak's encoding.
       type Negate[T] = (x: { type Type <: T }) => x.Type
 
