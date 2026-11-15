@@ -233,11 +233,11 @@ object TrmDemo extends Preamble {
 
       import scala.compiletime.testing.typeChecks
 
-/**
-  * WARNING: All the following dependent function types/terms should use structural typing. 
-  * 
-  * The reason is explained in this object
-  */
+      /**
+        * WARNING: All the following dependent function types/terms should use structural typing.
+        *
+        * The reason is explained in this object
+        */
       private object __DepFnRemark {
 
         // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
@@ -253,48 +253,53 @@ object TrmDemo extends Preamble {
         }
       }
 
+      private type SelfSub[+T] = { type Self >: Nothing <: T }
+      private type StepFn[S, Step[_]] = { def apply(v: S): Step[S] }
+      private type DivergeFn[L, Step[_]] = { def apply(x0: SelfSub[L]): StepFn[x0.Self, Step] }
+
       private object __AltForms1 {
 
         // Top type for objects carrying the single type member `Self`
-        type Tag = { type Self >: Nothing <: Any }
+        type Tag = SelfSub[Any]
+        private type Step[S] = { def apply(v: SelfSub[S]): { type Self >: S <: Any } }
 
         // The Ghelli-Pierce template type in System DSub:
         // Given a tag `u`, returns a structural type whose lower bound is a dependent
         // function from `v` (where v.Self <: u.Self) to a type lower-bounded by `u.Self`.
-        type Loop = (u: Tag) => {
-          type Self >: ((v: { type Self >: Nothing <: u.Self }) => { type Self >: u.Self <: Any }) <: Any
+        type Loop = {
+          def apply(u: Tag): { type Self >: Step[u.Self] <: Any }
         }
 
         // A pure curried identity function `(x0) => (v) => v`.
         // Type checking `v` against the expected return type forces the compiler to decide:
         //   x0.Self <: (x1: { type Self >: Nothing <: x0.Self }) => { type Self >: x0.Self <: Any }
         // In Scala 3, compiling this triggers: "Recursion limit exceeded"
-        val divergeLower: (x0: { type Self >: Nothing <: Loop }) =>
-          (v: x0.Self) =>
-            (x1: { type Self >: Nothing <: x0.Self }) => { type Self >: x0.Self <: Any } =
-          (x0: { type Self >: Nothing <: Loop }) =>
-            (v: x0.Self) => v
+        val divergeLower: DivergeFn[Loop, Step] = new {
+          def apply(x0: SelfSub[Loop]): StepFn[x0.Self, Step] = new {
+            def apply(v: x0.Self): Step[x0.Self] = v
+          }
+        }
       }
 
       private object __AltForms2 {
 
-        type Tag = { type Self >: Nothing <: Any }
+        type Tag = SelfSub[Any]
+        private type Step[S] = {
+          def apply(v: SelfSub[S]): { def apply(w: SelfSub[S]): Nothing }
+        }
 
         // Contravariant negation using only dependent function domains and upper bounds:
-        type LoopUpper = (u: Tag) =>
-          (k: {
-            type Self >: Nothing <: ((v: { type Self >: Nothing <: u.Self }) =>
-              (w: { type Self >: Nothing <: u.Self }) => Nothing)
-          }) => Nothing
+        type LoopUpper = {
+          def apply(u: Tag): { def apply(k: SelfSub[Step[u.Self]]): Nothing }
+        }
 
         // Diverges by alternating between unfolding `x0.Self` and contravariant
         // domain checks on `k` and `w`:
-        val divergeUpper: (x0: { type Self >: Nothing <: LoopUpper }) =>
-          (v: x0.Self) =>
-            (x1: { type Self >: Nothing <: x0.Self }) =>
-              (w: { type Self >: Nothing <: x0.Self }) => Nothing =
-          (x0: { type Self >: Nothing <: LoopUpper }) =>
-            (v: x0.Self) => v
+        val divergeUpper: DivergeFn[LoopUpper, Step] = new {
+          def apply(x0: SelfSub[LoopUpper]): StepFn[x0.Self, Step] = new {
+            def apply(v: x0.Self): Step[x0.Self] = v
+          }
+        }
       }
 
       // Bounded quantification selects x.Type from a structural member, as in Hu and Lhotak's encoding.
