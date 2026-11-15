@@ -233,6 +233,11 @@ object TrmDemo extends Preamble {
 
       import scala.compiletime.testing.typeChecks
 
+/**
+  * WARNING: All the following dependent function types/terms should use structural typing. 
+  * 
+  * The reason is explained in this object
+  */
       private object __DepFnRemark {
 
         // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
@@ -246,6 +251,50 @@ object TrmDemo extends Preamble {
         trait ActualDepId2[-T] {
           def apply(x: T): x.type
         }
+      }
+
+      private object __AltForms1 {
+
+        // Top type for objects carrying the single type member `Self`
+        type Tag = { type Self >: Nothing <: Any }
+
+        // The Ghelli-Pierce template type in System DSub:
+        // Given a tag `u`, returns a structural type whose lower bound is a dependent
+        // function from `v` (where v.Self <: u.Self) to a type lower-bounded by `u.Self`.
+        type Loop = (u: Tag) => {
+          type Self >: ((v: { type Self >: Nothing <: u.Self }) => { type Self >: u.Self <: Any }) <: Any
+        }
+
+        // A pure curried identity function `(x0) => (v) => v`.
+        // Type checking `v` against the expected return type forces the compiler to decide:
+        //   x0.Self <: (x1: { type Self >: Nothing <: x0.Self }) => { type Self >: x0.Self <: Any }
+        // In Scala 3, compiling this triggers: "Recursion limit exceeded"
+        val divergeLower: (x0: { type Self >: Nothing <: Loop }) =>
+          (v: x0.Self) =>
+            (x1: { type Self >: Nothing <: x0.Self }) => { type Self >: x0.Self <: Any } =
+          (x0: { type Self >: Nothing <: Loop }) =>
+            (v: x0.Self) => v
+      }
+
+      private object __AltForms2 {
+
+        type Tag = { type Self >: Nothing <: Any }
+
+        // Contravariant negation using only dependent function domains and upper bounds:
+        type LoopUpper = (u: Tag) =>
+          (k: {
+            type Self >: Nothing <: ((v: { type Self >: Nothing <: u.Self }) =>
+              (w: { type Self >: Nothing <: u.Self }) => Nothing)
+          }) => Nothing
+
+        // Diverges by alternating between unfolding `x0.Self` and contravariant
+        // domain checks on `k` and `w`:
+        val divergeUpper: (x0: { type Self >: Nothing <: LoopUpper }) =>
+          (v: x0.Self) =>
+            (x1: { type Self >: Nothing <: x0.Self }) =>
+              (w: { type Self >: Nothing <: x0.Self }) => Nothing =
+          (x0: { type Self >: Nothing <: LoopUpper }) =>
+            (v: x0.Self) => v
       }
 
       // Bounded quantification selects x.Type from a structural member, as in Hu and Lhotak's encoding.
@@ -263,6 +312,10 @@ object TrmDemo extends Preamble {
 
       // Ghelli's finite bound contains nested quantification and contravariant occurrences of selected types.
       type ExpandingBound = (x: { type Type }) => Negate[(y: { type Type <: x.Type }) => Negate[y.Type]]
+
+      // def expandingSubtyping(x0: { type Type <: ExpandingBound })(value: x0.Type): (x1: {
+      //   type Type <: x0.Type
+      // }) => Negate[x1.Type] = value
 
       // Full F<: subtype search repeats the query with x1.Type in place of x0.Type, under x1.Type <: x0.Type,
       // adding another binding each time. Scala 3.10.0 instead reports a type mismatch for this translation.
