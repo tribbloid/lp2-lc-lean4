@@ -208,6 +208,26 @@ object TrmDemo extends Preamble {
       checkTyping("dependentId(boolType)(boolType)", false)
     }
 
+    /**
+      * WARNING: All the following dependent function types/terms should use structural typing.
+      *
+      * The reason is explained in this object
+      */
+    private object __DepFnRemark {
+
+      // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
+      type DepId1[T] = (x: T) => x.type
+
+      type DepId2 = [T] =>> ((x: T) => x.type)
+
+      // ... to avoid this, declare it as a structural type instead.
+      type ActualDepId1[-T] = { def apply(x: T): x.type }
+
+      trait ActualDepId2[-T] {
+        def apply(x: T): x.type
+      }
+    }
+
     object Undecidable {
 
       /*  TODO: this contains specific example for DSub, DOT et al.
@@ -233,74 +253,57 @@ object TrmDemo extends Preamble {
 
       import scala.compiletime.testing.typeChecks
 
-      /**
-        * WARNING: All the following dependent function types/terms should use structural typing.
-        *
-        * The reason is explained in this object
-        */
-      private object __DepFnRemark {
-
-        // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
-        type DepId1[T] = (x: T) => x.type
-
-        type DepId2 = [T] =>> ((x: T) => x.type)
-
-        // ... to avoid this, declare it as a structural type instead.
-        type ActualDepId1[-T] = { def apply(x: T): x.type }
-
-        trait ActualDepId2[-T] {
-          def apply(x: T): x.type
-        }
-      }
-
       private type SelfSub[+T] = { type Self >: Nothing <: T }
+      private type SelfSup[-T] = { type Self >: T <: Any }
+      private trait Neg[-S] { def apply(w: S): Nothing }
       private type StepFn[S, Step[_]] = { def apply(v: S): Step[S] }
       private type DivergeFn[L, Step[_]] = { def apply(x0: SelfSub[L]): StepFn[x0.Self, Step] }
 
-      private object __AltForms1 {
+      // private object __AltForms1 {
 
-        // Top type for objects carrying the single type member `Self`
-        type Tag = SelfSub[Any]
-        private type Step[S] = { def apply(v: SelfSub[S]): { type Self >: S <: Any } }
+      //   // Top type for objects carrying the single type member `Self`
+      //   type Tag = SelfSub[Any]
+      //   type Step[S] = { def apply(x1: SelfSub[S]): Neg[Loop[Tag]] }
 
-        // The Ghelli-Pierce template type in System DSub:
-        // Given a tag `u`, returns a structural type whose lower bound is a dependent
-        // function from `v` (where v.Self <: u.Self) to a type lower-bounded by `u.Self`.
-        type Loop = {
-          def apply(u: Tag): { type Self >: Step[u.Self] <: Any }
-        }
+      //   // Beyond pure DSub: Scala does not narrow dependent method parameter `u` from `Tag`,
+      //   // so expansive contravariant inheritance via `Neg[-S]` and lower-bounded `SelfSup[U]`
+      //   // is used to grow `{ type Self >: U <: Any }` on each double-negation unfolding.
+      //   trait Loop[U] extends Neg[Neg[Loop[SelfSup[U]]]] {
+      //     def apply(u: Tag): SelfSup[U]
+      //   }
 
-        // A pure curried identity function `(x0) => (v) => v`.
-        // Type checking `v` against the expected return type forces the compiler to decide:
-        //   x0.Self <: (x1: { type Self >: Nothing <: x0.Self }) => { type Self >: x0.Self <: Any }
-        // In Scala 3, compiling this triggers: "Recursion limit exceeded"
-        val divergeLower: DivergeFn[Loop, Step] = new {
-          def apply(x0: SelfSub[Loop]): StepFn[x0.Self, Step] = new {
-            def apply(v: x0.Self): Step[x0.Self] = v
-          }
-        }
-      }
+      //   // Checking `v: x0.Self` (bounded above by `Loop[Tag]`) against `Neg[Loop[Tag]]`
+      //   // triggers "Recursion limit exceeded." during subtype checking.
+      //   val divergeLower: DivergeFn[Loop[Tag], Step] = new {
+      //     def apply(x0: SelfSub[Loop[Tag]]): StepFn[x0.Self, Step] = new {
+      //       def apply(v: x0.Self): Step[x0.Self] = new {
+      //         def apply(x1: SelfSub[x0.Self]): Neg[Loop[Tag]] = v
+      //       }
+      //     }
+      //   }
+      // }
 
-      private object __AltForms2 {
+      // private object __AltForms2 {
 
-        type Tag = SelfSub[Any]
-        private type Step[S] = {
-          def apply(v: SelfSub[S]): { def apply(w: SelfSub[S]): Nothing }
-        }
+      //   type Tag = SelfSub[Any]
+      //   type Step[S] = Neg[LoopUpper[S]]
 
-        // Contravariant negation using only dependent function domains and upper bounds:
-        type LoopUpper = {
-          def apply(u: Tag): { def apply(k: SelfSub[Step[u.Self]]): Nothing }
-        }
+      //   // Expansive contravariant inheritance using upper-bounded `SelfSub[U]`:
+      //   trait LoopUpper[U] extends Neg[Step[SelfSub[U]]] {
+      //     def apply(k: Step[SelfSub[U]]): Nothing
+      //   }
 
-        // Diverges by alternating between unfolding `x0.Self` and contravariant
-        // domain checks on `k` and `w`:
-        val divergeUpper: DivergeFn[LoopUpper, Step] = new {
-          def apply(x0: SelfSub[LoopUpper]): StepFn[x0.Self, Step] = new {
-            def apply(v: x0.Self): Step[x0.Self] = v
-          }
-        }
-      }
+      //   // Leaving `[U]` uninferred on `applyStep(v, v)` forces constraint solving for
+      //   // `x0.Self <: LoopUpper[?U]` and `x0.Self <: Step[?U]`,
+      //   // triggering "Recursion limit exceeded." during type inference and subtyping.
+      //   private def applyStep[U](v: LoopUpper[U], w: Step[U]): Nothing = w(v)
+
+      //   val divergeUpper: DivergeFn[LoopUpper[Tag], Step] = new {
+      //     def apply(x0: SelfSub[LoopUpper[Tag]]): StepFn[x0.Self, Step] = new {
+      //       def apply(v: x0.Self): Step[x0.Self] = applyStep(v, v)
+      //     }
+      //   }
+      // }
 
       // Bounded quantification selects x.Type from a structural member, as in Hu and Lhotak's encoding.
       type Negate[T] = (x: { type Type <: T }) => x.Type
@@ -318,10 +321,6 @@ object TrmDemo extends Preamble {
       // Ghelli's finite bound contains nested quantification and contravariant occurrences of selected types.
       type ExpandingBound = (x: { type Type }) => Negate[(y: { type Type <: x.Type }) => Negate[y.Type]]
 
-      // def expandingSubtyping(x0: { type Type <: ExpandingBound })(value: x0.Type): (x1: {
-      //   type Type <: x0.Type
-      // }) => Negate[x1.Type] = value
-
       // Full F<: subtype search repeats the query with x1.Type in place of x0.Type, under x1.Type <: x0.Type,
       // adding another binding each time. Scala 3.10.0 instead reports a type mismatch for this translation.
       val expandingSubtypingAccepted: false = typeChecks("""
@@ -338,5 +337,7 @@ object TrmDemo extends Preamble {
         }
       """)
     }
+
+    object Undecidable_SysFSub {}
   }
 }
