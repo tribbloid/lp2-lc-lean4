@@ -338,6 +338,31 @@ object TrmDemo extends Preamble {
       """)
     }
 
-    object Undecidable_SysFSub {}
+    object Undecidable_SysFSub {
+
+      import scala.compiletime.testing.typeChecks
+
+      type TypeSub[+T] = { type Type >: Nothing <: T }
+
+      // Structural encoding of F<: negation `∀(X <: T). X`, following `__DepFnRemark`.
+      type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
+
+      // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
+      def narrow(value: Negate[Any]): Negate[Boolean] = value
+
+      // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
+      type ExpandingBound = {
+        def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
+      }
+
+      // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
+      // introduces `x1.Type <: x0.Type` and reduces to `x1.Type <: ∀(X2 <: x1.Type). ¬X2`, diverging.
+      // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
+      val expandingSubtypingAccepted: false = typeChecks("""
+      def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
+        def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+      } = value
+      """)
+    }
   }
 }
