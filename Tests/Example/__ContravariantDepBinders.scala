@@ -1,5 +1,6 @@
 package Example
 
+import scala.annotation.unchecked.uncheckedVariance
 import scala.compiletime.testing.typeChecks
 
 /*
@@ -9,11 +10,12 @@ import scala.compiletime.testing.typeChecks
 
   Baseline (function argument):
   - `{ def apply(x: Z): x.A }` and `trait F[-Z <: HasA] { def apply(x: Z): x.A }` accept `-Z`.
-  - By contrast, the arrow shorthand `(x: Z) => x.A` desugars to `(Z => Z#A) { def apply(x: Z): x.A }`,
-    placing `Z` in the covariant return slot `Z#A` and failing `-Z` variance checking.
+  - By contrast, the monomorphic arrow `(x: Z) => x.A` desugars to
+    `(Z => Z#A) { def apply(x: Z): x.A }`, placing `Z` in the covariant return slot `Z#A`
+    and failing `-Z` variance checking.
 
-  Cases are ordered from callable parameter variants to non-parameter binders (self-types and
-  upper-bounded type-parameter encodings), followed by qualified caveat cases.
+  Cases progress from simpler callable parameter forms to more expressive type-system features,
+  followed by qualified caveat cases.
  */
 object __ContravariantDepBinders {
 
@@ -34,34 +36,39 @@ object __ContravariantDepBinders {
     val y: x.A
   }
 
-  def checkContra[F[-_ <: HasA]]: F[HasA] <:< F[HasInt] = summon[F[HasA] <:< F[HasInt]]
+  type StructPair[+X <: HasA] = {
+    val x: X
+    val y: x.A
+  }
 
-  // Baseline quirk: Scala 3's dependent function arrow `=>` rejects `-Z`.
-  val depFnArrowRejectsContra: false = typeChecks("""
-    import Example.__ContravariantDepBinders.HasA
-    type F[-Z <: HasA] = (x: Z) => x.A
-  """)
+  // Baseline quirk: Scala 3's monomorphic dependent function arrow `=>` rejects `-Z`.
+  val depFnArrowRejectsContra: false = typeChecks("type F[-Z <: HasA] = (x: Z) => x.A")
 
   // ---------------------------------------------------------------------------
   // 1. Extended callable / method parameter binders (all desugar to method parameters)
   // ---------------------------------------------------------------------------
 
-  // Named method, structural method returning a getter record, setter method, and inline method.
+  // Named trait methods (returning a getter record, setter `prop_=`, or `inline def`) and structural method.
   object NamedMethod {
 
     trait MethodDep[-Z <: HasA] {
       def get(x: Z): { val y: x.A }
+      def prop: Any
       def prop_=(x: Z): x.A
       inline def inlineY(x: Z): x.A = ???
     }
 
     type StructMethod[-Z <: HasA] = { def get(x: Z): x.A }
 
-    def sub = checkContra[MethodDep]
-    def subStruct = checkContra[StructMethod]
+    def readSetter(m: MethodDep[HasA], h: HasInt): h.A = {
+      val m2: MethodDep[HasInt] = m
+      m2.prop = h
+    }
+
+    def narrowStruct(s: StructMethod[HasA]): StructMethod[HasInt] = s
   }
 
-  // Contextual `using` parameter: called as a zero-argument getter `u.y` when a `given Z` is in scope.
+  // Contextual `using` parameter: called as a zero-argument getter `u2.y` when a `given Z` is in scope.
   object UsingMethod {
 
     trait UsingDep[-Z <: HasA] {
@@ -78,9 +85,6 @@ object __ContravariantDepBinders {
       ): x.A
     }
 
-    def sub = checkContra[UsingDep]
-    def subStruct = checkContra[StructUsing]
-
     def read(u: UsingDep[HasA])(
         using
         h: HasInt
@@ -89,11 +93,10 @@ object __ContravariantDepBinders {
       u2.y
     }
 
-    // Just like `=>`, the dependent context-function arrow `?=>` rejects `-Z`.
-    val depCtxFnArrowRejectsContra: false = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      type F[-Z <: HasA] = (x: Z) ?=> x.A
-    """)
+    def narrowStruct(s: StructUsing[HasA]): StructUsing[HasInt] = s
+
+    // Just like `=>`, the monomorphic dependent context-function arrow `?=>` rejects `-Z`.
+    val depCtxFnArrowRejectsContra: false = typeChecks("type F[-Z <: HasA] = (x: Z) ?=> x.A")
   }
 
   // Conditional `given` definition whose result type depends on its `using` parameter.
@@ -106,8 +109,6 @@ object __ContravariantDepBinders {
       ): x.A
     }
 
-    def sub = checkContra[GivenDep]
-
     def read(g: GivenDep[HasA])(
         using
         h: HasInt
@@ -118,40 +119,12 @@ object __ContravariantDepBinders {
     }
   }
 
-  // Named context bound `[E: Z as x]` (desugars to a `using x: Z[E]` parameter).
-  object NamedContextBound {
-
-    trait HasA1[E] {
-      type A
-    }
-
-    trait HasInt1[E] extends HasA1[E] {
-      type A = Int
-    }
-
-    trait NamedCtxDep[-Z[E] <: HasA1[E]] {
-      def y[E: Z as x]: x.A
-    }
-
-    def sub: NamedCtxDep[HasA1] <:< NamedCtxDep[HasInt1] = summon
-
-    def read[E](n: NamedCtxDep[HasA1])(
-        using
-        h: HasInt1[E]
-    ): h.A = {
-      val n2: NamedCtxDep[HasInt1] = n
-      n2.y[E]
-    }
-  }
-
   // Extension method receiver: called with getter syntax `h.y`.
   object ExtensionReceiver {
 
     trait ExtDep[-Z <: HasA] {
       extension (x: Z) def y: x.A
     }
-
-    def sub = checkContra[ExtDep]
 
     def read(e: ExtDep[HasA], h: HasInt): h.A = {
       val e2: ExtDep[HasInt] = e
@@ -167,12 +140,45 @@ object __ContravariantDepBinders {
       def unapply(x: Z): Some[x.A]
     }
 
-    def sub = checkContra[ExtractorDep]
-
     def read(ext: ExtractorDep[HasA], h: HasInt): h.A = {
       val ext2: ExtractorDep[HasInt] = ext
       val ext2(y) = h
       y
+    }
+  }
+
+  // Polymorphic dependent function arrow: unlike monomorphic `(x: Z) => x.A`, accepts `-Z` via `[X <: Z]`.
+  object PolyDepFnArrow {
+
+    type PolyDepFn[-Z <: HasA] = [X <: Z] => (x: X) => x.A
+
+    def read(f: PolyDepFn[HasA], h: HasInt): h.A = {
+      val f2: PolyDepFn[HasInt] = f
+      f2[h.type](h)
+    }
+  }
+
+  // Higher-kinded named context bound `[E: Z as x]` (desugars to a `using x: Z[E]` parameter).
+  object NamedContextBound {
+
+    trait HasA1[E] {
+      type A
+    }
+
+    trait HasInt1[E] extends HasA1[E] {
+      type A = Int
+    }
+
+    trait NamedCtxDep[-Z[E] <: HasA1[E]] {
+      def y[E: Z as x]: x.A
+    }
+
+    def read[E](n: NamedCtxDep[HasA1])(
+        using
+        h: HasInt1[E]
+    ): h.A = {
+      val n2: NamedCtxDep[HasInt1] = n
+      n2.y[E]
     }
   }
 
@@ -181,9 +187,9 @@ object __ContravariantDepBinders {
   // ---------------------------------------------------------------------------
 
   /*
-    Self-types bind the receiver `self: Z` without any function or method argument, allowing a public
-    `val y: self.A` getter. Two Scala 3 caveats apply:
-    1. Self-types are exempt from variance checking (so `+Z` also compiles).
+    Self-types on a `trait` or `class` bind the receiver `self: Z` without any function or method
+    argument, allowing a public `val y: self.A` getter. Two Scala 3 caveats apply:
+    1. Self-types are exempt from variance checking (so `+Z` also compiles; see `SelfCo`).
     2. `self: Z` is not publicly inherited: external access `s.y` requires `s: SelfBare[Z] & Z`
        (or extending `HasA`, which exposes only abstract `s.A` rather than `Z`'s refinement).
    */
@@ -197,16 +203,14 @@ object __ContravariantDepBinders {
       val y: self.A
     }
 
-    class ClassSelf[-Z <: HasA] { self: Z =>
-      val y: self.A = ???
-    }
-
     trait OuterWithNestedSelf[-Z <: HasA] {
       trait Inner { self: Z =>
         val y: self.A
       }
     }
 
+    // `export self.v` is rejected because `v` is already a member of the trait; exporting from a
+    // nested member `self.x.v` generates a public forwarder `y`.
     trait HasVal extends HasA {
       val v: A
     }
@@ -215,33 +219,45 @@ object __ContravariantDepBinders {
       val x: HasVal
     }
 
+    trait IntHolder extends Holder {
+      val x: HasVal & HasInt
+    }
+
     trait SelfExport[-Z <: Holder] { self: Z =>
       export self.x.v as y
     }
 
-    def subBare = checkContra[SelfBare]
-    def subExtends = checkContra[SelfExtends]
+    def readWithIntersection(s: SelfBare[HasA] & HasInt): Int = {
+      val s2: SelfBare[HasInt] & HasInt = s
+      s2.y
+    }
 
-    def readWithIntersection(s: SelfBare[HasInt] & HasInt): Int = s.y
-    def readAbstract(s: SelfExtends[HasInt]): s.A = s.y
+    def readAbstract(s: SelfExtends[HasA]): s.A = {
+      val s2: SelfExtends[HasInt] & s.type = s
+      s2.y
+    }
 
-    // Caveat 1: self-types are variance-exempt (`+Z` is also accepted).
-    val covariantSelfAccepted: true = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      trait SelfCo[+Z <: HasA] { self: Z => val y: self.A }
-    """)
+    def readNested(o: OuterWithNestedSelf[HasA])(s: o.Inner & HasInt): Int = s.y
+
+    def readExport(s: SelfExport[Holder] & IntHolder): Int = {
+      val s2: SelfExport[IntHolder] & IntHolder = s
+      s2.y
+    }
+
+    // Caveat 1: self-types are variance-exempt (`+Z` compiles directly).
+    trait SelfCo[+Z <: HasA] { self: Z =>
+      val y: self.A
+    }
 
     // Caveat 2: calling `s.y` on `SelfBare[HasInt]` without `& HasInt` fails.
-    val bareExternalReadRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.{HasInt, SelfType}
-      def bad(s: SelfType.SelfBare[HasInt]) = s.y
-    """)
+    val bareExternalReadRejected: false = typeChecks("def bad(s: SelfBare[HasInt]) = s.y")
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Non-parameter binders via upper-bounded type parameters (`[X <: Z]`)
-  //    `-Z` is strictly contravariant (`+Z` rejected), `x: X` conforms to `Z`,
-  //    `val y: x.A` is a public covariant getter, and `X = h.type` yields `y: h.A`.
+  // 3. Upper-bounded type-parameter encodings (`[X <: Z]`)
+  //    `-Z` is strictly contravariant as a type-parameter upper bound (`+Z` rejected).
+  //    The term `x: X` (conforming to `Z`; equal to `h` when `X = h.type`) is introduced as a
+  //    covariant `val` member, constructor `val`, or synthesized `ValueOf[X]` witness.
   // ---------------------------------------------------------------------------
 
   // Nested class constructor `val x: X` bounded by `[+X <: Z]`.
@@ -252,8 +268,6 @@ object __ContravariantDepBinders {
         val y: x.A = ???
       }
     }
-
-    def sub = checkContra[Outer]
 
     def read(o: Outer[HasA], h: HasInt): h.A = {
       val o2: Outer[HasInt] = o
@@ -272,40 +286,35 @@ object __ContravariantDepBinders {
       }
     }
 
-    def sub = checkContra[Outer]
+    def narrow(o: Outer[HasA]): Outer[HasInt] = o
 
     def read(o: Outer[HasInt], h: HasInt)(in: o.Inner[h.type]): h.A = in.y
 
-    // Strictly contravariant: `+Z` is rejected by variance checking.
-    val covariantRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      trait Outer[+Z <: HasA] {
-        trait Inner[+X <: Z] { val x: X; val y: x.A }
-      }
-    """)
+    // Strictly contravariant: `+Z` is rejected in an `[X <: Z]` upper bound.
+    val covariantRejected: false = typeChecks(
+      "trait OuterCo[+Z <: HasA] { trait Inner[+X <: Z] { val x: X; val y: x.A } }"
+    )
   }
 
-  // Parameterized upper-bounded abstract type member (no methods or functions).
+  // Parameterized upper-bounded abstract/opaque type member (no methods or functions).
   object ParamTypeMember {
 
     trait Outer[-Z <: HasA] {
       type Box[X <: Z] <: Pair[X]
+      opaque type OpaqueBox[X <: Z] <: Pair[X] = Pair[X]
     }
 
     type Struct[-Z <: HasA] = {
-      type Box[X <: Z] <: { val x: X; val y: x.A }
+      type Box[X <: Z] <: StructPair[X]
     }
 
-    def sub = checkContra[Outer]
-    def subStruct = checkContra[Struct]
+    def narrow(o: Outer[HasA]): Outer[HasInt] = o
+    def narrowStruct(s: Struct[HasA]): Struct[HasInt] = s
 
     def read(o: Outer[HasInt], h: HasInt)(b: o.Box[h.type]): h.A = b.y
 
-    // Exact type alias `=` is invariant and rejected; upper bound `<:` is required.
-    val exactAliasRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.{HasA, Pair}
-      trait Outer[-Z <: HasA] { type Box[X <: Z] = Pair[X] }
-    """)
+    // Exact non-opaque type alias `=` is invariant and rejected; `<:` (or `opaque type ... <:`) is required.
+    val exactAliasRejected: false = typeChecks("trait OuterBad[-Z <: HasA] { type Box[X <: Z] = Pair[X] }")
   }
 
   // Pure type-level lambda with upper bound `[X <: Z]` (no methods or functions).
@@ -313,32 +322,51 @@ object __ContravariantDepBinders {
 
     type TL[-Z <: HasA] = [X <: Z] =>> Pair[X]
 
-    type StructTL[-Z <: HasA] = [X <: Z] =>> { val x: X; val y: x.A }
+    type StructTL[-Z <: HasA] = [X <: Z] =>> StructPair[X]
 
     trait HigherBox[+F[_ <: HasInt]]
 
-    def sub: HigherBox[TL[HasA]] <:< HigherBox[TL[HasInt]] = summon
+    def narrow(b: HigherBox[TL[HasA]]): HigherBox[TL[HasInt]] = b
 
     def read(h: HasInt)(p: TL[HasInt][h.type]): h.A = p.y
-
-    // Strictly contravariant: `+Z` is rejected by variance checking.
-    val covariantRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.{HasA, Pair}
-      type TL[+Z <: HasA] = [X <: Z] =>> Pair[X]
-    """)
   }
 
-  // Polymorphic method / polymorphic function taking only a type argument `[X <: Z]` (zero `x: Z` value args).
-  object PolyMethodAndFn {
+  // Inhabited singleton `[X <: Z]` bridged to stable term path `v.value: X` via compiler-synthesized `ValueOf[X]`.
+  object SingletonValueOf {
+
+    trait Outer[-Z <: HasA] {
+      def y[X <: Z](
+          using
+          v: ValueOf[X]
+      ): v.value.A
+    }
+
+    type PolyDepCtxFn[-Z <: HasA] = [X <: Z] => (v: ValueOf[X]) ?=> v.value.A
+
+    def read(o: Outer[HasA], h: HasInt): h.A = {
+      val o2: Outer[HasInt] = o
+      o2.y[h.type]
+    }
+
+    def readPolyCtxFn(f: PolyDepCtxFn[HasA], h: HasInt): h.A = {
+      val f2: PolyDepCtxFn[HasInt] = f
+      f2[h.type]
+    }
+  }
+
+  /*
+    Zero-term-argument polymorphic method / polymorphic function `[X <: Z]`:
+    type-valid and strictly contravariant in `Z`, but vacuously uninhabited for arbitrary `X <: Z`
+    (such as `X = Nothing`) because producing `Pair[X]` requires a value `x: X` with no term input.
+    Contrast with `SingletonValueOf.PolyDepCtxFn`, which is inhabited via synthesized `ValueOf[X]`.
+   */
+  object PolyZeroTermArgs {
 
     trait Outer[-Z <: HasA] {
       def get[X <: Z]: Pair[X]
     }
 
     type PolyFn[-Z <: HasA] = [X <: Z] => () => Pair[X]
-
-    def sub = checkContra[Outer]
-    def subPolyFn = checkContra[PolyFn]
 
     def read(o: Outer[HasA], h: HasInt): h.A = {
       val o2: Outer[HasInt] = o
@@ -351,35 +379,13 @@ object __ContravariantDepBinders {
     }
   }
 
-  // Singleton type parameter `[X <: Z]` bridged to a stable term path `v.value: X` via `ValueOf[X]`.
-  object SingletonValueOf {
-
-    trait Outer[-Z <: HasA] {
-      def y[X <: Z](
-          using
-          v: ValueOf[X]
-      ): v.value.A
-    }
-
-    def sub = checkContra[Outer]
-
-    def read(o: Outer[HasA])(
-        using
-        h: HasInt,
-        v: ValueOf[h.type]
-    ): h.A = {
-      val o2: Outer[HasInt] = o
-      o2.y[h.type]
-    }
-  }
-
   // ---------------------------------------------------------------------------
-  // 4. Qualified / caveat cases (fail either public-getter or `x: Z` requirement)
+  // 4. Qualified / caveat cases (fail strict variance, visibility, `x: Z`, or soundness)
   // ---------------------------------------------------------------------------
 
   /*
     Object-private constructor parameters, trait parameters, and `private val` members:
-    1. Exempt from variance checking (`+Z` also compiles).
+    1. Exempt from variance checking (`+Z` compiles directly; see `CtorCo`).
     2. `y: x.A` cannot be exposed by any non-private getter (`val`, `def`, `protected`, or type alias).
    */
   object ObjectPrivateBinding {
@@ -397,15 +403,13 @@ object __ContravariantDepBinders {
       private val y: x.A = ???
     }
 
-    val covariantCtorAccepted: true = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      class CtorCo[+Z <: HasA](x: Z) { private val y: x.A = ??? }
-    """)
+    // Caveat 1: object-private bindings are variance-exempt (`+Z` compiles directly).
+    class CtorCo[+Z <: HasA](x: Z) {
+      private val y: x.A = ???
+    }
 
-    val publicGetterRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      class CtorBad[-Z <: HasA](x: Z) { val y: x.A = ??? }
-    """)
+    // Caveat 2: exposing `y: x.A` as a non-private getter is rejected.
+    val publicGetterRejected: false = typeChecks("class CtorBad[-Z <: HasA](x: Z) { val y: x.A = ??? }")
   }
 
   /*
@@ -431,8 +435,8 @@ object __ContravariantDepBinders {
       case Box[X <: HasA](val x: X)(val y: x.A) extends ContravariantGadt[X]
     }
 
-    def sub = checkContra[Lower]
-    def subGadt = checkContra[ContravariantGadt]
+    def narrow(l: Lower[HasA]): Lower[HasInt] = l
+    def narrowGadt(e: ContravariantGadt[HasA]): ContravariantGadt[HasInt] = e
 
     // Proof that `x` is NOT bound by `x: Z`: `Lower[HasInt]` can hold a `HasStr` with `y: String`.
     object NotBoundByZ extends Lower[HasInt] {
@@ -448,17 +452,34 @@ object __ContravariantDepBinders {
         y
     }
 
-    val covariantLowerRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.HasA
-      trait Lower[+Z <: HasA] { type In >: Z <: HasA; val x: In; val y: x.A }
-    """)
+    val covariantLowerRejected: false = typeChecks(
+      "trait LowerCo[+Z <: HasA] { type In >: Z <: HasA; val x: In; val y: x.A }"
+    )
 
     val gadtSubtypeRejected: false = typeChecks("""
-      import Example.__ContravariantDepBinders.{HasInt, LowerBoundedSupertype}
-      def bad(e: LowerBoundedSupertype.ContravariantGadt[HasInt]): Unit = e match {
-        case _: LowerBoundedSupertype.ContravariantGadt.Box[t] =>
-          summon[t <:< HasInt]
+      def bad(e: ContravariantGadt[HasInt]): Unit = e match {
+        case _: ContravariantGadt.Box[t] => summon[t <:< HasInt]
       }
     """)
+  }
+
+  /*
+    Unsound escape hatch: `@uncheckedVariance` bypasses the variance checker to allow a public
+    `val x: Z` directly on `-Z`, breaking soundness (narrowing `HasA` to `HasInt` types a `String` as `Int`).
+   */
+  object UncheckedVarianceEscapeHatch {
+
+    trait Unsound[-Z <: HasA] {
+      val x: Z @uncheckedVariance
+      val y: x.A
+    }
+
+    def unsoundInt: Unsound[HasInt] = new Unsound[HasA] {
+      val x: HasStr = new HasStr {}
+      val y: x.A = "not an Int"
+    }
+
+    // Compiles, though evaluating `badRead` produces a `String` at static type `Int`.
+    def badRead: Int = unsoundInt.y
   }
 }
