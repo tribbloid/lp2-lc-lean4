@@ -1,6 +1,7 @@
 package Example
 
 import Example.Preamble
+import scala.{compiletime => TypeSub}
 
 /**
   * Shared syntax fixtures for ordinary functions, structural type members, and dependent function types.
@@ -211,22 +212,8 @@ object TrmDemo extends Preamble {
     /**
       * WARNING: All the following dependent function types/terms should use structural typing.
       *
-      * The reason is explained in this object
+      * The reason is explained in [[DepFnAsTypBound.Remark1]]
       */
-    private object __DepFnRemark {
-
-      // Scala DepFn notation are invariant to input types, this is a compromise for backward compatibility.
-      type DepId1[T] = (x: T) => x.type
-
-      type DepId2 = [T] =>> ((x: T) => x.type)
-
-      // ... to avoid this, declare it as a structural type instead.
-      type ActualDepId1[-T] = { def apply(x: T): x.type }
-
-      trait ActualDepId2[-T] {
-        def apply(x: T): x.type
-      }
-    }
 
     object Undecidable {
 
@@ -342,10 +329,25 @@ object TrmDemo extends Preamble {
 
       import scala.compiletime.testing.typeChecks
 
-      type TypeSub[+T] = { type Type >: Nothing <: T }
+      type TypeSub[+T] = { type Type <: T }
 
       // Structural encoding of F<: negation `∀(X <: T). X`, following `__DepFnRemark`.
       type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
+
+      // .. equivalent to
+      trait Negate2[-T] {
+
+        type In >: TypeSub[T] <: TypeSub[Any]
+        def apply(x: In): x.Type
+      }
+
+      trait Negate3[-T] {
+
+        type In >: TypeSub[T] <: TypeSub[Any]
+        val x: In
+        type Out = x.Type
+        def result: Out = ???
+      }
 
       // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
       def narrow(value: Negate[Any]): Negate[Boolean] = value
@@ -358,11 +360,44 @@ object TrmDemo extends Preamble {
       // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
       // introduces `x1.Type <: x0.Type` and reduces to `x1.Type <: ∀(X2 <: x1.Type). ¬X2`, diverging.
       // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
-      val expandingSubtypingAccepted: false = typeChecks("""
-      def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
-        def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
-      } = value
+
+      // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
+      // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
+      //   def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+      // } = value
+
+      object _Double {
+
+        // Shifting by one outer `Negate` flips LHS and RHS before comparing `apply`, placing `x: TypeSub[x0.Type]`
+        // on the LHS so Scala 3 retains the narrowed bound `x.Type <: x0.Type` and diverges (`Recursion limit exceeded.`).
+        type DoubleNegate[+S] = Negate[Negate[S]]
+
+        type DivergingBound = Negate[{
+          def apply(u: TypeSub[Nothing]): DoubleNegate[u.Type]
+        }]
+
+        // Uncommenting the definition below triggers "Recursion limit exceeded." in Scala 3.10.0:
+        // def divergeStructural(x0: TypeSub[DivergingBound])(value: x0.Type): DoubleNegate[x0.Type] = value
+
+        // Direct System F<: formulation using polymorphic function types `[X <: T] => Unit => X`.
+        type PolyNegate[-T] = [X <: T] => Unit => X
+
+        def polyNarrow(value: PolyNegate[Any]): PolyNegate[Boolean] = value
+
+        type PolyExpandingBound = [X <: Any] => Unit => PolyNegate[[Y <: X] => Unit => PolyNegate[Y]]
+
+        val polyExpandingSubtypingAccepted: false = typeChecks("""
+      def polyExpandingSubtyping[X0 <: PolyExpandingBound](value: X0): [X1 <: X0] => Unit => PolyNegate[X1] = value
       """)
+
+        type PolyDoubleNegate[+S] = PolyNegate[PolyNegate[S]]
+
+        type PolyDivergingBound = PolyNegate[[U <: Nothing] => Unit => PolyDoubleNegate[U]]
+
+        // Uncommenting the definition below triggers "Recursion limit exceeded." in Scala 3.10.0:
+        // def divergePoly[X0 <: PolyDivergingBound](value: X0): PolyDoubleNegate[X0] = value
+      }
+
     }
   }
 }
