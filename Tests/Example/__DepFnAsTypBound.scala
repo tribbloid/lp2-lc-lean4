@@ -19,6 +19,12 @@ object __DepFnAsTypBound {
     def apply(x: T): x.type
   }
 
+  trait DepApplied {
+
+    type Out
+    def out: Out
+  }
+
   /* In the following examples, each dependent function is converted into a structural type with 2 types `In`/`Out`
   - `In` is always contravariant
   - `Out` may depends on `In`
@@ -27,36 +33,60 @@ object __DepFnAsTypBound {
 
     type Id[-T] = { def apply(x: T): x.type }
 
-    trait Id2[-T] {
-      type In >: T
-      def apply(x: In): x.type
+    { // subsumed
+      trait Applied[+X] extends DepApplied {
+
+        type Out <: X
+        def out: Out
+      }
+
+      trait Id2[-T] {
+        type In >: T
+
+        extension (x: In) {
+
+          def out: x.type = x
+        }
+      }
+
+      type Id3[-T] = {
+        type In >: T
+
+        def applied(x: In): Applied[In]
+      }
+
+      type Largest = {
+        type In >: Nothing
+
+        def applied(x: In): Applied[Any]
+      }
+      type Smallest = {
+        type In >: Any
+
+        def applied(x: In): Applied[Nothing]
+      }
+
+      def section[T]: Unit = {
+        summon[Id3[T] <:< Largest]
+        summon[Smallest <:< Id3[T]]
+      }
+    }: @scala.annotation.nowarn("id=E129")
+
+  }
+
+  private object DependentTest {
+
+    trait S1 {
+      type In
     }
 
-    trait Id3[-T] {
-      type In >: T
-      val x: In
-      type Out <: x.type
-      def result: Out = ???
-    }
-
-    type Id4[-T] = {
-      type In >: T
-      val x: In
-      type Out <: x.type
-      def result: Out
-    }
+    type GetIn = (x: S1) => x.In
   }
 
   private object Example2 {
     type TypeSub[+T] = { type Type <: T }
 
-    trait Foo[-Z] { self: TypeSub[Z] =>
-      val y: self.Type
-
-      type K = self.Type
-    }
-
-    // Structural encoding of F<: negation `∀(X <: T). X`, following `__DepFnRemark`.
+    // Structural encoding of F<: negation `∀(X <: T). X`.
     type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
 
     type Largest = { def apply(x: TypeSub[Nothing]): Any }
@@ -68,159 +98,45 @@ object __DepFnAsTypBound {
       summon[Smallest <:< Negate[T]]
     }
 
-    private object subsumed {
+    { // subsumed
 
-      // .. equivalent to
+      trait Applied[+X] extends DepApplied {
+
+        type Out <: X
+        def out: Out
+      }
+
+      // .. equivalent form, unfortunately it cannot be converted to structural type despite totally compliant with DOT calculus
       trait Negate2[-T] {
+        type In >: TypeSub[T]
+
+        extension (x: In) {
+          def out: x.type = x
+        }
+      }
+
+      type Negate3[-T] = {
         // opaque type _In = TypeSub[T]
         type In >: TypeSub[T]
-        def apply(x: TypeSub[T]): x.Type
+
+        def applied(x: In): Applied[In]
       }
 
-      // type Negate3Result[+T] = {
-      //   // opaque type _In = TypeSub[T]
-      //   type In <: TypeSub[T]
-      //   val x: In
-      //   type Out = x.Type
-      //   def result: Out
-      // }
+      type Largest = {
+        type In >: TypeSub[Nothing]
 
-      // type Negate3[-T] = {
-      //   def apply(x: )
-      // }
-
-      // type Negate3[-T] = {
-      //   // opaque type _In = TypeSub[T]
-      //   type In >: TypeSub[T]
-      //   def set(x: In): Unit
-
-      //   // val x: TypeSub[T]
-      //   type Out = x.Type
-      //   def result: Out
-      // }
-
-      // type Largest = {
-      //   type In >: TypeSub[Nothing]
-      //   type Out <: Any
-      // }
-      // type Smallest = {
-      //   type In >: TypeSub[Any]
-      //   type Out <: Nothing
-      //   def apply(x: TypeSub[Any]): Out
-      // }
-
-      // def section[T]: Unit = {
-      //   summon[Negate3[T] <:< Largest]
-      //   summon[Smallest <:< Negate3[T]]
-      // }
-    }
-
-    // trait Negate2Out[-T] {
-    //   type In >: TypeSub[T]
-
-    //   trait Inner {
-
-    //     // TODO: we have a missing link here
-    //     opaque type
-
-    //     type _In >: Negate2Out.this.In <: TypeSub[T]
-    //     def apply(x: _In): x.Type
-    //   }
-    // }
-
-    // trait Gen3 {
-
-    //   type T
-    //   type In = TypeSub[T]
-
-    //   trait Negate3 {
-
-    //     // type In <: TypeSub[T]
-    //     val x: Gen3.this.In
-    //     type Out = x.Type
-    //     def result: Out = ???
-    //   }
-    // }
-
-    // trait Negate3[-T] {
-
-    //   type In >: TypeSub[T]
-
-    // }
-
-    // trait Negate3Inner[+T] {
-
-    //   // type In <: TypeSub[T]
-    //   val x: TypeSub[T]
-    //   type Out = x.Type
-    //   def result: Out = ???
-    // }
-
-    // trait Gen3 {
-
-    //   type T
-
-    //   trait Neg3 {
-
-    //     type In >: T
-
-    //     case class Ext(x: In) {
-
-    //       type Out = x.Type
-    //       def result: Out = ???
-
-    //     }
-    //   }
-    // }
-
-    // class Neg3[-T](x: TypeSub[T]) {
-
-    //   type Out = x.Type
-    //   def result: Out = ???
-    // }
-
-    // trait Negate3Outer[-T] {
-
-    //   // type In_\/ = TypeSub[T]
-    //   type In >: TypeSub[T]
-
-    //   trait Negate3Inner {
-
-    //     val x: Negate3Outer.this.In_\/
-    //     type Out = x.Type
-    //     def result: Out = ???
-    //   }
-    // }
-
-    // type Largest3 = {
-
-    //   type In >: TypeSub[Nothing]
-    //   type Out <: Any
-    // }
-
-    // type Smallest3 = {
-
-    //   type In >: Any
-    //   type Out <: Nothing
-    // }
-
-    // def prove3[T]: Unit = {
-
-    //   summon[Negate3[T] <:< Largest3]
-    //   summon[Smallest3 <:< Negate3[T]]
-    // }
-
-    trait Gen {
-      type TU
-      type T <: TU
-
-      trait Negate4 {
-
-        type In >: TypeSub[T] <: TypeSub[Any]
-        val x: In
-        type Out = x.Type
-        def result: Out = ???
+        def applied(x: In): Applied[Any]
       }
-    }
+      type Smallest = {
+        type In >: TypeSub[Any]
+
+        def applied(x: In): Applied[Nothing]
+      }
+
+      def section[T]: Unit = {
+        summon[Negate3[T] <:< Largest]
+        summon[Smallest <:< Negate3[T]]
+      }
+    }: @scala.annotation.nowarn("id=E129")
   }
 }

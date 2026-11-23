@@ -6,7 +6,7 @@ object __GhelliPierceCounterexample {
 
   object Primary {
 
-    // Structural encoding of F<: negation `∀(X <: T). X`, following `__DepFnRemark`.
+    // Structural encoding of F<: negation `∀(X <: T). X`.
     type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
 
     // .. equivalent to
