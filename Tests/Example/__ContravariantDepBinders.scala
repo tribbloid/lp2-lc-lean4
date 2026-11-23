@@ -123,7 +123,19 @@ object __ContravariantDepBinders {
   object ExtensionReceiver {
 
     trait ExtDep[-Z <: HasA] {
-      extension (x: Z) def y: x.A
+      type In >: Z
+
+      extension (x: Z) {
+        // type In >: Z // Not supported, but it should
+
+        def y: x.A
+      }
+
+      // equivalent to (to guarantee purity, this constructor should be cached)
+      abstract class __ext[+X <: Z](val x: X) {
+        type Out = x.A
+        def y: Out
+      }
     }
 
     def read(e: ExtDep[HasA], h: HasInt): h.A = {
