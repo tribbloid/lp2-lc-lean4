@@ -19,12 +19,6 @@ object __DepFnAsTypBound {
     def apply(x: T): x.type
   }
 
-  trait DepApplied {
-
-    type Out
-    def out: Out
-  }
-
   /* In the following examples, each dependent function is converted into a structural type with 2 types `In`/`Out`
   - `In` is always contravariant
   - `Out` may depends on `In`
@@ -34,7 +28,7 @@ object __DepFnAsTypBound {
     type Id[-T] = { def apply(x: T): x.type }
 
     { // subsumed
-      trait Applied[+X] extends DepApplied {
+      trait Applied[+X] {
 
         type Out <: X
         def out: Out
@@ -100,7 +94,7 @@ object __DepFnAsTypBound {
 
     { // subsumed
 
-      trait Applied[+X] extends DepApplied {
+      trait Applied[+X] {
 
         type Out <: X
         def out: Out
