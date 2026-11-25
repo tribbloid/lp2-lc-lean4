@@ -4,7 +4,9 @@ object __GhelliPierceCounterexample {
 
   import Preamble.*
 
-  type Only[+T] = { type Only <: T }
+  type Only[+T] = {
+    type Only <: T
+  } // TODO: previous commit introduced a broken refactoring: outer type and inner type should never have the same name, revert outer type name.
 
   object Basic {
 
