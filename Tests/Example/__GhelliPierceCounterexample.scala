@@ -17,7 +17,7 @@ object __GhelliPierceCounterexample {
 
     // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     // type ExpandingBound = {
-    //   def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
+    //   def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
     // }
 
     type Negate2[-T] = { def apply(y: TypeSub[T]): Negate[y.Only] }
@@ -27,22 +27,21 @@ object __GhelliPierceCounterexample {
       def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
     }
 
-    // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
-    // introduces `x1.Type <: x0.Type` and reduces to `x1.Type <: ∀(X2 <: x1.Type). ¬X2`, diverging.
+    // In full F<: / DSub, checking `x0.Only <: ∀(X1 <: x0.Only). ¬X1` under `x0.Only <: ExpandingBound`
+    // introduces `x1.Only <: x0.Only` and reduces to `x1.Only <: ∀(X2 <: x1.Only). ¬X2`, diverging.
     // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
 
     // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
     // {
-    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
-    //     def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): {
+    //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
     //   } = value
 
     //   { // Alternatively
     //     val x0: TypeSub[ExpandingBound] = ???
-    //     val x1: TypeSub[x0.Type] = ???
 
     //     // Ditto
-    //     summon[x0.Type <:< Negate[x1.Type]]
+    //     summon[x0.Only <:< Negate2[x0.Only]]
     //   }
     // }: @scala.annotation.nowarn("id=E129")
   }
