@@ -2,26 +2,29 @@ package Example
 
 object __GhelliPierceCounterexample {
 
+  import Preamble.*
+
   type TypeSub[+T] = { type Type <: T }
 
-  object Primary {
+  object Basic {
 
     // Structural encoding of F<: negation `∀(X <: T). X`.
     type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
 
-    // .. equivalent to
-    // trait Negate2[-T] {
+    // // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
+    summon[Negate[Any] <:< Negate[Boolean]]
+    def narrow(value: Negate[Any]): Negate[Boolean] = value
 
-    //   type In >: TypeSub[T] <: TypeSub[Any]
-    //   def apply(x: In): x.Type
+    // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
+    // type ExpandingBound = {
+    //   def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
     // }
 
-    // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
-    def narrow(value: Negate[Any]): Negate[Boolean] = value
+    type Negate2[-T] = { def apply(y: TypeSub[T]): Negate[y.Type] }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = {
-      def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
+      def apply(x: TypeSub[Any]): Negate[Negate2[x.Type]]
     }
 
     // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
@@ -29,64 +32,59 @@ object __GhelliPierceCounterexample {
     // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
 
     // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-    // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
-    //   def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
-    // } = value
+    // {
+    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
+    //     def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+    //   } = value
 
-    trait HasX0 {
-      val x0: TypeSub[ExpandingBound]
+    //   { // Alternatively
+    //     val x0: TypeSub[ExpandingBound] = ???
+    //     val x1: TypeSub[x0.Type] = ???
 
-      type ExpandingBoundTarget = {
-        def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
-      }
-
-      // Ditto
-      // def expandingSubtyping(value: x0.Type): ExpandingBoundTarget = value
-      // summon[x0.Type <:< ExpandingBoundTarget]
-    }
+    //     // Ditto
+    //     summon[x0.Type <:< Negate[x1.Type]]
+    //   }
+    // }: @scala.annotation.nowarn("id=E129")
   }
 
-  object Dual {
+  object Elaborated {
 
     type Negate[-T] = {
 
-      type In >: TypeSub[T] <: TypeSub[Any] // This should be Max[TypeSub[?]], but Scala doesn't have it.
-      val x: In
-      type Out <: x.Type
-      def result: Out
+      type In >: TypeSub[T] // This should be Max[TypeSub[?]], but Scala doesn't have it.
+      def apply(x: TypeSub[T]): x.Type
     }
 
-    // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
-    def narrow(value: Negate[Any]): Negate[Boolean] = value
+    type Negate2[-T] = {
+
+      type In >: TypeSub[T]
+      def apply(y: TypeSub[T]): Negate[y.Type]
+    }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = {
 
-      type In >: TypeSub[Any] <: TypeSub[Any]
-      val x: In
+      type In >: TypeSub[Any]
 
-      type Out <: Negate[{
-        type In >: TypeSub[x.Type] <: TypeSub[Any]
-        val y: In
-        type Out <: Negate[y.Type]
-      }]
+      def apply(x: TypeSub[Any]): Negate[Negate2[x.type]]
     }
 
-    // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-    // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
-    //   def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
-    // } = value
+    {
+      val a: TypeSub[ExpandingBound] = ???
+      val x1: TypeSub[a.Type] = ???
 
-    trait HasX0 {
-      val x0: TypeSub[ExpandingBound]
+      // summon[a.Type <:< Negate[x1.Type]] // <- proving target
 
-      type ExpandingBoundTarget = {
-        def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+      { // recursion 1
+        // Left side:
+        summon[a.Type <:< ExpandingBound]
+
+        // Right side:
+        val y0: Negate[x1.Type] = ???
+        summon[y0.In >:> TypeSub[x1.Type]]
       }
-
-      // Ditto
-      // def expandingSubtyping(value: x0.Type): ExpandingBoundTarget = value
-      // summon[x0.Type <:< ExpandingBoundTarget]
+      // ...
     }
+
   }
 }

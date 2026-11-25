@@ -1,3 +1,6 @@
 package Example
 
-trait Preamble {}
+object Preamble {
+
+  type >:>[+B, -A] = A <:< B
+}

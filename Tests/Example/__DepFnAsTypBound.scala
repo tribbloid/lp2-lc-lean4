@@ -34,6 +34,7 @@ object __DepFnAsTypBound {
         def out: Out
       }
 
+      // .. equivalent form, unfortunately it cannot be converted to structural type despite totally compliant with DOT calculus
       trait Id2[-T] {
         type In >: T
 
@@ -94,37 +95,28 @@ object __DepFnAsTypBound {
 
     { // subsumed
 
-      trait Applied[+X] {
+      trait Applied[+T] {
 
-        type Out <: X
+        type Out <: T
         def out: Out
-      }
-
-      // .. equivalent form, unfortunately it cannot be converted to structural type despite totally compliant with DOT calculus
-      trait Negate2[-T] {
-        type In >: TypeSub[T]
-
-        extension (x: In) {
-          def out: x.type = x
-        }
       }
 
       type Negate3[-T] = {
         // opaque type _In = TypeSub[T]
         type In >: TypeSub[T]
 
-        def applied(x: In): Applied[In]
+        def applied(x: TypeSub[T]): Applied[x.Type]
       }
 
       type Largest = {
         type In >: TypeSub[Nothing]
 
-        def applied(x: In): Applied[Any]
+        def applied(x: TypeSub[Nothing]): Applied[Any]
       }
       type Smallest = {
         type In >: TypeSub[Any]
 
-        def applied(x: In): Applied[Nothing]
+        def applied(x: TypeSub[Any]): Applied[Nothing]
       }
 
       def section[T]: Unit = {
