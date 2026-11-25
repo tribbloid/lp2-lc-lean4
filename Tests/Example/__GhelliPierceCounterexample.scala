@@ -70,20 +70,48 @@ object __GhelliPierceCounterexample {
     }
 
     {
+      def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
+        // Left side:
+        summon[x.Only <:< ExpandingBound]
+        val lhs: ExpandingBound = ???
+        summon[lhs.In >:> TypeSub[Any]]
+
+        // Right side:
+        val rhs: Negate2[x.Only] = ???
+        summon[rhs.In >:> TypeSub[x.Only]]
+        summon[TypeSub[x.Only] <:< TypeSub[Any]]
+
+        // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
+        // `Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]`:
+        val xNext: TypeSub[x.Only] = ???
+        val nLhs: Negate[Negate2[xNext.Only]] = ???
+        val nRhs: Negate[xNext.Only] = ???
+        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]]
+        summon[nRhs.In >:> TypeSub[xNext.Only]]
+
+        // Contravariant `In` check reduces to `xNext.Only <:< Negate2[xNext.Only]`
+        // (while `apply` at `z: TypeSub[xNext.Only]` is reflexive: `z.Only <:< z.Only`).
+        val z: TypeSub[xNext.Only] = ???
+        summon[z.Only <:< z.Only]
+
+        xNext
+      }
+
       val a: TypeSub[ExpandingBound] = ???
-      val x1: TypeSub[a.Only] = ???
 
-      // summon[a.Type <:< Negate[x1.Type]] // <- proving target
+      // summon[a.Only <:< Negate2[a.Only]] // <- proving target
 
-      // recursion 1
-      // Left side:
-      summon[a.Only <:< ExpandingBound]
+      // recursion 1: `a.Only <:< Negate2[a.Only]` -> `x1.Only <:< Negate2[x1.Only]`
+      val x1: TypeSub[a.Only] = step(a)
 
-      // Right side:
-      val y0: Negate[x1.Only] = ???
-      summon[y0.In >:> TypeSub[x1.Only]]
+      // recursion 2: `x1.Only <:< Negate2[x1.Only]` -> `x2.Only <:< Negate2[x2.Only]`
+      val x2: TypeSub[x1.Only] = step(x1)
 
-      // recursion 2 .. TODO: insert more recursion here
+      // recursion 3: `x2.Only <:< Negate2[x2.Only]` -> `x3.Only <:< Negate2[x3.Only]`
+      val x3: TypeSub[x2.Only] = step(x2)
+
+      // The chain `x3.Only <: x2.Only <: x1.Only <: a.Only <: ExpandingBound` expands indefinitely.
+      summon[x3.Only <:< ExpandingBound]
     }
 
   }
