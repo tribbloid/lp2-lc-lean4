@@ -1,8 +1,8 @@
 package Example
 
-import Example.Preamble
+object ValDemo {
 
-object ValDemo extends Preamble {
+  import Preamble.*
 
   val vFalse: Boolean = TrmDemo.vFalse
 

@@ -1,12 +1,13 @@
 package Example
 
-import Example.Preamble
 import scala.{compiletime => TypeSub}
 
 /**
   * Shared syntax fixtures for ordinary functions, structural type members, and dependent function types.
   */
-object TrmDemo extends Preamble {
+object TrmDemo {
+
+  import Preamble.*
 
   type Primitive = Boolean
 

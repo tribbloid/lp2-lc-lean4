@@ -1,8 +1,8 @@
 package Example
 
-import Example.Preamble
+object TypDemo {
 
-object TypDemo extends Preamble {
+  import Preamble.*
 
   type `false` = Boolean
 

@@ -4,12 +4,12 @@ object __GhelliPierceCounterexample {
 
   import Preamble.*
 
-  type TypeSub[+T] = { type Type <: T }
+  type Only[+T] = { type Only <: T }
 
   object Basic {
 
     // Structural encoding of F<: negation `∀(X <: T). X`.
-    type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
+    type Negate[-T] = { def apply(x: Only[T]): x.Only }
 
     // // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
     summon[Negate[Any] <:< Negate[Boolean]]
@@ -20,11 +20,11 @@ object __GhelliPierceCounterexample {
     //   def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
     // }
 
-    type Negate2[-T] = { def apply(y: TypeSub[T]): Negate[y.Type] }
+    type Negate2[-T] = { def apply(y: Only[T]): Negate[y.Only] }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = {
-      def apply(x: TypeSub[Any]): Negate[Negate2[x.Type]]
+      def apply(x: Only[Any]): Negate[Negate2[x.Only]]
     }
 
     // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
@@ -51,39 +51,39 @@ object __GhelliPierceCounterexample {
 
     type Negate[-T] = {
 
-      type In >: TypeSub[T] // This should be Max[TypeSub[?]], but Scala doesn't have it.
-      def apply(x: TypeSub[T]): x.Type
+      type In >: Only[T] // This should be Max[TypeSub[?]], but Scala doesn't have it.
+      def apply(x: Only[T]): x.Only
     }
 
     type Negate2[-T] = {
 
-      type In >: TypeSub[T]
-      def apply(y: TypeSub[T]): Negate[y.Type]
+      type In >: Only[T]
+      def apply(y: Only[T]): Negate[y.Only]
     }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = {
 
-      type In >: TypeSub[Any]
+      type In >: Only[Any]
 
-      def apply(x: TypeSub[Any]): Negate[Negate2[x.type]]
+      def apply(x: Only[Any]): Negate[Negate2[x.Only]]
     }
 
     {
-      val a: TypeSub[ExpandingBound] = ???
-      val x1: TypeSub[a.Type] = ???
+      val a: Only[ExpandingBound] = ???
+      val x1: Only[a.Only] = ???
 
       // summon[a.Type <:< Negate[x1.Type]] // <- proving target
 
-      { // recursion 1
-        // Left side:
-        summon[a.Type <:< ExpandingBound]
+      // recursion 1
+      // Left side:
+      summon[a.Only <:< ExpandingBound]
 
-        // Right side:
-        val y0: Negate[x1.Type] = ???
-        summon[y0.In >:> TypeSub[x1.Type]]
-      }
-      // ...
+      // Right side:
+      val y0: Negate[x1.Only] = ???
+      summon[y0.In >:> Only[x1.Only]]
+
+      // recursion 2 .. TODO: insert more recursion here
     }
 
   }
