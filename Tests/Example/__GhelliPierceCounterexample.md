@@ -39,13 +39,11 @@ flowchart TD
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Comparing both `apply` return types `x.Only`
-at `z: TypeSub[xNext.Only]` substitutes `z` on both sides, so `z.Only <:< z.Only` holds by reflexivity at node `z.Only`.
+at `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
 
 ```mermaid
 flowchart TD
-    subgraph neg2X["Negate2[x.Only]"]
-        rhsIn["rhs.In"]
-    end
+    neg2X["Negate2[x.Only]"]
 
     subgraph expBound["ExpandingBound"]
         lhsIn["lhs.In"]
@@ -62,47 +60,35 @@ flowchart TD
         xNextOnly["xNext.Only"]
     end
 
-    subgraph nRhsTyp["Negate[xNext.Only]"]
-        nRhsIn["nRhs.In"]
-    end
+    nRhsTyp["Negate[xNext.Only]"]
 
     subgraph nLhsTyp["Negate[Negate2[xNext.Only]]"]
         nLhsIn["nLhs.In"]
     end
 
     tsNeg2XNext["TypeSub[Negate2[xNext.Only]]"]
-
-    subgraph tsXNext["TypeSub[xNext.Only]"]
-        zOnly["z.Only"]
-    end
+    tsXNext["TypeSub[xNext.Only]"]
 
     neg2X -.->|"1"| xOnly
     expBound -->|"2"| xOnly
     neg2X -.->|"3"| expBound
     lhsIn -->|"4"| tsAny
-    rhsIn -->|"5"| tsX
-    tsAny -->|"6"| tsX
-    xOnly -->|"7"| xNextOnly
-    nRhsTyp -.->|"8"| nLhsTyp
-    nLhsIn -->|"9"| tsNeg2XNext
-    nRhsIn -->|"10"| tsXNext
-    nLhsIn -.->|"11"| tsXNext
-    tsNeg2XNext -.->|"12"| tsXNext
-    neg2XNext -.->|"13"| xNextOnly
-    xNextOnly -->|"14"| zOnly
+    tsAny -->|"5"| tsX
+    nRhsTyp -.->|"6"| nLhsTyp
+    nLhsIn -->|"7"| tsNeg2XNext
+    nLhsIn -.->|"8"| tsXNext
+    tsNeg2XNext -.->|"9"| tsXNext
+    neg2XNext -.->|"10"| xNextOnly
 
     classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
 
     class xOnly,lhsIn,tsAny,nLhsIn,tsNeg2XNext,neg2XNext leftNode
-    class rhsIn,xNextOnly,nRhsIn,zOnly rightNode
+    class neg2X,xNextOnly,nRhsTyp,tsXNext rightNode
 
     style expBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style tsExpBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style nLhsTyp fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
 
-    style neg2X fill:#fffbeb,stroke:#d97706,color:#78350f
     style tsX fill:#fffbeb,stroke:#d97706,color:#78350f
-    style nRhsTyp fill:#fffbeb,stroke:#d97706,color:#78350f
-    style tsXNext fill:#fffbeb,stroke:#d97706,color:#78350f
 ```
