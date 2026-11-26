@@ -31,7 +31,7 @@ object __GhelliPierceCounterexample {
     // introduces `x1.Only <: x0.Only` and reduces to `x1.Only <: ∀(X2 <: x1.Only). ¬X2`, diverging.
     // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
 
-    // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
+    // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
     // {
     //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): {
     //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
@@ -64,14 +64,15 @@ object __GhelliPierceCounterexample {
     type ExpandingBound = {
 
       type In >: TypeSub[Any]
-
       def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
     }
 
     {
       def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
+
         // Left side:
         summon[x.Only <:< ExpandingBound]
+
         val lhs: ExpandingBound = ???
         summon[lhs.In >:> TypeSub[Any]]
 
@@ -100,6 +101,8 @@ object __GhelliPierceCounterexample {
 
       // summon[a.Only <:< Negate2[a.Only]] // <- proving target
 
+      summon[a.Only <:< ExpandingBound]
+
       // recursion 1: `a.Only <:< Negate2[a.Only]` -> `x1.Only <:< Negate2[x1.Only]`
       val x1: TypeSub[a.Only] = step(a)
 
@@ -112,6 +115,5 @@ object __GhelliPierceCounterexample {
       // The chain `x3.Only <: x2.Only <: x1.Only <: a.Only <: ExpandingBound` expands indefinitely.
       summon[x3.Only <:< ExpandingBound]
     }
-
   }
 }

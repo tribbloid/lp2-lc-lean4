@@ -1,5 +1,42 @@
 # Ghelli-Pierce `step` Implication / Subtyping DAG
 
+## Legend
+
+```mermaid
+flowchart TD
+    subgraph legNodes["Node Shapes and Search Colors"]
+        legLeftType["Left-side standalone type"]
+
+        subgraph legLeftOuter["Left-side outer type T1"]
+            legLeftInner["Enclosed inner dependent type t.M (t: T1)"]
+        end
+
+        legRightType["Right-side standalone type"]
+
+        subgraph legRightOuter["Right-side outer type T1"]
+            legRightInner["Enclosed inner dependent type t.M (t: T1)"]
+        end
+    end
+
+    subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
+        legProvenSup["Supertype"] -->|"n"| legProvenSub["Subtype (proven subtyping)"]
+        legGoalSup["Supertype"] -.->|"n"| legGoalSub["Subtype (goal to inspect)"]
+    end
+
+    classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef neutralNode fill:#f8fafc,stroke:#64748b,color:#0f172a
+
+    class legLeftType,legLeftInner leftNode
+    class legRightType,legRightInner rightNode
+    class legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
+
+    style legLeftOuter fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style legRightOuter fill:#fffbeb,stroke:#d97706,color:#78350f
+    style legNodes fill:#f8fafc,stroke:#64748b,color:#0f172a
+    style legArrows fill:#f8fafc,stroke:#64748b,color:#0f172a
+```
+
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Comparing both `apply` return types `x.Only`
 at `z: TypeSub[xNext.Only]` substitutes `z` on both sides, so `z.Only <:< z.Only` holds by reflexivity at node `z.Only`.
@@ -68,41 +105,4 @@ flowchart TD
     style tsX fill:#fffbeb,stroke:#d97706,color:#78350f
     style nRhsTyp fill:#fffbeb,stroke:#d97706,color:#78350f
     style tsXNext fill:#fffbeb,stroke:#d97706,color:#78350f
-```
-
-## Legend
-
-```mermaid
-flowchart TD
-    subgraph legNodes["Node Shapes and Search Colors"]
-        legLeftType["Left-side standalone type"]
-
-        subgraph legLeftOuter["Left-side outer type T1"]
-            legLeftInner["Enclosed inner dependent type t.M (t: T1)"]
-        end
-
-        legRightType["Right-side standalone type"]
-
-        subgraph legRightOuter["Right-side outer type T1"]
-            legRightInner["Enclosed inner dependent type t.M (t: T1)"]
-        end
-    end
-
-    subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
-        legProvenSup["Supertype"] -->|"n"| legProvenSub["Subtype (proven subtyping)"]
-        legGoalSup["Supertype"] -.->|"n"| legGoalSub["Subtype (goal to inspect)"]
-    end
-
-    classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef neutralNode fill:#f8fafc,stroke:#64748b,color:#0f172a
-
-    class legLeftType,legLeftInner leftNode
-    class legRightType,legRightInner rightNode
-    class legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
-
-    style legLeftOuter fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style legRightOuter fill:#fffbeb,stroke:#d97706,color:#78350f
-    style legNodes fill:#f8fafc,stroke:#64748b,color:#0f172a
-    style legArrows fill:#f8fafc,stroke:#64748b,color:#0f172a
 ```
