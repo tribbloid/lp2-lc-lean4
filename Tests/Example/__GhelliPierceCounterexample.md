@@ -17,8 +17,7 @@ flowchart TD
             legRightInner["Enclosed inner dependent type t.M (t: T1)"]
         end
 
-        legEclass["Simpler equal type
-Expanded equal type (merged e-class)"]
+        legEclass["Simpler equal type = Expanded equal type (merged e-class)"]
     end
 
     subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
@@ -50,14 +49,12 @@ search step.
 ```mermaid
 flowchart TD
     subgraph neg2X["Negate2[x.Only]"]
-        nRhsTyp["rhs.Out(xNext)
-Negate[xNext.Only]"]
+        nRhsTyp["rhs.Out(xNext) = Negate[xNext.Only]"]
     end
 
     subgraph expBound["ExpandingBound"]
         lhsIn["lhs.In"]
-        subgraph nLhsTyp["lhs.Out(xNext)
-Negate[Negate2[xNext.Only]]"]
+        subgraph nLhsTyp["lhs.Out(xNext) = Negate[Negate2[xNext.Only]]"]
             nLhsIn["nLhs.In"]
         end
     end
