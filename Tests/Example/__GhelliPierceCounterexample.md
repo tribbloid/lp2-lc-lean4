@@ -3,6 +3,7 @@
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala):
 
+- **Enclosed node (`t.M` inside `T1`)**: inner dependent type of a term `t: T1`.
 - **Solid downward arrow (`Super --> Sub`)**: proven subtyping `Sub <:< Super` (`Super >:> Sub`), so any solid downward
   path establishes `Sub <:< Super` by transitivity.
 - **Dotted downward arrow (`Super -.-> Sub`)**: subtyping goal `Sub <:< Super` to be inspected / reduced.
@@ -12,45 +13,51 @@ Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): 
 
 ```mermaid
 flowchart TD
-    %% Core Ghelli-Pierce spine (Only / ExpandingBound / Negate2)
-    neg2X["Negate2[x.Only]"]
-    expBound["ExpandingBound"]
-    xOnly["x.Only"]
+    subgraph neg2X["Negate2[x.Only]"]
+        rhsIn["rhs.In"]
+    end
+
+    subgraph expBound["ExpandingBound"]
+        lhsIn["lhs.In"]
+    end
+
+    subgraph tsExpBound["TypeSub[ExpandingBound]"]
+        xOnly["x.Only"]
+    end
+
+    tsAny["TypeSub[Any]"]
     neg2XNext["Negate2[xNext.Only]"]
-    xNextOnly["xNext.Only"]
-    zOnly["z.Only"]
+
+    subgraph tsX["TypeSub[x.Only]"]
+        xNextOnly["xNext.Only"]
+    end
+
+    subgraph nRhsTyp["Negate[xNext.Only]"]
+        nRhsIn["nRhs.In"]
+    end
+
+    subgraph nLhsTyp["Negate[Negate2[xNext.Only]]"]
+        nLhsIn["nLhs.In"]
+    end
+
+    tsNeg2XNext["TypeSub[Negate2[xNext.Only]]"]
+
+    subgraph tsXNext["TypeSub[xNext.Only]"]
+        zOnly["z.Only"]
+    end
 
     neg2X -.->|"1"| xOnly
     expBound -->|"2"| xOnly
     neg2X -.->|"3"| expBound
-    xOnly -->|"7"| xNextOnly
-    neg2XNext -.->|"13"| xNextOnly
-    xNextOnly -->|"14"| zOnly
-
-    %% Outer In bounds (ExpandingBound vs Negate2[x.Only])
-    lhsIn["lhs.In"]
-    rhsIn["rhs.In"]
-    tsAny["TypeSub[Any]"]
-    tsX["TypeSub[x.Only]"]
-
     lhsIn -->|"4"| tsAny
     rhsIn -->|"5"| tsX
     tsAny -->|"6"| tsX
-
-    %% Covariant apply(xNext) result goal
-    nRhsTyp["Negate[xNext.Only]"]
-    nLhsTyp["Negate[Negate2[xNext.Only]]"]
-
+    xOnly -->|"7"| xNextOnly
     nRhsTyp -.->|"8"| nLhsTyp
-
-    %% Inner In bounds (Negate[Negate2[xNext.Only]] vs Negate[xNext.Only])
-    nLhsIn["nLhs.In"]
-    nRhsIn["nRhs.In"]
-    tsNeg2XNext["TypeSub[Negate2[xNext.Only]]"]
-    tsXNext["TypeSub[xNext.Only]"]
-
     nLhsIn -->|"9"| tsNeg2XNext
     nRhsIn -->|"10"| tsXNext
     nLhsIn -.->|"11"| tsXNext
     tsNeg2XNext -.->|"12"| tsXNext
+    neg2XNext -.->|"13"| xNextOnly
+    xNextOnly -->|"14"| zOnly
 ```
