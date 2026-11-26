@@ -1,18 +1,24 @@
 # Ghelli-Pierce `step` Implication / Subtyping DAG
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
-[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala):
-
-- **Enclosed node (`t.M` inside `T1`)**: inner dependent type of a term `t: T1`.
-- **Solid downward arrow (`Super --> Sub`)**: proven subtyping `Sub <:< Super` (`Super >:> Sub`), so any solid downward
-  path establishes `Sub <:< Super` by transitivity.
-- **Dotted downward arrow (`Super -.-> Sub`)**: subtyping goal `Sub <:< Super` to be inspected / reduced.
-- **Arrow label (`1`..`14`)**: invocation serial number in `step`.
-- Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides, so
-  `z.Only <:< z.Only` holds by reflexivity at node `z.Only`.
+[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Comparing both `apply` return types `x.Only`
+at `z: TypeSub[xNext.Only]` substitutes `z` on both sides, so `z.Only <:< z.Only` holds by reflexivity at node `z.Only`.
 
 ```mermaid
 flowchart TD
+    subgraph legend["Legend"]
+        subgraph legLeftOuter["Left-side outer type T1"]
+            legLeftInner["Left-side inner dependent type t.M (t: T1)"]
+        end
+
+        subgraph legRightOuter["Right-side outer type T1"]
+            legRightInner["Right-side inner dependent type t.M (t: T1)"]
+        end
+
+        legProvenSup["Supertype"] -->|"n"| legProvenSub["Subtype: proven subtyping (n = call order)"]
+        legGoalSup["Supertype"] -.->|"n"| legGoalSub["Subtype: goal to inspect (n = call order)"]
+    end
+
     subgraph neg2X["Negate2[x.Only]"]
         rhsIn["rhs.In"]
     end
@@ -60,4 +66,25 @@ flowchart TD
     tsNeg2XNext -.->|"12"| tsXNext
     neg2XNext -.->|"13"| xNextOnly
     xNextOnly -->|"14"| zOnly
+
+    classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef neutralNode fill:#f8fafc,stroke:#64748b,color:#0f172a
+
+    class xOnly,lhsIn,tsAny,nLhsIn,tsNeg2XNext,neg2XNext,legLeftInner leftNode
+    class rhsIn,xNextOnly,nRhsIn,zOnly,legRightInner rightNode
+    class legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
+
+    style expBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style tsExpBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style nLhsTyp fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style legLeftOuter fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+
+    style neg2X fill:#fffbeb,stroke:#d97706,color:#78350f
+    style tsX fill:#fffbeb,stroke:#d97706,color:#78350f
+    style nRhsTyp fill:#fffbeb,stroke:#d97706,color:#78350f
+    style tsXNext fill:#fffbeb,stroke:#d97706,color:#78350f
+    style legRightOuter fill:#fffbeb,stroke:#d97706,color:#78350f
+
+    style legend fill:#f8fafc,stroke:#64748b,color:#0f172a
 ```
