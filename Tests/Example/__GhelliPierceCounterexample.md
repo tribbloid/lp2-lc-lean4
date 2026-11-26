@@ -16,6 +16,9 @@ flowchart TD
         subgraph legRightOuter["Right-side outer type T1"]
             legRightInner["Enclosed inner dependent type t.M (t: T1)"]
         end
+
+        legEclass["Simpler equal type
+Expanded equal type (merged e-class)"]
     end
 
     subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
@@ -29,7 +32,7 @@ flowchart TD
 
     class legLeftType,legLeftInner leftNode
     class legRightType,legRightInner rightNode
-    class legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
+    class legEclass,legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
 
     style legLeftOuter fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style legRightOuter fill:#fffbeb,stroke:#d97706,color:#78350f
@@ -38,15 +41,25 @@ flowchart TD
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
-[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Comparing both `apply` return types `x.Only`
-at `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
+[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Here `lhs.Out(xNext)` and `rhs.Out(xNext)`
+denote the dependent `apply(xNext)` return types of `lhs: ExpandingBound` and `rhs: Negate2[x.Only]`, merged into e-class
+nodes with their equal expanded types (`Negate[Negate2[xNext.Only]]` and `Negate[xNext.Only]`). Comparing both `apply`
+return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no
+search step.
 
 ```mermaid
 flowchart TD
-    neg2X["Negate2[x.Only]"]
+    subgraph neg2X["Negate2[x.Only]"]
+        nRhsTyp["rhs.Out(xNext)
+Negate[xNext.Only]"]
+    end
 
     subgraph expBound["ExpandingBound"]
         lhsIn["lhs.In"]
+        subgraph nLhsTyp["lhs.Out(xNext)
+Negate[Negate2[xNext.Only]]"]
+            nLhsIn["nLhs.In"]
+        end
     end
 
     subgraph tsExpBound["TypeSub[ExpandingBound]"]
@@ -60,14 +73,11 @@ flowchart TD
         xNextOnly["xNext.Only"]
     end
 
-    nRhsTyp["Negate[xNext.Only]"]
-
-    subgraph nLhsTyp["Negate[Negate2[xNext.Only]]"]
-        nLhsIn["nLhs.In"]
-    end
-
     tsNeg2XNext["TypeSub[Negate2[xNext.Only]]"]
-    tsXNext["TypeSub[xNext.Only]"]
+
+    subgraph tsXNext["TypeSub[xNext.Only]"]
+        wOnly["w.Only"]
+    end
 
     neg2X -.->|"1"| xOnly
     expBound -->|"2"| xOnly
@@ -78,17 +88,21 @@ flowchart TD
     nLhsIn -->|"7"| tsNeg2XNext
     nLhsIn -.->|"8"| tsXNext
     tsNeg2XNext -.->|"9"| tsXNext
-    neg2XNext -.->|"10"| xNextOnly
+    neg2XNext -.->|"10"| wOnly
+    xNextOnly -->|"11"| wOnly
+    neg2XNext -.->|"12"| xNextOnly
 
     classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
 
     class xOnly,lhsIn,tsAny,nLhsIn,tsNeg2XNext,neg2XNext leftNode
-    class neg2X,xNextOnly,nRhsTyp,tsXNext rightNode
+    class nRhsTyp,xNextOnly,wOnly rightNode
 
     style expBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style tsExpBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style nLhsTyp fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style nLhsTyp fill:#e0f2fe,stroke:#2563eb,color:#1e3a8a
 
+    style neg2X fill:#fffbeb,stroke:#d97706,color:#78350f
     style tsX fill:#fffbeb,stroke:#d97706,color:#78350f
+    style tsXNext fill:#fffbeb,stroke:#d97706,color:#78350f
 ```

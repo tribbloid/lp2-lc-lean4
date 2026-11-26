@@ -77,6 +77,7 @@ object __GhelliPierceCounterexample {
         summon[lhs.In >:> TypeSub[Any]]
 
         // Right side:
+        val rhs: Negate2[x.Only] = ???
         summon[TypeSub[x.Only] <:< TypeSub[Any]]
 
         // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
@@ -85,8 +86,11 @@ object __GhelliPierceCounterexample {
         val nLhs: Negate[Negate2[xNext.Only]] = ???
         summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]]
 
-        // Contravariant `In` check reduces to `xNext.Only <:< Negate2[xNext.Only]`
+        // Contravariant `In` check `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`
+        // unpacks at `w: TypeSub[xNext.Only]` via `w.Only <:< xNext.Only` to `xNext.Only <:< Negate2[xNext.Only]`
         // (while `apply` at `z: TypeSub[xNext.Only]` is reflexive: `z.Only <:< z.Only`).
+        val w: TypeSub[xNext.Only] = ???
+        summon[w.Only <:< xNext.Only]
 
         xNext
       }
