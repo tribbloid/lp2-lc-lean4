@@ -3,11 +3,11 @@
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala):
 
-- **Solid downward arrow (`Super --> Sub`)**: proven subtyping `Sub <:< Super` (`Super >:> Sub`), so any downward path
-  establishes `Sub <:< Super` by transitivity.
+- **Solid downward arrow (`Super --> Sub`)**: proven subtyping `Sub <:< Super` (`Super >:> Sub`), so any solid downward
+  path establishes `Sub <:< Super` by transitivity.
 - **Dotted downward arrow (`Super -.-> Sub`)**: subtyping goal `Sub <:< Super` to be inspected / reduced.
-- At `z: TypeSub[xNext.Only]`, both `nLhs(z)` and `nRhs(z)` have type `z.Only`, so the covariant body check
-  `z.Only <:< z.Only` holds by reflexivity at node `z.Only`.
+- Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides, so
+  `summon[z.Only <:< z.Only]` holds by reflexivity at node `z.Only`.
 
 ```mermaid
 flowchart TD
