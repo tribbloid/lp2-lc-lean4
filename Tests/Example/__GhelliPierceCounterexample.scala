@@ -50,10 +50,10 @@ object __GhelliPierceCounterexample {
         summon[TypeSub[x.Only] <:< TypeSub[Any]]
 
         {
-          val lMin = DepFn.MinOf(lhs)
-          val rMin = DepFn.MinOf(rhs)
+          val lhsMin = DepFn.MinOf(lhs)
+          val rhsMin = DepFn.MinOf(rhs)
 
-          summon[lMin.In >:> rMin.In]
+          summon[lhsMin.In >:> rhsMin.In]
         }
 
         // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
