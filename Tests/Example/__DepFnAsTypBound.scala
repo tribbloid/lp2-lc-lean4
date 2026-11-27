@@ -1,6 +1,9 @@
 package Example
 
 object __DepFnAsTypBound {
+
+  import Preamble.*
+
   /*
   Dependent Function may be subsumed into structural type definition
 
@@ -12,10 +15,10 @@ object __DepFnAsTypBound {
 
   type NotDepId2 = [T] =>> ((x: T) => x.type)
 
-  // ... to avoid this, declare it as a structural type instead.
-  type DepId1[-T] = { def apply(x: T): x.type }
+  // ... to avoid this, declare it as a `DepFn` refinement instead.
+  type DepId1[-T] = DepFn[T] { def apply(x: T): x.type }
 
-  trait DepId2[-T] {
+  trait DepId2[-T] extends DepFn[T] {
     def apply(x: T): x.type
   }
 
@@ -25,7 +28,7 @@ object __DepFnAsTypBound {
    */
   private object Example1 {
 
-    type Id[-T] = { def apply(x: T): x.type }
+    type Id[-T] = DepFn[T] { def apply(x: T): x.type }
 
     { // subsumed
       trait Applied[+X] {
@@ -82,10 +85,10 @@ object __DepFnAsTypBound {
     type TypeSub[+T] = { type Type <: T }
 
     // Structural encoding of F<: negation `∀(X <: T). X`.
-    type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
+    type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Type }
 
-    type Largest = { def apply(x: TypeSub[Nothing]): Any }
-    type Smallest = { def apply(x: Any): Nothing }
+    type Largest = DepFn[TypeSub[Nothing]] { def apply(x: TypeSub[Nothing]): Any }
+    type Smallest = DepFn[Any] { def apply(x: Any): Nothing }
 
     def section[T]: Unit = {
 

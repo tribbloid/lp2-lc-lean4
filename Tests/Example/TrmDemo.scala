@@ -243,15 +243,15 @@ object TrmDemo {
 
       private type SelfSub[+T] = { type Self >: Nothing <: T }
       private type SelfSup[-T] = { type Self >: T <: Any }
-      private trait Neg[-S] { def apply(w: S): Nothing }
-      private type StepFn[S, Step[_]] = { def apply(v: S): Step[S] }
-      private type DivergeFn[L, Step[_]] = { def apply(x0: SelfSub[L]): StepFn[x0.Self, Step] }
+      private trait Neg[-S] extends DepFn[S] { def apply(w: S): Nothing }
+      private type StepFn[S, Step[_]] = DepFn[S] { def apply(v: S): Step[S] }
+      private type DivergeFn[L, Step[_]] = DepFn[SelfSub[L]] { def apply(x0: SelfSub[L]): StepFn[x0.Self, Step] }
 
       // private object __AltForms1 {
 
       //   // Top type for objects carrying the single type member `Self`
       //   type Tag = SelfSub[Any]
-      //   type Step[S] = { def apply(x1: SelfSub[S]): Neg[Loop[Tag]] }
+      //   type Step[S] = DepFn[SelfSub[S]] { def apply(x1: SelfSub[S]): Neg[Loop[Tag]] }
 
       //   // Beyond pure DSub: Scala does not narrow dependent method parameter `u` from `Tag`,
       //   // so expansive contravariant inheritance via `Neg[-S]` and lower-bounded `SelfSup[U]`
@@ -262,9 +262,9 @@ object TrmDemo {
 
       //   // Checking `v: x0.Self` (bounded above by `Loop[Tag]`) against `Neg[Loop[Tag]]`
       //   // triggers "Recursion limit exceeded." during subtype checking.
-      //   val divergeLower: DivergeFn[Loop[Tag], Step] = new {
-      //     def apply(x0: SelfSub[Loop[Tag]]): StepFn[x0.Self, Step] = new {
-      //       def apply(v: x0.Self): Step[x0.Self] = new {
+      //   val divergeLower: DivergeFn[Loop[Tag], Step] = new DepFn[SelfSub[Loop[Tag]]] {
+      //     def apply(x0: SelfSub[Loop[Tag]]): StepFn[x0.Self, Step] = new DepFn[x0.Self] {
+      //       def apply(v: x0.Self): Step[x0.Self] = new DepFn[SelfSub[x0.Self]] {
       //         def apply(x1: SelfSub[x0.Self]): Neg[Loop[Tag]] = v
       //       }
       //     }
@@ -286,8 +286,8 @@ object TrmDemo {
       //   // triggering "Recursion limit exceeded." during type inference and subtyping.
       //   private def applyStep[U](v: LoopUpper[U], w: Step[U]): Nothing = w(v)
 
-      //   val divergeUpper: DivergeFn[LoopUpper[Tag], Step] = new {
-      //     def apply(x0: SelfSub[LoopUpper[Tag]]): StepFn[x0.Self, Step] = new {
+      //   val divergeUpper: DivergeFn[LoopUpper[Tag], Step] = new DepFn[SelfSub[LoopUpper[Tag]]] {
+      //     def apply(x0: SelfSub[LoopUpper[Tag]]): StepFn[x0.Self, Step] = new DepFn[x0.Self] {
       //       def apply(v: x0.Self): Step[x0.Self] = applyStep(v, v)
       //     }
       //   }
@@ -333,7 +333,7 @@ object TrmDemo {
       type TypeSub[+T] = { type Type <: T }
 
       // Structural encoding of F<: negation `∀(X <: T). X`.
-      type Negate[-T] = { def apply(x: TypeSub[T]): x.Type }
+      type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Type }
 
       // .. equivalent to
       trait Negate2[-T] {
@@ -354,8 +354,8 @@ object TrmDemo {
       def narrow(value: Negate[Any]): Negate[Boolean] = value
 
       // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-      type ExpandingBound = {
-        def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
+      type ExpandingBound = DepFn[TypeSub[Any]] {
+        def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Type]] { def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
       }
 
       // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
@@ -363,7 +363,7 @@ object TrmDemo {
       // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
 
       // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-      // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): {
+      // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): DepFn[TypeSub[x0.Type]] {
       //   def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
       // } = value
 
@@ -373,7 +373,7 @@ object TrmDemo {
         // on the LHS so Scala 3 retains the narrowed bound `x.Type <: x0.Type` and diverges (`Recursion limit exceeded.`).
         type DoubleNegate[+S] = Negate[Negate[S]]
 
-        type DivergingBound = Negate[{
+        type DivergingBound = Negate[DepFn[TypeSub[Nothing]] {
           def apply(u: TypeSub[Nothing]): DoubleNegate[u.Type]
         }]
 

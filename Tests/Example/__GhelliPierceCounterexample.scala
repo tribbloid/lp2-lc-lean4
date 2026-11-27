@@ -8,22 +8,23 @@ object __GhelliPierceCounterexample {
 
   object Basic {
 
-    // Structural encoding of F<: negation `∀(X <: T). X`.
-    type Negate[-T] = { def apply(x: TypeSub[T]): x.Only }
+    // Encoding of F<: negation `∀(X <: T). X` via `DepFn`.
+    // `In` should be `Max[TypeSub[?]]`, but Scala doesn't have it.
+    type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Only }
 
     // // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
     summon[Negate[Any] <:< Negate[Boolean]]
     def narrow(value: Negate[Any]): Negate[Boolean] = value
 
     // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-    // type ExpandingBound = {
-    //   def apply(x: TypeSub[Any]): Negate[{ def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
+    // type ExpandingBound = DepFn[TypeSub[Any]] {
+    //   def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Only]] { def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
     // }
 
-    type Negate2[-T] = { def apply(y: TypeSub[T]): Negate[y.Only] }
+    type Negate2[-T] = DepFn[TypeSub[T]] { def apply(y: TypeSub[T]): Negate[y.Only] }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-    type ExpandingBound = {
+    type ExpandingBound = DepFn[TypeSub[Any]] {
       def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
     }
 
@@ -33,7 +34,7 @@ object __GhelliPierceCounterexample {
 
     // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
     // {
-    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): {
+    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): DepFn[TypeSub[x0.Only]] {
     //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
     //   } = value
 
@@ -48,24 +49,7 @@ object __GhelliPierceCounterexample {
 
   object Elaborated {
 
-    type Negate[-T] = {
-
-      type In >: TypeSub[T] // This should be Max[TypeSub[?]], but Scala doesn't have it.
-      def apply(x: TypeSub[T]): x.Only
-    }
-
-    type Negate2[-T] = {
-
-      type In >: TypeSub[T]
-      def apply(y: TypeSub[T]): Negate[y.Only]
-    }
-
-    // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-    type ExpandingBound = {
-
-      type In >: TypeSub[Any]
-      def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
-    }
+    import Basic.*
 
     {
       def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
@@ -83,7 +67,7 @@ object __GhelliPierceCounterexample {
         // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
         // `Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]`:
         val xNext: TypeSub[x.Only] = ???
-        val nLhs: Negate[Negate2[xNext.Only]] = ???
+        val nLhs: Negate[Negate2[xNext.Only]] = lhs.apply(xNext)
         summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]]
 
         // Contravariant `In` check `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`
