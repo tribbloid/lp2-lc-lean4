@@ -25,18 +25,15 @@ flowchart TD
         legGoalSup["Supertype"] -.->|"n"| legGoalSub["Subtype (goal to inspect)"]
     end
 
-    classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef neutralNode fill:#f8fafc,stroke:#64748b,color:#0f172a
+    classDef leftNode fill:#dbeafe
+    classDef leftOuter fill:#eff6ff
+    classDef rightNode fill:#fef3c7
+    classDef rightOuter fill:#fffbeb
 
     class legLeftType,legLeftInner leftNode
+    class legLeftOuter leftOuter
     class legRightType,legRightInner rightNode
-    class legEclass,legProvenSup,legProvenSub,legGoalSup,legGoalSub neutralNode
-
-    style legLeftOuter fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style legRightOuter fill:#fffbeb,stroke:#d97706,color:#78350f
-    style legNodes fill:#f8fafc,stroke:#64748b,color:#0f172a
-    style legArrows fill:#f8fafc,stroke:#64748b,color:#0f172a
+    class legRightOuter rightOuter
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
@@ -89,17 +86,15 @@ flowchart TD
     xNextOnly -->|"11"| wOnly
     neg2XNext -.->|"12"| xNextOnly
 
-    classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
-    classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef leftNode fill:#dbeafe
+    classDef leftOuter fill:#eff6ff
+    classDef leftNested fill:#e0f2fe
+    classDef rightNode fill:#fef3c7
+    classDef rightOuter fill:#fffbeb
 
     class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
+    class expBound,tsExpBound,tsX,tsXNext leftOuter
+    class nLhsTyp leftNested
     class nRhsTyp rightNode
-
-    style expBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style tsExpBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style nLhsTyp fill:#e0f2fe,stroke:#2563eb,color:#1e3a8a
-    style tsX fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-    style tsXNext fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
-
-    style neg2X fill:#fffbeb,stroke:#d97706,color:#78350f
+    class neg2X rightOuter
 ```
