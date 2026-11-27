@@ -9,4 +9,18 @@ object Preamble {
     type In >: T
     def apply(x: T): Any
   }
+
+  object DepFn {
+
+    // invariant helper class for deriving the upper bound of DepFn
+    case class MinOf[T](self: DepFn[T]) {
+
+      type In = T
+    }
+
+    case class MaxOf[T](self: DepFn[T]) {
+
+      type In = Any
+    }
+  }
 }

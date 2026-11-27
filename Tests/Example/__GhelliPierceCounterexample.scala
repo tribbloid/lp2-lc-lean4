@@ -27,29 +27,14 @@ object __GhelliPierceCounterexample {
     type ExpandingBound = DepFn[TypeSub[Any]] {
       def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
     }
-
-    // In full F<: / DSub, checking `x0.Only <: ∀(X1 <: x0.Only). ¬X1` under `x0.Only <: ExpandingBound`
-    // introduces `x1.Only <: x0.Only` and reduces to `x1.Only <: ∀(X2 <: x1.Only). ¬X2`, diverging.
-    // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
-
-    // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-    // {
-    //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): DepFn[TypeSub[x0.Only]] {
-    //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
-    //   } = value
-
-    //   { // Alternatively
-    //     val x0: TypeSub[ExpandingBound] = ???
-
-    //     // Ditto
-    //     summon[x0.Only <:< Negate2[x0.Only]]
-    //   }
-    // }: @scala.annotation.nowarn("id=E129")
   }
-
   object Elaborated {
-
     import Basic.*
+
+    case class Goal[L, R](
+        sub: L, // left side
+        sup: R // right side
+    )
 
     {
       def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
@@ -63,6 +48,13 @@ object __GhelliPierceCounterexample {
         // Right side:
         val rhs: Negate2[x.Only] = ???
         summon[TypeSub[x.Only] <:< TypeSub[Any]]
+
+        {
+          val lMin = DepFn.MinOf(lhs)
+          val rMin = DepFn.MinOf(rhs)
+
+          summon[lMin.In >:> rMin.In]
+        }
 
         // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
         // `Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]`:
@@ -98,4 +90,22 @@ object __GhelliPierceCounterexample {
       summon[x3.Only <:< ExpandingBound]
     }
   }
+
+  // In full F<: / DSub, checking `x0.Only <: ∀(X1 <: x0.Only). ¬X1` under `x0.Only <: ExpandingBound`
+  // introduces `x1.Only <: x0.Only` and reduces to `x1.Only <: ∀(X2 <: x1.Only). ¬X2`, diverging.
+  // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
+
+  // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
+  // {
+  //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): DepFn[TypeSub[x0.Only]] {
+  //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
+  //   } = value
+
+  //   { // Alternatively
+  //     val x0: TypeSub[ExpandingBound] = ???
+
+  //     // Ditto
+  //     summon[x0.Only <:< Negate2[x0.Only]]
+  //   }
+  // }: @scala.annotation.nowarn("id=E129")
 }
