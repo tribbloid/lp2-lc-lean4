@@ -21,8 +21,15 @@ flowchart TD
     end
 
     subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
-        legProvenSup["Supertype"] -->|"n"| legProvenSub["Subtype (proven subtyping)"]
-        legGoalSup["Supertype"] -.->|"n"| legGoalSub["Subtype (goal to inspect)"]
+        legCovProvenSub["Subtype: proven, covariant position (up on left / down on right)"]
+        legCovGoalSub["Subtype: goal, covariant position (up on left / down on right)"]
+        legContraProvenSub["Subtype: proven, contravariant position (down on left / up on right)"]
+        legContraGoalSub["Subtype: goal, contravariant position (down on left / up on right)"]
+
+        legCovProvenSup["Supertype"] -->|"n"| legCovProvenSub
+        legCovGoalSup["Supertype"] -.->|"n"| legCovGoalSub
+        legContraProvenSup["Supertype"] -->|"n"| legContraProvenSub
+        legContraGoalSup["Supertype"] -.->|"n"| legContraGoalSub
     end
 
     classDef leftNode fill:#dbeafe
@@ -34,6 +41,9 @@ flowchart TD
     class legLeftOuter leftOuter
     class legRightType,legRightInner rightNode
     class legRightOuter rightOuter
+
+    linkStyle 0,1 stroke:#16a34a
+    linkStyle 2,3 stroke:#dc2626
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
@@ -97,4 +107,7 @@ flowchart TD
     class nLhsTyp leftNested
     class nRhsTyp rightNode
     class neg2X rightOuter
+
+    linkStyle 0,1,2,5,9,10,11 stroke:#16a34a
+    linkStyle 3,4,6,7,8 stroke:#dc2626
 ```
