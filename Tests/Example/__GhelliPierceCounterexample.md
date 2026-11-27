@@ -26,24 +26,25 @@ flowchart TD
         legContraProvenSub["Subtype: proven, contravariant position (down on left / up on right)"]
         legContraGoalSub["Subtype: goal, contravariant position (down on left / up on right)"]
 
-        legCovProvenSup["Supertype"] -->|"n"| legCovProvenSub
-        legCovGoalSup["Supertype"] -.->|"n"| legCovGoalSub
-        legContraProvenSup["Supertype"] -->|"n"| legContraProvenSub
-        legContraGoalSup["Supertype"] -.->|"n"| legContraGoalSub
+        legCovProvenSup["Supertype"] legCovProven@-->|"n"| legCovProvenSub
+        legCovGoalSup["Supertype"] legCovGoal@-.->|"n"| legCovGoalSub
+        legContraProvenSup["Supertype"] legContraProven@-->|"n"| legContraProvenSub
+        legContraGoalSup["Supertype"] legContraGoal@-.->|"n"| legContraGoalSub
     end
 
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
+    classDef covArrow stroke:#16a34a
+    classDef contraArrow stroke:#dc2626
 
     class legLeftType,legLeftInner leftNode
     class legLeftOuter leftOuter
     class legRightType,legRightInner rightNode
     class legRightOuter rightOuter
-
-    linkStyle 0,1 stroke:#16a34a
-    linkStyle 2,3 stroke:#dc2626
+    class legCovProven,legCovGoal covArrow
+    class legContraProven,legContraGoal contraArrow
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
@@ -83,31 +84,32 @@ flowchart TD
         wOnly["w.Only"]
     end
 
-    neg2X -.->|"1"| xOnly
-    expBound -->|"2"| xOnly
-    neg2X -.->|"3"| expBound
-    lhsIn -->|"4"| tsAny
-    tsAny -->|"5"| tsX
-    nRhsTyp -.->|"6"| nLhsTyp
-    nLhsIn -->|"7"| tsNeg2XNext
-    nLhsIn -.->|"8"| tsXNext
-    tsNeg2XNext -.->|"9"| tsXNext
-    neg2XNext -.->|"10"| wOnly
-    xNextOnly -->|"11"| wOnly
-    neg2XNext -.->|"12"| xNextOnly
+    neg2X e1@-.->|"1"| xOnly
+    expBound e2@-->|"2"| xOnly
+    neg2X e3@-.->|"3"| expBound
+    lhsIn e4@-->|"4"| tsAny
+    tsAny e5@-->|"5"| tsX
+    nRhsTyp e6@-.->|"6"| nLhsTyp
+    nLhsIn e7@-->|"7"| tsNeg2XNext
+    nLhsIn e8@-.->|"8"| tsXNext
+    tsNeg2XNext e9@-.->|"9"| tsXNext
+    neg2XNext e10@-.->|"10"| wOnly
+    xNextOnly e11@-->|"11"| wOnly
+    neg2XNext e12@-.->|"12"| xNextOnly
 
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef leftNested fill:#e0f2fe
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
+    classDef covArrow stroke:#16a34a
+    classDef contraArrow stroke:#dc2626
 
     class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
     class expBound,tsExpBound,tsX,tsXNext leftOuter
     class nLhsTyp leftNested
     class nRhsTyp rightNode
     class neg2X rightOuter
-
-    linkStyle 0,1,2,5 stroke:#16a34a
-    linkStyle 3,4,6,7,8,9,10,11 stroke:#dc2626
+    class e1,e2,e3,e6 covArrow
+    class e4,e5,e7,e8,e9,e10,e11,e12 contraArrow
 ```
