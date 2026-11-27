@@ -4,20 +4,20 @@
 
 ```mermaid
 flowchart TD
-    subgraph legNodes["Node Shapes and Search Colors"]
-        legLeftType["Left-side standalone type"]
+    subgraph legNodes["Node Shapes, Variance, and Search Colors"]
+        legLeftType["Left-side standalone type X[+Y] / X[-Y]"]
 
         subgraph legLeftOuter["Left-side outer type T1"]
             legLeftInner["Enclosed inner dependent type t.M (t: T1)"]
         end
 
-        legRightType["Right-side standalone type"]
+        legRightType["Right-side standalone type X[+Y] / X[-Y]"]
 
         subgraph legRightOuter["Right-side outer type T1"]
             legRightInner["Enclosed inner dependent type t.M (t: T1)"]
         end
 
-        legEclass["Simpler equal type = Expanded equal type (merged e-class)"]
+        legEclass["t1(t2).type = ExpandedType (merged e-class; +/- = argument variance)"]
     end
 
     subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
@@ -40,39 +40,39 @@ flowchart TD
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
-[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Here `lhs.Out(xNext)` and `rhs.Out(xNext)`
-denote the dependent `apply(xNext)` return types of `lhs: ExpandingBound` and `rhs: Negate2[x.Only]`, merged into e-class
-nodes with their equal expanded types (`Negate[Negate2[xNext.Only]]` and `Negate[xNext.Only]`). Comparing both `apply`
-return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no
-search step.
+[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). Here `lhs(xNext).type` and `rhs(xNext).type`
+denote the dependent `apply(xNext)` result types of `lhs: ExpandingBound` and `rhs: Negate2[x.Only]`, merged into
+e-class nodes with their equal expanded types (`Negate[-Negate2[-xNext.Only]]` and `Negate[-xNext.Only]`), and `+` / `-`
+inside `X[+Y]` / `X[-Y]` marks argument variance. Comparing both `apply` return types `x.Only` at
+`z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
 
 ```mermaid
 flowchart TD
-    subgraph neg2X["Negate2[x.Only]"]
-        nRhsTyp["rhs.Out(xNext) = Negate[xNext.Only]"]
+    subgraph neg2X["Negate2[-x.Only]"]
+        nRhsTyp["rhs(xNext).type = Negate[-xNext.Only]"]
     end
 
     subgraph expBound["ExpandingBound"]
         lhsIn["lhs.In"]
-        subgraph nLhsTyp["lhs.Out(xNext) = Negate[Negate2[xNext.Only]]"]
+        subgraph nLhsTyp["lhs(xNext).type = Negate[-Negate2[-xNext.Only]]"]
             nLhsIn["nLhs.In"]
         end
     end
 
-    subgraph tsExpBound["TypeSub[ExpandingBound]"]
+    subgraph tsExpBound["TypeSub[+ExpandingBound]"]
         xOnly["x.Only"]
     end
 
-    tsAny["TypeSub[Any]"]
-    neg2XNext["Negate2[xNext.Only]"]
+    tsAny["TypeSub[+Any]"]
+    neg2XNext["Negate2[-xNext.Only]"]
 
-    subgraph tsX["TypeSub[x.Only]"]
+    subgraph tsX["TypeSub[+x.Only]"]
         xNextOnly["xNext.Only"]
     end
 
-    tsNeg2XNext["TypeSub[Negate2[xNext.Only]]"]
+    tsNeg2XNext["TypeSub[+Negate2[-xNext.Only]]"]
 
-    subgraph tsXNext["TypeSub[xNext.Only]"]
+    subgraph tsXNext["TypeSub[+xNext.Only]"]
         wOnly["w.Only"]
     end
 
@@ -92,14 +92,14 @@ flowchart TD
     classDef leftNode fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef rightNode fill:#fef3c7,stroke:#d97706,color:#78350f
 
-    class xOnly,lhsIn,tsAny,nLhsIn,tsNeg2XNext,neg2XNext leftNode
-    class nRhsTyp,xNextOnly,wOnly rightNode
+    class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
+    class nRhsTyp rightNode
 
     style expBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style tsExpBound fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
     style nLhsTyp fill:#e0f2fe,stroke:#2563eb,color:#1e3a8a
+    style tsX fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style tsXNext fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
 
     style neg2X fill:#fffbeb,stroke:#d97706,color:#78350f
-    style tsX fill:#fffbeb,stroke:#d97706,color:#78350f
-    style tsXNext fill:#fffbeb,stroke:#d97706,color:#78350f
 ```
