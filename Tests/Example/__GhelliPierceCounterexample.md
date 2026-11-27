@@ -108,6 +108,6 @@ flowchart TD
     class nRhsTyp rightNode
     class neg2X rightOuter
 
-    linkStyle 0,1,2,5,9,10,11 stroke:#16a34a
-    linkStyle 3,4,6,7,8 stroke:#dc2626
+    linkStyle 0,1,2,5 stroke:#16a34a
+    linkStyle 3,4,6,7,8,9,10,11 stroke:#dc2626
 ```
