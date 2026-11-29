@@ -3,6 +3,10 @@
 ## Legend
 
 ```mermaid
+---
+config:
+  layout: elk
+---
 flowchart TD
     subgraph legNodes["Node Shapes, Variance, and Search Colors"]
         legLeftType["Left-side standalone type X[+Y] / X[-Y]"]
@@ -55,6 +59,10 @@ inside `X[+Y]` / `X[-Y]` marks argument variance. Comparing both `apply` return 
 `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
 
 ```mermaid
+---
+config:
+  layout: elk
+---
 flowchart TD
     subgraph neg2X["Negate2[-x.Only]"]
         nRhsTyp["rhs(xNext).type = Negate[-xNext.Only]"]
