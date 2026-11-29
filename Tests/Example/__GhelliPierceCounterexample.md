@@ -9,8 +9,9 @@
 ---
 config:
   layout: elk
+  themeCSS: "marker[id*=pointStart] .arrowMarkerPath { fill: context-stroke; }"
 ---
-flowchart TD
+flowchart BT
     subgraph legNodes["Node Shapes, Variance, and Search Colors"]
         legLeftType["Left-side standalone type X[+Y] / X[-Y]"]
 
@@ -27,14 +28,14 @@ flowchart TD
         legEclass["t1(t2).type = ExpandedType (merged e-class; +/- = argument variance)"]
     end
 
-    subgraph legArrows["Downward Subtyping Arrows (n = invocation serial number)"]
+    subgraph legArrows["Subtyping Arrows (n = invocation serial number)"]
         legCovProvenSub["Subtype: proven, covariant position (up on left / down on right)"]
         legCovGoalSub["Subtype: goal, covariant position (up on left / down on right)"]
         legContraProvenSub["Subtype: proven, contravariant position (down on left / up on right)"]
         legContraGoalSub["Subtype: goal, contravariant position (down on left / up on right)"]
 
-        legCovProvenSup["Supertype"] legCovProven@-->|"n"| legCovProvenSub
-        legCovGoalSup["Supertype"] legCovGoal@-.->|"n"| legCovGoalSub
+        legCovProvenSub legCovProven@<-->|"n"| legCovProvenSup["Supertype"]
+        legCovGoalSub legCovGoal@<-.->|"n"| legCovGoalSup["Supertype"]
         legContraProvenSup["Supertype"] legContraProven@-->|"n"| legContraProvenSub
         legContraGoalSup["Supertype"] legContraGoal@-.->|"n"| legContraGoalSub
     end
@@ -43,7 +44,7 @@ flowchart TD
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
-    classDef covArrow stroke:#16a34a
+    classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
 
     class legLeftType,legLeftInner leftNode
@@ -66,8 +67,11 @@ The abstract input comparison `rhs.In <:< lhs.In` is goal 13. Step 5 compares th
 ---
 config:
   layout: elk
+  elk:
+    lineHops: false
+  themeCSS: "marker[id*=pointStart] .arrowMarkerPath { fill: context-stroke; }"
 ---
-flowchart TD
+flowchart BT
     subgraph neg2X["Negate2[-x.Only]"]
         rhsIn["rhs.In"]
         nRhsTyp["rhs(xNext).type = Negate[-xNext.Only]"]
@@ -97,12 +101,13 @@ flowchart TD
         wOnly["w.Only"]
     end
 
-    neg2X e1@-.->|"1"| xOnly
-    expBound e2@-->|"2"| xOnly
-    neg2X e3@-.->|"3"| expBound
+    %% ELK lays out edges bottom-up. Green edges put the implication target first and draw only a start marker.
+    xOnly e1@<-.->|"1"| neg2X
+    xOnly e2@<-->|"2"| expBound
+    expBound e3@<-.->|"3"| neg2X
     lhsIn e4@-->|"4"| tsAny
     tsAny e5@-->|"5"| tsX
-    nRhsTyp e6@-.->|"6"| nLhsTyp
+    nLhsTyp e6@<-.->|"6"| nRhsTyp
     nLhsIn e7@-->|"7"| tsNeg2XNext
     nLhsIn e8@-.->|"8"| tsXNext
     tsNeg2XNext e9@-.->|"9"| tsXNext
@@ -116,7 +121,7 @@ flowchart TD
     classDef leftNested fill:#e0f2fe
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
-    classDef covArrow stroke:#16a34a
+    classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
 
     class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
