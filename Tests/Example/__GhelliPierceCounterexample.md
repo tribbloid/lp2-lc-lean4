@@ -1,8 +1,9 @@
 # Ghelli-Pierce `step` Implication / Subtyping DAG
 
-Each arrow must point in the direction of the logical implication it represents.
-
 ## Legend
+
+- Each arrow must point in the direction of the logical implication it represents.
+- Each node represents an e-class of equivalent DOT calculus term, delimited by "="
 
 ```mermaid
 ---
