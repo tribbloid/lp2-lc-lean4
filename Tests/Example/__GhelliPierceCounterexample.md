@@ -69,29 +69,36 @@ config:
   layout: elk
   elk:
     lineHops: false
+  flowchart:
+    wrappingWidth: 210
   themeCSS: "marker[id*=pointStart] .arrowMarkerPath { fill: context-stroke; }"
 ---
 flowchart BT
+    %% Plain-text titles take up space in the layout so edges can route around them.
     subgraph neg2X["Negate2[-x.Only]"]
         rhsIn["rhs.In"]
         nRhsTyp["rhs(xNext).type = Negate[-xNext.Only]"]
     end
 
-    subgraph expBound["ExpandingBound"]
+    subgraph expBound[" "]
+        expBoundTitle["ExpandingBound"]
         lhsIn["lhs.In"]
-        subgraph nLhsTyp["lhs(xNext).type = Negate[-Negate2[-xNext.Only]]"]
+        subgraph nLhsTyp[" "]
+            nLhsTypTitle["lhs(xNext).type = Negate[-Negate2[-xNext.Only]]"]
             nLhsIn["nLhs.In"]
         end
     end
 
-    subgraph tsExpBound["TypeSub[+ExpandingBound]"]
+    subgraph tsExpBound[" "]
+        tsExpBoundTitle["TypeSub[+ExpandingBound]"]
         xOnly["x.Only"]
     end
 
     tsAny["lhsMin.In = TypeSub[+Any]"]
     neg2XNext["Negate2[-xNext.Only]"]
 
-    subgraph tsX["rhsMin.In = TypeSub[+x.Only]"]
+    subgraph tsX[" "]
+        tsXTitle["rhsMin.In = TypeSub[+x.Only]"]
         xNextOnly["xNext.Only"]
     end
 
@@ -116,6 +123,7 @@ flowchart BT
     neg2XNext e12@-.->|"12"| xNextOnly
     lhsIn e13@-.->|"13"| rhsIn
 
+    classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef leftNested fill:#e0f2fe
@@ -124,6 +132,7 @@ flowchart BT
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
 
+    class expBoundTitle,nLhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
     class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
     class expBound,tsExpBound,tsX,tsXNext leftOuter
     class nLhsTyp leftNested
