@@ -3,7 +3,12 @@
 ## Legend
 
 - Each arrow must point in the direction of the logical implication it represents.
-- Each node represents an e-class of equivalent DOT calculus term, delimited by "="
+- Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
+  within an entry.
+- `lhsMin` and `rhsMin` are Scala witnesses constructed with `DepFn.MinOf`. In the DOT graph, label their
+  input types directly as `TypeSub[+Any]` and `TypeSub[+x.Only]`, respectively.
+- Put all dependent types of `rhs` in the same node for `rhs: Negate2[x.Only]`. Give `rhs.In` and
+  `rhs(xNext).type` distinct entries in that node.
 
 ```mermaid
 ---
