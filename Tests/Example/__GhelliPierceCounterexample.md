@@ -60,6 +60,7 @@ denote the dependent `apply(xNext)` result types of `lhs: ExpandingBound` and `r
 e-class nodes with their equal expanded types (`Negate[-Negate2[-xNext.Only]]` and `Negate[-xNext.Only]`), and `+` / `-`
 inside `X[+Y]` / `X[-Y]` marks argument variance. Comparing both `apply` return types `x.Only` at
 `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
+The abstract input comparison `rhs.In <:< lhs.In` is goal 13. Step 5 compares their minimum input witnesses.
 
 ```mermaid
 ---
@@ -68,6 +69,7 @@ config:
 ---
 flowchart TD
     subgraph neg2X["Negate2[-x.Only]"]
+        rhsIn["rhs.In"]
         nRhsTyp["rhs(xNext).type = Negate[-xNext.Only]"]
     end
 
@@ -107,6 +109,7 @@ flowchart TD
     neg2XNext e10@-.->|"10"| wOnly
     xNextOnly e11@-->|"11"| wOnly
     neg2XNext e12@-.->|"12"| xNextOnly
+    lhsIn e13@-.->|"13"| rhsIn
 
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
@@ -119,8 +122,8 @@ flowchart TD
     class xOnly,lhsIn,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
     class expBound,tsExpBound,tsX,tsXNext leftOuter
     class nLhsTyp leftNested
-    class nRhsTyp rightNode
+    class rhsIn,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e6 covArrow
-    class e4,e5,e7,e8,e9,e10,e11,e12 contraArrow
+    class e4,e5,e7,e8,e9,e10,e11,e12,e13 contraArrow
 ```
