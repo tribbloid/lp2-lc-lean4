@@ -62,7 +62,7 @@ denote the dependent `apply(xNext)` result types of `lhs: ExpandingBound` and `r
 e-class nodes with their equal expanded types (`Negate[-Negate2[-xNext.Only]]` and `Negate[-xNext.Only]`), and `+` / `-`
 inside `X[+Y]` / `X[-Y]` marks argument variance. Comparing both `apply` return types `x.Only` at
 `z: TypeSub[xNext.Only]` substitutes `z` on both sides (`z.Only <:< z.Only`), requiring no search step.
-The abstract input comparison `rhs.In <:< lhs.In` is goal 13. Step 5 compares their minimum input witnesses.
+The abstract input comparison `rhs.In <:< lhs.In` is goal 13.
 
 ```mermaid
 ---
@@ -95,11 +95,11 @@ flowchart BT
         xOnly["x.Only"]
     end
 
-    tsAny["lhsMin.In = TypeSub[+Any]"]
+    tsAny["TypeSub[+Any]"]
     neg2XNext["Negate2[-xNext.Only]"]
 
     subgraph tsX[" "]
-        tsXTitle["rhsMin.In = TypeSub[+x.Only]"]
+        tsXTitle["TypeSub[+x.Only]"]
         xNextOnly["xNext.Only"]
     end
 
