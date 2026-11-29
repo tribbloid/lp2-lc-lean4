@@ -1,5 +1,7 @@
 # Ghelli-Pierce `step` Implication / Subtyping DAG
 
+Each arrow must point in the direction of the logical implication it represents.
+
 ## Legend
 
 ```mermaid
