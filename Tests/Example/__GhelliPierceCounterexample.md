@@ -79,10 +79,10 @@ flowchart TD
         xOnly["x.Only"]
     end
 
-    tsAny["TypeSub[+Any]"]
+    tsAny["lhsMin.In = TypeSub[+Any]"]
     neg2XNext["Negate2[-xNext.Only]"]
 
-    subgraph tsX["TypeSub[+x.Only]"]
+    subgraph tsX["rhsMin.In = TypeSub[+x.Only]"]
         xNextOnly["xNext.Only"]
     end
 
