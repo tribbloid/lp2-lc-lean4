@@ -78,8 +78,8 @@ and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` /
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
 Goal 12 compares the declared upper bounds of `Only`, giving goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
-Arrow numbers match the inline comments in `Elaborated.step`. Goal 6 compares the `TypeSub` arguments
-`x.Only <:< Any`, and goal 13 compares those of goal 12; type-argument arrows mark these arguments.
+Arrow numbers match the inline comments in `Elaborated.step`. Goals 6 (`x.Only <:< Any`) and 13 compare
+`TypeSub` arguments; type-argument arrows mark these arguments.
 
 ```mermaid
 ---
