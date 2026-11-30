@@ -87,12 +87,13 @@ flowchart BT
     subgraph expBound[" "]
         expBoundTitle["ExpandingBound"]
         lhsIn["lhs.In"]
-        lhsResult["lhs(xNext).type"]
-        subgraph nLhsTyp[" "]
-            nLhsTypTitle["Negate[-Negate2[-xNext.Only]]"]
+        subgraph lhsResult[" "]
+            lhsResultTitle["lhs(xNext).type"]
             nLhsIn["nLhs.In"]
         end
     end
+
+    nLhsTyp["Negate[-Negate2[-xNext.Only]]"]
 
     subgraph tsExpBound[" "]
         tsExpBoundTitle["TypeSub[+ExpandingBound]"]
@@ -134,10 +135,10 @@ flowchart BT
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
 
-    class expBoundTitle,nLhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
-    class xOnly,lhsIn,lhsResult,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
+    class expBoundTitle,lhsResultTitle,tsExpBoundTitle,tsXTitle clusterTitle
+    class xOnly,lhsIn,nLhsTyp,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
     class expBound,tsExpBound,tsX leftOuter
-    class nLhsTyp leftNested
+    class lhsResult leftNested
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
