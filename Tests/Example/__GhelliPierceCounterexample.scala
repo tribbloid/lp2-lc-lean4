@@ -10,22 +10,22 @@ object __GhelliPierceCounterexample {
 
     // Encoding of F<: negation `∀(X <: T). X` via `DepFn`.
     // `In` should be `Max[TypeSub[?]]`, but Scala doesn't have it.
-    type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Only }
+    type Negate1[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Only }
 
     // // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
-    summon[Negate[Any] <:< Negate[Boolean]]
-    def narrow(value: Negate[Any]): Negate[Boolean] = value
+    summon[Negate1[Any] <:< Negate1[Boolean]]
+    def narrow(value: Negate1[Any]): Negate1[Boolean] = value
 
     // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     // type ExpandingBound = DepFn[TypeSub[Any]] {
     //   def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Only]] { def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
     // }
 
-    type Negate2[-T] = DepFn[TypeSub[T]] { def apply(y: TypeSub[T]): Negate[y.Only] }
+    type Negate2[-T] = DepFn[TypeSub[T]] { def apply(y: TypeSub[T]): Negate1[y.Only] }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = DepFn[TypeSub[Any]] {
-      def apply(x: TypeSub[Any]): Negate[Negate2[x.Only]]
+      def apply(x: TypeSub[Any]): Negate1[Negate2[x.Only]]
     }
   }
   object Elaborated {
@@ -37,19 +37,19 @@ object __GhelliPierceCounterexample {
     )
 
     {
-      def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
+      def step(x0: TypeSub[ExpandingBound]): TypeSub[x0.Only] = {
         // [1] x.Only <:< Negate2[x.Only]
 
         // Left side:
-        summon[x.Only <:< ExpandingBound] // [2]
+        summon[x0.Only <:< ExpandingBound] // [2]
         // [3] ExpandingBound <:< Negate2[x.Only]
 
         val lhs: ExpandingBound = ???
         summon[lhs.In >:> TypeSub[Any]] // [4]
 
         // Right side:
-        val rhs: Negate2[x.Only] = ??? // [5]
-        summon[TypeSub[x.Only] <:< TypeSub[Any]] // [6]
+        val rhs: Negate2[x0.Only] = ??? // [5]
+        summon[TypeSub[x0.Only] <:< TypeSub[Any]] // [6]
 
         { // terms/values in this block should be excluded by all plot
           val lhsMin = DepFn.MinOf(lhs)
@@ -59,18 +59,18 @@ object __GhelliPierceCounterexample {
         }
 
         // Compare the covariant `apply` results at the common argument xNext.
-        val xNext: TypeSub[x.Only] = ???
-        val nLhs: Negate[Negate2[xNext.Only]] = lhs.apply(xNext) // [7]
-        val nRhs: Negate[xNext.Only] = rhs.apply(xNext) // [8]
+        val x1: TypeSub[x0.Only] = ???
+        val nLhs: Negate1[Negate2[x1.Only]] = lhs.apply(x1) // [7]
+        val nRhs: Negate1[x1.Only] = rhs.apply(x1) // [8]
         // [9] Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]
         // [10] xNext.Only <:< Negate2[xNext.Only]
-        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]] // [11]
-        summon[nRhs.In >:> TypeSub[xNext.Only]] // [12]
+        summon[nLhs.In >:> TypeSub[Negate2[x1.Only]]] // [11]
+        summon[nRhs.In >:> TypeSub[x1.Only]] // [12]
 
         // [13] TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]
         // Comparing the `apply` results at a shared argument z gives the reflexive `z.Only <:< z.Only`.
 
-        xNext
+        x1
       }
 
       val a: TypeSub[ExpandingBound] = ???
