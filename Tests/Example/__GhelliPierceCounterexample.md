@@ -71,9 +71,11 @@ Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): 
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
 types of the application results. Their upper bounds are the declared return types `Negate[-Negate2[-xNext.Only]]`
 and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks argument variance.
+Steps 10 and 11 expose the inherited lower bounds of `nLhs.In` and `nRhs.In`. Goal 12 compares the two standalone
+bounds contravariantly, checking `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
-Goal 12 compares the declared upper bounds of `Only`, giving goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
+Comparing the declared upper bounds of `Only` gives goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
 Arrow numbers match the inline comments in `Elaborated.step`. Goals 6 (`x.Only <:< Any`) and 13 compare
 `TypeSub` arguments; type-argument arrows mark these arguments.
 
@@ -96,18 +98,21 @@ flowchart BT
         rhsResult["rhs(xNext).type"]
     end
 
-    nRhsTyp["Negate[-xNext.Only]"]
+    subgraph nRhsTyp[" "]
+        nRhsTypTitle["Negate[-xNext.Only]"]
+        nRhsIn["nRhs.In"]
+    end
 
     subgraph expBound[" "]
         expBoundTitle["ExpandingBound"]
         lhsIn["lhs.In"]
-        subgraph lhsResult[" "]
-            lhsResultTitle["lhs(xNext).type"]
-            nLhsIn["nLhs.In"]
-        end
+        lhsResult["lhs(xNext).type"]
     end
 
-    nLhsTyp["Negate[-Negate2[-xNext.Only]]"]
+    subgraph nLhsTyp[" "]
+        nLhsTypTitle["Negate[-Negate2[-xNext.Only]]"]
+        nLhsIn["nLhs.In"]
+    end
 
     subgraph tsExpBound[" "]
         tsExpBoundTitle["TypeSub[+ExpandingBound]"]
@@ -138,7 +143,7 @@ flowchart BT
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
     nLhsIn e10@==>|"10"| tsNeg2XNext
-    nLhsIn e11@-.->|"11"| tsXNext
+    nRhsIn e11@==>|"11"| tsXNext
     tsNeg2XNext e12@-.->|"12"| tsXNext
     neg2XNext e13@-.->|"13"| xNextOnly
     tsX a6@==o|"(6)"| xOnly
@@ -149,19 +154,17 @@ flowchart BT
     classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
-    classDef leftNested fill:#e0f2fe
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
     classDef argArrow stroke:#d1d5db
 
-    class expBoundTitle,lhsResultTitle,tsExpBoundTitle,tsXTitle clusterTitle
-    class xOnly,lhsIn,nLhsTyp,tsAny,any,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
-    class expBound,tsExpBound,tsX leftOuter
-    class lhsResult leftNested
-    class rhsIn,rhsResult,nRhsTyp rightNode
-    class neg2X rightOuter
+    class expBoundTitle,nLhsTypTitle,nRhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
+    class xOnly,lhsIn,lhsResult,tsAny,any,xNextOnly,nLhsIn,tsNeg2XNext,neg2XNext leftNode
+    class expBound,nLhsTyp,tsExpBound,tsX leftOuter
+    class rhsIn,rhsResult,nRhsIn,tsXNext rightNode
+    class neg2X,nRhsTyp rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
     class e4,e5,e6,e6Any,e10,e11,e12,e13 contraArrow
     class a6,a6Any,a13x,a13n argArrow

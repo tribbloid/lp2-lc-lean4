@@ -66,10 +66,9 @@ object __GhelliPierceCounterexample {
         summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]] // [10] The inherited lower bound of nLhs.In.
 
         val nRhs = rhs.apply(xNext)
-        summon[nRhs.In >:> TypeSub[xNext.Only]]
+        summon[nRhs.In >:> TypeSub[xNext.Only]] // [11] The inherited lower bound of nRhs.In.
 
-        // [11] Check the contravariant input goal `TypeSub[xNext.Only] <:< nLhs.In`.
-        // [12] Use the lower bound of nLhs.In and check `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
+        // [12] Compare the declared inputs contravariantly: `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
         // [13] Compare the upper bounds of Only by checking `xNext.Only <:< Negate2[xNext.Only]`.
         // Comparing the `apply` results at a shared argument z gives the reflexive `z.Only <:< z.Only`.
 
