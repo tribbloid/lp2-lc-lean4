@@ -2,12 +2,12 @@
 
 ## Legend
 
-- Each arrow must point in the direction of the logical implication it represents.
+- Each subtyping arrow must point in the direction of the logical implication it represents.
 - Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
   within an entry.
-- A type-argument arrow `==o` links a type to an argument it directly contains, with the circle at the argument. It is
-  drawn only when a search step compares that argument, and it carries the step number `(n)` and the color of that
-  step's direction.
+- A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
+  circle at the argument. It is drawn only when a search step compares that argument, and it carries the step number
+  `(n)` and the color of that step's direction.
 
 ```mermaid
 ---
