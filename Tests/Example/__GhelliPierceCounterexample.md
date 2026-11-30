@@ -2,7 +2,7 @@
 
 ## Legend
 
-- Each subtyping arrow must point in the direction of the logical implication it represents.
+- Each subtyping arrow points from the more specific type to the more general type.
 - Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
   within an entry.
 - A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
@@ -14,7 +14,8 @@
 config:
   layout: elk
   themeCSS: >-
-    marker[id*=pointStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
+    marker[id*=circleEnd] .arrowMarkerPath
     { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
@@ -35,15 +36,15 @@ flowchart BT
     end
 
     subgraph legArrows["Subtyping Arrows (n = search step number)"]
-        legCovProvenSub["Subtype: proven, covariant position (up on left / down on right)"]
-        legCovGoalSub["Subtype: goal, covariant position (up on left / down on right)"]
-        legContraProvenSub["Subtype: proven, contravariant position (down on left / up on right)"]
-        legContraGoalSub["Subtype: goal, contravariant position (down on left / up on right)"]
+        legCovProvenSub["Subtype: proven, covariant position"]
+        legCovGoalSub["Subtype: goal, covariant position"]
+        legContraProvenSub["Subtype: proven, contravariant position"]
+        legContraGoalSub["Subtype: goal, contravariant position"]
 
         legCovProvenSub legCovProven@<-->|"n"| legCovProvenSup["Supertype"]
         legCovGoalSub legCovGoal@<-.->|"n"| legCovGoalSup["Supertype"]
-        legContraProvenSup["Supertype"] legContraProven@-->|"n"| legContraProvenSub
-        legContraGoalSup["Supertype"] legContraGoal@-.->|"n"| legContraGoalSub
+        legContraProvenSup["Supertype"] legContraProven@<-->|"n"| legContraProvenSub
+        legContraGoalSup["Supertype"] legContraGoal@<-.->|"n"| legContraGoalSub
     end
 
     subgraph legArgs["Type-Argument Arrows ((n) = subgoal number that triggers type-argument lookup)"]
@@ -54,8 +55,8 @@ flowchart BT
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
-    classDef covArrow stroke:#16a34a,marker-end:none
-    classDef contraArrow stroke:#dc2626
+    classDef covArrow stroke:#16a34a,marker-start:none
+    classDef contraArrow stroke:#dc2626,marker-end:none
     classDef argArrow stroke:#d1d5db
 
     class legLeftType,legLeftInner leftNode
@@ -88,7 +89,8 @@ config:
   flowchart:
     wrappingWidth: 210
   themeCSS: >-
-    marker[id*=pointStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
+    marker[id*=circleEnd] .arrowMarkerPath
     { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
@@ -131,21 +133,21 @@ flowchart BT
     tsNeg2XNext["TypeSub[+Negate2[-xNext.Only]]"]
     tsXNext["TypeSub[+xNext.Only]"]
 
-    %% ELK lays out edges bottom-up. Green edges put the implication target first and draw only a start marker.
+    %% Both markers preserve ELK routing. Edge styles show only the marker at the implication target.
     xOnly e1@<-.->|"1"| neg2X
     xOnly e2@<==>|"2"| expBound
     expBound e3@<-.->|"3"| neg2X
-    lhsIn e4@==>|"4"| tsAny
-    rhsIn e5@==>|"5"| tsX
-    tsAny e6@-->|"6"| tsX
-    any e6Any@-->|"6"| xOnly
+    lhsIn e4@<==>|"4"| tsAny
+    rhsIn e5@<==>|"5"| tsX
+    tsAny e6@<-->|"6"| tsX
+    any e6Any@<-->|"6"| xOnly
     lhsResult e7@<==>|"7"| nLhsTyp
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
-    neg2XNext e10@-.->|"10"| xNextOnly
-    nLhsIn e11@==>|"11"| tsNeg2XNext
-    nRhsIn e12@==>|"12"| tsXNext
-    tsNeg2XNext e13@-.->|"13"| tsXNext
+    neg2XNext e10@<-.->|"10"| xNextOnly
+    nLhsIn e11@<==>|"11"| tsNeg2XNext
+    nRhsIn e12@<==>|"12"| tsXNext
+    tsNeg2XNext e13@<-.->|"13"| tsXNext
     tsX a6@==o|"(6)"| xOnly
     tsAny a6Any@==o|"(6)"| any
     nLhsTyp a9n@==o|"(9)"| neg2XNext
@@ -158,8 +160,8 @@ flowchart BT
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
-    classDef covArrow stroke:#16a34a,marker-end:none
-    classDef contraArrow stroke:#dc2626
+    classDef covArrow stroke:#16a34a,marker-start:none
+    classDef contraArrow stroke:#dc2626,marker-end:none
     classDef argArrow stroke:#d1d5db
 
     class expBoundTitle,nLhsTypTitle,nRhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
