@@ -29,7 +29,7 @@ flowchart BT
         legEclass["TransparentAlias[A] = ExpandedType[A] (merged e-class; +/- = argument variance)"]
     end
 
-    subgraph legArrows["Subtyping Arrows (n = invocation serial number)"]
+    subgraph legArrows["Subtyping Arrows (n = search step number)"]
         legCovProvenSub["Subtype: proven, covariant position (up on left / down on right)"]
         legCovGoalSub["Subtype: goal, covariant position (up on left / down on right)"]
         legContraProvenSub["Subtype: proven, contravariant position (down on left / up on right)"]
@@ -59,10 +59,11 @@ flowchart BT
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
 types of the application results. Their upper bounds are the declared return types `Negate[-Negate2[-xNext.Only]]`
-and `Negate[-xNext.Only]`, which goal 6 compares. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks argument variance.
+and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks argument variance.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
-Goal 9 compares the declared upper bounds of `Only`, giving goal 12, `xNext.Only <:< Negate2[xNext.Only]`.
+Goal 12 compares the declared upper bounds of `Only`, giving goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
+Arrow numbers match the inline comments in `Elaborated.step`.
 
 ```mermaid
 ---
@@ -113,15 +114,15 @@ flowchart BT
     xOnly e2@<-->|"2"| expBound
     expBound e3@<-.->|"3"| neg2X
     lhsIn e4@-->|"4"| tsAny
-    tsAny e5@-->|"5"| tsX
-    nLhsTyp e6@<-.->|"6"| nRhsTyp
-    nLhsIn e7@-->|"7"| tsNeg2XNext
-    nLhsIn e8@-.->|"8"| tsXNext
-    tsNeg2XNext e9@-.->|"9"| tsXNext
-    neg2XNext e12@-.->|"12"| xNextOnly
-    lhsResult lhsResultBound@<--> nLhsTyp
-    rhsResult rhsResultBound@<--> nRhsTyp
-    rhsIn rhsInputBound@--> tsX
+    rhsIn e5@-->|"5"| tsX
+    tsAny e6@-->|"6"| tsX
+    lhsResult e7@<-->|"7"| nLhsTyp
+    rhsResult e8@<-->|"8"| nRhsTyp
+    nLhsTyp e9@<-.->|"9"| nRhsTyp
+    nLhsIn e10@-->|"10"| tsNeg2XNext
+    nLhsIn e11@-.->|"11"| tsXNext
+    tsNeg2XNext e12@-.->|"12"| tsXNext
+    neg2XNext e13@-.->|"13"| xNextOnly
 
     classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe
@@ -138,6 +139,6 @@ flowchart BT
     class nLhsTyp leftNested
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
-    class e1,e2,e3,e6,lhsResultBound,rhsResultBound covArrow
-    class e4,e5,e7,e8,e9,e12,rhsInputBound contraArrow
+    class e1,e2,e3,e7,e8,e9 covArrow
+    class e4,e5,e6,e10,e11,e12,e13 contraArrow
 ```

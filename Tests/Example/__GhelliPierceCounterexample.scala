@@ -38,16 +38,18 @@ object __GhelliPierceCounterexample {
 
     {
       def step(x: TypeSub[ExpandingBound]): TypeSub[x.Only] = {
+        // [1] Check `x.Only <:< Negate2[x.Only]`.
 
         // Left side:
-        summon[x.Only <:< ExpandingBound]
+        summon[x.Only <:< ExpandingBound] // [2] Use the upper bound declared by x's type.
+        // [3] Check `ExpandingBound <:< Negate2[x.Only]` using that upper bound.
 
         val lhs: ExpandingBound = ???
-        summon[lhs.In >:> TypeSub[Any]]
+        summon[lhs.In >:> TypeSub[Any]] // [4] The inherited lower bound of lhs.In.
 
         // Right side:
-        val rhs: Negate2[x.Only] = ???
-        summon[TypeSub[x.Only] <:< TypeSub[Any]]
+        val rhs: Negate2[x.Only] = ??? // [5] Inherits `TypeSub[x.Only] <:< rhs.In`.
+        summon[TypeSub[x.Only] <:< TypeSub[Any]] // [6] Widen the bound of Only for the common argument.
 
         {
           val lhsMin = DepFn.MinOf(lhs)
@@ -56,15 +58,19 @@ object __GhelliPierceCounterexample {
           summon[lhsMin.In >:> rhsMin.In]
         }
 
-        // Covariant `apply` result at `xNext: TypeSub[x.Only]` reduces to
-        // `Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]`:
+        // Compare the covariant `apply` results at the common argument xNext.
         val xNext: TypeSub[x.Only] = ???
-        val nLhs: Negate[Negate2[xNext.Only]] = lhs.apply(xNext)
-        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]]
+        val nLhs: Negate[Negate2[xNext.Only]] = lhs.apply(xNext) // [7] Declared upper bound of lhs(xNext).type.
+        // [8] The declared upper bound of rhs(xNext).type is `Negate[xNext.Only]`.
+        // [9] Check `Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]`.
+        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]] // [10] The inherited lower bound of nLhs.In.
 
-        // Contravariant `In` check `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`
-        // unpacks at `w: TypeSub[xNext.Only]` via `w.Only <:< xNext.Only` to `xNext.Only <:< Negate2[xNext.Only]`
-        // (while `apply` at `z: TypeSub[xNext.Only]` is reflexive: `z.Only <:< z.Only`).
+        // [11] Check the contravariant input goal `TypeSub[xNext.Only] <:< nLhs.In`.
+        // [12] Use the lower bound of nLhs.In and check `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
+        // [13] Compare the upper bounds of Only by checking `xNext.Only <:< Negate2[xNext.Only]`.
+        // Comparing the `apply` results at a shared argument z gives the reflexive `z.Only <:< z.Only`.
+
+        // This witness illustrates the declared upper bound of Only.
         val w: TypeSub[xNext.Only] = ???
         summon[w.Only <:< xNext.Only]
 
