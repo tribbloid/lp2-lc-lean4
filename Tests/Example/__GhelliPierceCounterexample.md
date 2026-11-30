@@ -90,7 +90,7 @@ config:
     wrappingWidth: 210
   themeCSS: >-
     marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
-    marker[id*=circleEnd] .arrowMarkerPath
+    marker[id*=circleStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
     { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
@@ -149,13 +149,15 @@ flowchart BT
     nRhsIn e12@<==>|"12"| tsXNext
     tsNeg2XNext e13@<-.->|"13"| tsXNext
     tsX a6@==o|"(6)"| xOnly
-    tsAny a6Any@==o|"(6)"| any
+    %% List Any first for ELK so both red step-6 arrows run downward.
+    any a6Any@o==o|"(6)"| tsAny
     nLhsTyp a9n@==o|"(9)"| neg2XNext
     nRhsTyp a9x@==o|"(9)"| xNextOnly
     tsXNext a13x@==o|"(13)"| xNextOnly
     tsNeg2XNext a13n@==o|"(13)"| neg2XNext
 
     classDef clusterTitle fill:none,stroke:none
+    classDef hideEnd marker-end:none
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
@@ -172,4 +174,5 @@ flowchart BT
     class e1,e2,e3,e7,e8,e9 covArrow
     class e4,e5,e6,e6Any,e10,e11,e12,e13 contraArrow
     class a6,a6Any,a9n,a9x,a13x,a13n argArrow
+    class a6Any hideEnd
 ```
