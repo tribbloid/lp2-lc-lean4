@@ -61,20 +61,14 @@ object __GhelliPierceCounterexample {
         // Compare the covariant `apply` results at the common argument xNext.
         val xNext: TypeSub[x.Only] = ???
         val nLhs: Negate[Negate2[xNext.Only]] = lhs.apply(xNext) // [7]
-        // [8]
+        val nRhs: Negate[xNext.Only] = rhs.apply(xNext) // [8]
         // [9] Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]
-        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]] // [10]
+        // [10] xNext.Only <:< Negate2[xNext.Only]
+        summon[nLhs.In >:> TypeSub[Negate2[xNext.Only]]] // [11]
+        summon[nRhs.In >:> TypeSub[xNext.Only]] // [12]
 
-        val nRhs = rhs.apply(xNext)
-        summon[nRhs.In >:> TypeSub[xNext.Only]] // [11]
-
-        // [12] TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]
-        // [13] xNext.Only <:< Negate2[xNext.Only]
+        // [13] TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]
         // Comparing the `apply` results at a shared argument z gives the reflexive `z.Only <:< z.Only`.
-
-        // This witness illustrates the declared upper bound of Only.
-        val w: TypeSub[xNext.Only] = ??? // TODO: what's the purpose of this in implication search? explain or delete it
-        summon[w.Only <:< xNext.Only]
 
         xNext
       }

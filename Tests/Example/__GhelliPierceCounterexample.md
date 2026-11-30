@@ -7,7 +7,7 @@
   within an entry.
 - A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
   circle at the argument. It is drawn only when a search step compares that argument, and it is light grey, carrying
-  only that step's number `(n)`.
+  `(n)`, the number of the subgoal that triggers the type-argument lookup.
 
 ```mermaid
 ---
@@ -46,7 +46,7 @@ flowchart BT
         legContraGoalSup["Supertype"] legContraGoal@-.->|"n"| legContraGoalSub
     end
 
-    subgraph legArgs["Type-Argument Arrows ((n) = search step number)"]
+    subgraph legArgs["Type-Argument Arrows ((n) = subgoal number that triggers type-argument lookup)"]
         legArgOuter["X[+Y] / X[-Y] compared in search step n"] legArg@==o|"(n)"| legArgInner["Argument Y"]
     end
 
@@ -70,14 +70,14 @@ flowchart BT
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
 types of the application results. Their upper bounds are the declared return types `Negate[-Negate2[-xNext.Only]]`
-and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks argument variance.
-Steps 10 and 11 expose the inherited lower bounds of `nLhs.In` and `nRhs.In`. Goal 12 compares the two standalone
-bounds contravariantly, checking `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
+and `Negate[-xNext.Only]`, which goal 9 compares. Goal 9 also directly compares the `Negate` arguments
+contravariantly, giving goal 10, `xNext.Only <:< Negate2[xNext.Only]`. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks
+argument variance. Steps 11 and 12 expose the inherited lower bounds of `nLhs.In` and `nRhs.In`. Goal 13 compares
+the two standalone bounds contravariantly, checking `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
-(`z.Only <:< z.Only`), requiring no search step.
-Comparing the declared upper bounds of `Only` gives goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
-Arrow numbers match the inline comments in `Elaborated.step`. Steps 6 (`x.Only <:< Any`) and 13 compare
-`TypeSub` arguments; type-argument arrows mark these arguments.
+(`z.Only <:< z.Only`), requiring no search step. Arrow numbers match the inline comments in `Elaborated.step`.
+Type-argument arrows are numbered by the comparisons that trigger them (goals 6, 9, and 13). Goal 10 follows both
+directly from goal 9 and from the expanded `TypeSub` comparison in goal 13.
 
 ```mermaid
 ---
@@ -142,12 +142,14 @@ flowchart BT
     lhsResult e7@<==>|"7"| nLhsTyp
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
-    nLhsIn e10@==>|"10"| tsNeg2XNext
-    nRhsIn e11@==>|"11"| tsXNext
-    tsNeg2XNext e12@-.->|"12"| tsXNext
-    neg2XNext e13@-.->|"13"| xNextOnly
+    neg2XNext e10@-.->|"10"| xNextOnly
+    nLhsIn e11@==>|"11"| tsNeg2XNext
+    nRhsIn e12@==>|"12"| tsXNext
+    tsNeg2XNext e13@-.->|"13"| tsXNext
     tsX a6@==o|"(6)"| xOnly
     tsAny a6Any@==o|"(6)"| any
+    nLhsTyp a9n@==o|"(9)"| neg2XNext
+    nRhsTyp a9x@==o|"(9)"| xNextOnly
     tsXNext a13x@==o|"(13)"| xNextOnly
     tsNeg2XNext a13n@==o|"(13)"| neg2XNext
 
@@ -167,5 +169,5 @@ flowchart BT
     class neg2X,nRhsTyp rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
     class e4,e5,e6,e6Any,e10,e11,e12,e13 contraArrow
-    class a6,a6Any,a13x,a13n argArrow
+    class a6,a6Any,a9n,a9x,a13x,a13n argArrow
 ```
