@@ -63,7 +63,6 @@ and `Negate[-xNext.Only]`, which goal 6 compares. The `+` / `-` inside `X[+Y]` /
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
 Goal 9 compares the declared upper bounds of `Only`, giving goal 12, `xNext.Only <:< Negate2[xNext.Only]`.
-The abstract input comparison `rhs.In <:< lhs.In` is goal 13.
 
 ```mermaid
 ---
@@ -120,7 +119,6 @@ flowchart BT
     nLhsIn e8@-.->|"8"| tsXNext
     tsNeg2XNext e9@-.->|"9"| tsXNext
     neg2XNext e12@-.->|"12"| xNextOnly
-    lhsIn e13@-.->|"13"| rhsIn
     lhsResult lhsResultBound@<--> nLhsTyp
     rhsResult rhsResultBound@<--> nRhsTyp
     rhsIn rhsInputBound@--> tsX
@@ -141,5 +139,5 @@ flowchart BT
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e6,lhsResultBound,rhsResultBound covArrow
-    class e4,e5,e7,e8,e9,e12,e13,rhsInputBound contraArrow
+    class e4,e5,e7,e8,e9,e12,rhsInputBound contraArrow
 ```
