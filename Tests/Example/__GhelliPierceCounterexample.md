@@ -80,8 +80,9 @@ flowchart BT
     subgraph neg2X["Negate2[-x.Only]"]
         rhsIn["rhs.In"]
         rhsResult["rhs(xNext).type"]
-        nRhsTyp["Negate[-xNext.Only]"]
     end
+
+    nRhsTyp["Negate[-xNext.Only]"]
 
     subgraph expBound[" "]
         expBoundTitle["ExpandingBound"]
