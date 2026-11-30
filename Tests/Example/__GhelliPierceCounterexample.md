@@ -5,12 +5,17 @@
 - Each arrow must point in the direction of the logical implication it represents.
 - Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
   within an entry.
+- A type-argument arrow `==o` links a type to an argument it directly contains, with the circle at the argument. It is
+  drawn only when a search step compares that argument, and it carries the step number `(n)` and the color of that
+  step's direction.
 
 ```mermaid
 ---
 config:
   layout: elk
-  themeCSS: "marker[id*=pointStart] .arrowMarkerPath { fill: context-stroke; }"
+  themeCSS: >-
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
+    { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
     subgraph legNodes["Node Shapes, Variance, and Search Colors"]
@@ -41,19 +46,29 @@ flowchart BT
         legContraGoalSup["Supertype"] legContraGoal@-.->|"n"| legContraGoalSub
     end
 
+    subgraph legArgs["Type-Argument Arrows ((n) = search step number)"]
+        legCovArgOuter["X[+Y] / X[-Y] compared in a covariant search step"]
+        legContraArgOuter["X[+Y] / X[-Y] compared in a contravariant search step"]
+
+        legCovArgOuter legCovArg@==o|"(n)"| legCovArgInner["Argument Y"]
+        legContraArgOuter legContraArg@==o|"(n)"| legContraArgInner["Argument Y"]
+    end
+
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
+    classDef covArgArrow stroke:#16a34a
 
     class legLeftType,legLeftInner leftNode
     class legLeftOuter leftOuter
     class legRightType,legRightInner rightNode
     class legRightOuter rightOuter
     class legCovProven,legCovGoal covArrow
-    class legContraProven,legContraGoal contraArrow
+    class legContraProven,legContraGoal,legContraArg contraArrow
+    class legCovArg covArgArrow
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
@@ -63,7 +78,8 @@ and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` /
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
 Goal 12 compares the declared upper bounds of `Only`, giving goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
-Arrow numbers match the inline comments in `Elaborated.step`.
+Arrow numbers match the inline comments in `Elaborated.step`. Type-argument arrows mark the `TypeSub`
+arguments compared by goal 6 (`x.Only <:< Any`) and goal 13.
 
 ```mermaid
 ---
@@ -73,7 +89,9 @@ config:
     lineHops: false
   flowchart:
     wrappingWidth: 210
-  themeCSS: "marker[id*=pointStart] .arrowMarkerPath { fill: context-stroke; }"
+  themeCSS: >-
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
+    { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
     %% Plain-text titles take up space in the layout so edges can route around them.
@@ -125,6 +143,9 @@ flowchart BT
     nLhsIn e11@-.->|"11"| tsXNext
     tsNeg2XNext e12@-.->|"12"| tsXNext
     neg2XNext e13@-.->|"13"| xNextOnly
+    tsX a6@==o|"(6)"| xOnly
+    tsXNext a13x@==o|"(13)"| xNextOnly
+    tsNeg2XNext a13n@==o|"(13)"| neg2XNext
 
     classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe
@@ -142,5 +163,5 @@ flowchart BT
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
-    class e4,e5,e6,e10,e11,e12,e13 contraArrow
+    class e4,e5,e6,e10,e11,e12,e13,a6,a13x,a13n contraArrow
 ```
