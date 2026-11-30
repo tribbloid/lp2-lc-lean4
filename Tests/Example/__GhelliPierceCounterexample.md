@@ -76,7 +76,7 @@ bounds contravariantly, checking `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
 Comparing the declared upper bounds of `Only` gives goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
-Arrow numbers match the inline comments in `Elaborated.step`. Goals 6 (`x.Only <:< Any`) and 13 compare
+Arrow numbers match the inline comments in `Elaborated.step`. Steps 6 (`x.Only <:< Any`) and 13 compare
 `TypeSub` arguments; type-argument arrows mark these arguments.
 
 ```mermaid
