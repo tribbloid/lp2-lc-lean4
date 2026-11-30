@@ -62,6 +62,7 @@ types of the application results. Their upper bounds are the declared return typ
 and `Negate[-xNext.Only]`, which goal 6 compares. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks argument variance.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
+Goal 9 compares the declared upper bounds of `Only`, giving goal 12, `xNext.Only <:< Negate2[xNext.Only]`.
 The abstract input comparison `rhs.In <:< lhs.In` is goal 13.
 
 ```mermaid
@@ -106,10 +107,7 @@ flowchart BT
     end
 
     tsNeg2XNext["TypeSub[+Negate2[-xNext.Only]]"]
-
-    subgraph tsXNext["TypeSub[+xNext.Only]"]
-        wOnly["w.Only"]
-    end
+    tsXNext["TypeSub[+xNext.Only]"]
 
     %% ELK lays out edges bottom-up. Green edges put the implication target first and draw only a start marker.
     xOnly e1@<-.->|"1"| neg2X
@@ -121,8 +119,6 @@ flowchart BT
     nLhsIn e7@-->|"7"| tsNeg2XNext
     nLhsIn e8@-.->|"8"| tsXNext
     tsNeg2XNext e9@-.->|"9"| tsXNext
-    neg2XNext e10@-.->|"10"| wOnly
-    xNextOnly e11@-->|"11"| wOnly
     neg2XNext e12@-.->|"12"| xNextOnly
     lhsIn e13@-.->|"13"| rhsIn
     lhsResult lhsResultBound@<--> nLhsTyp
@@ -139,11 +135,11 @@ flowchart BT
     classDef contraArrow stroke:#dc2626
 
     class expBoundTitle,nLhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
-    class xOnly,lhsIn,lhsResult,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,wOnly,neg2XNext leftNode
-    class expBound,tsExpBound,tsX,tsXNext leftOuter
+    class xOnly,lhsIn,lhsResult,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
+    class expBound,tsExpBound,tsX leftOuter
     class nLhsTyp leftNested
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e6,lhsResultBound,rhsResultBound covArrow
-    class e4,e5,e7,e8,e9,e10,e11,e12,e13,rhsInputBound contraArrow
+    class e4,e5,e7,e8,e9,e12,e13,rhsInputBound contraArrow
 ```
