@@ -89,9 +89,11 @@ config:
   flowchart:
     wrappingWidth: 210
   themeCSS: >-
-    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
-    marker[id*=circleStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
-    { fill: context-stroke; stroke: context-stroke; }
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd]
+    .arrowMarkerPath, marker[id*=circleStart] .arrowMarkerPath,
+    marker[id*=circleEnd] .arrowMarkerPath { fill: context-stroke; stroke:
+    context-stroke; }
+id: 31676448-b3c0-47be-b1b3-46464ff34f3a
 ---
 flowchart BT
     %% Plain-text titles take up space in the layout so edges can route around them.
@@ -144,7 +146,7 @@ flowchart BT
     lhsResult e7@<==>|"7"| nLhsTyp
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
-    neg2XNext e10@<-.->|"10"| xNextOnly
+    neg2XNext e10@<-.->|"10,14 (loop)"| xNextOnly
     nLhsIn e11@<==>|"11"| tsNeg2XNext
     nRhsIn e12@<==>|"12"| tsXNext
     tsNeg2XNext e13@<-.->|"13"| tsXNext
