@@ -6,8 +6,8 @@
 - Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
   within an entry.
 - A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
-  circle at the argument. It is drawn only when a search step compares that argument, and it carries the step number
-  `(n)` and the color of that step's direction.
+  circle at the argument. It is drawn only when a search step compares that argument, and it is light grey, carrying
+  only that step's number `(n)`.
 
 ```mermaid
 ---
@@ -47,11 +47,7 @@ flowchart BT
     end
 
     subgraph legArgs["Type-Argument Arrows ((n) = search step number)"]
-        legCovArgOuter["X[+Y] / X[-Y] compared in a covariant search step"]
-        legContraArgOuter["X[+Y] / X[-Y] compared in a contravariant search step"]
-
-        legCovArgOuter legCovArg@==o|"(n)"| legCovArgInner["Argument Y"]
-        legContraArgOuter legContraArg@==o|"(n)"| legContraArgInner["Argument Y"]
+        legArgOuter["X[+Y] / X[-Y] compared in search step n"] legArg@==o|"(n)"| legArgInner["Argument Y"]
     end
 
     classDef leftNode fill:#dbeafe
@@ -60,15 +56,15 @@ flowchart BT
     classDef rightOuter fill:#fffbeb
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
-    classDef covArgArrow stroke:#16a34a
+    classDef argArrow stroke:#d1d5db
 
     class legLeftType,legLeftInner leftNode
     class legLeftOuter leftOuter
     class legRightType,legRightInner rightNode
     class legRightOuter rightOuter
     class legCovProven,legCovGoal covArrow
-    class legContraProven,legContraGoal,legContraArg contraArrow
-    class legCovArg covArgArrow
+    class legContraProven,legContraGoal contraArrow
+    class legArg argArrow
 ```
 
 Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
@@ -158,6 +154,7 @@ flowchart BT
     classDef rightOuter fill:#fffbeb
     classDef covArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626
+    classDef argArrow stroke:#d1d5db
 
     class expBoundTitle,lhsResultTitle,tsExpBoundTitle,tsXTitle clusterTitle
     class xOnly,lhsIn,nLhsTyp,tsAny,any,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
@@ -166,5 +163,6 @@ flowchart BT
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
-    class e4,e5,e6,e6Any,e10,e11,e12,e13,a6,a6Any,a13x,a13n contraArrow
+    class e4,e5,e6,e6Any,e10,e11,e12,e13 contraArrow
+    class a6,a6Any,a13x,a13n argArrow
 ```
