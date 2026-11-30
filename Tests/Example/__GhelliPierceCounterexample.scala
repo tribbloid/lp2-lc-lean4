@@ -51,7 +51,7 @@ object __GhelliPierceCounterexample {
         val rhs: Negate2[x.Only] = ??? // [5] Inherits `TypeSub[x.Only] <:< rhs.In`.
         summon[TypeSub[x.Only] <:< TypeSub[Any]] // [6] Widen the bound of Only for the common argument.
 
-        {
+        { // terms/values in this block should be excluded by all plot
           val lhsMin = DepFn.MinOf(lhs)
           val rhsMin = DepFn.MinOf(rhs)
 
