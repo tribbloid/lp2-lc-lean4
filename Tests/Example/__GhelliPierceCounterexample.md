@@ -113,15 +113,15 @@ flowchart BT
 
     %% ELK lays out edges bottom-up. Green edges put the implication target first and draw only a start marker.
     xOnly e1@<-.->|"1"| neg2X
-    xOnly e2@<-->|"2"| expBound
+    xOnly e2@<==>|"2"| expBound
     expBound e3@<-.->|"3"| neg2X
-    lhsIn e4@-->|"4"| tsAny
-    rhsIn e5@-->|"5"| tsX
+    lhsIn e4@==>|"4"| tsAny
+    rhsIn e5@==>|"5"| tsX
     tsAny e6@-->|"6"| tsX
-    lhsResult e7@<-->|"7"| nLhsTyp
-    rhsResult e8@<-->|"8"| nRhsTyp
+    lhsResult e7@<==>|"7"| nLhsTyp
+    rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
-    nLhsIn e10@-->|"10"| tsNeg2XNext
+    nLhsIn e10@==>|"10"| tsNeg2XNext
     nLhsIn e11@-.->|"11"| tsXNext
     tsNeg2XNext e12@-.->|"12"| tsXNext
     neg2XNext e13@-.->|"13"| xNextOnly
