@@ -78,8 +78,8 @@ and `Negate[-xNext.Only]`, which goal 9 compares. The `+` / `-` inside `X[+Y]` /
 Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step.
 Goal 12 compares the declared upper bounds of `Only`, giving goal 13, `xNext.Only <:< Negate2[xNext.Only]`.
-Arrow numbers match the inline comments in `Elaborated.step`. Type-argument arrows mark the `TypeSub`
-arguments compared by goal 6 (`x.Only <:< Any`) and goal 13.
+Arrow numbers match the inline comments in `Elaborated.step`. Goal 6 compares the `TypeSub` arguments
+`x.Only <:< Any`, and goal 13 compares those of goal 12; type-argument arrows mark these arguments.
 
 ```mermaid
 ---
@@ -119,6 +119,7 @@ flowchart BT
     end
 
     tsAny["TypeSub[+Any]"]
+    any["Any"]
     neg2XNext["Negate2[-xNext.Only]"]
 
     subgraph tsX[" "]
@@ -136,6 +137,7 @@ flowchart BT
     lhsIn e4@==>|"4"| tsAny
     rhsIn e5@==>|"5"| tsX
     tsAny e6@-->|"6"| tsX
+    any e6Any@-->|"6"| xOnly
     lhsResult e7@<==>|"7"| nLhsTyp
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
@@ -144,6 +146,7 @@ flowchart BT
     tsNeg2XNext e12@-.->|"12"| tsXNext
     neg2XNext e13@-.->|"13"| xNextOnly
     tsX a6@==o|"(6)"| xOnly
+    tsAny a6Any@==o|"(6)"| any
     tsXNext a13x@==o|"(13)"| xNextOnly
     tsNeg2XNext a13n@==o|"(13)"| neg2XNext
 
@@ -157,11 +160,11 @@ flowchart BT
     classDef contraArrow stroke:#dc2626
 
     class expBoundTitle,lhsResultTitle,tsExpBoundTitle,tsXTitle clusterTitle
-    class xOnly,lhsIn,nLhsTyp,tsAny,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
+    class xOnly,lhsIn,nLhsTyp,tsAny,any,xNextOnly,nLhsIn,tsNeg2XNext,tsXNext,neg2XNext leftNode
     class expBound,tsExpBound,tsX leftOuter
     class lhsResult leftNested
     class rhsIn,rhsResult,nRhsTyp rightNode
     class neg2X rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
-    class e4,e5,e6,e10,e11,e12,e13,a6,a13x,a13n contraArrow
+    class e4,e5,e6,e6Any,e10,e11,e12,e13,a6,a6Any,a13x,a13n contraArrow
 ```
