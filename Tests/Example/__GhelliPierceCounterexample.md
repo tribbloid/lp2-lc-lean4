@@ -68,7 +68,7 @@ flowchart BT
     class legArg argArrow
 ```
 
-Implication and subtyping DAG for `Elaborated.step(x0: TypeSub[ExpandingBound]): TypeSub[x0.Only]` in
+Implication and subtyping DAG for `Elaborated.step[T0 <: ExpandingBound](x0: TypeSub[T0]): TypeSub[x0.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
 types of the application results. Their upper bounds are the declared return types `Negate1[-Negate2[-x1.Only]]`
 and `Negate1[-x1.Only]`, which goal 9 compares. Goal 9 also directly compares the `Negate1` arguments
@@ -76,9 +76,11 @@ contravariantly, giving goal 10, `x1.Only <:< Negate2[x1.Only]`. The `+` / `-` i
 argument variance. Steps 11 and 12 expose the inherited lower bounds of `nLhs.In` and `nRhs.In`. Goal 13 compares
 the two standalone bounds contravariantly, checking `TypeSub[x1.Only] <:< TypeSub[Negate2[x1.Only]]`.
 Comparing both `apply` return types `x.Only` at `z: TypeSub[x1.Only]` substitutes `z` on both sides
-(`z.Only <:< z.Only`), requiring no search step. Arrow numbers match the inline comments in `Elaborated.step`.
+(`z.Only <:< z.Only`), requiring no search step. Steps 1–13 are numbered in `Elaborated.step`.
 Type-argument arrows are numbered by the comparisons that trigger them (goals 6, 9, and 13). Goal 10 follows both
-directly from goal 9 and from the expanded `TypeSub` comparison in goal 13.
+directly from goal 9 and from the expanded `TypeSub` comparison in goal 13. Goal 14 retries goal 10 by following
+the upper bound `x1.Only <:< x0.Only` from `x1: TypeSub[x0.Only]`. This repeats the search with `x1` as the new
+argument and `x0.Only` as its `T0`.
 
 ```mermaid
 ---
@@ -108,7 +110,7 @@ flowchart BT
     end
 
     subgraph expBound[" "]
-        expBoundTitle["ExpandingBound"]
+        expBoundTitle["T0"]
         lhsIn["lhs.In"]
         lhsResult["lhs(x1).type"]
     end
@@ -119,7 +121,7 @@ flowchart BT
     end
 
     subgraph tsExpBound[" "]
-        tsExpBoundTitle["TypeSub[+ExpandingBound]"]
+        tsExpBoundTitle["TypeSub[+T0]"]
         xOnly["x0.Only"]
     end
 
@@ -150,6 +152,7 @@ flowchart BT
     nLhsIn e11@<==>|"11"| tsNeg2XNext
     nRhsIn e12@<==>|"12"| tsXNext
     tsNeg2XNext e13@<-.->|"13"| tsXNext
+    xOnly e14@<==>|"14 (bound)"| x1Only
     tsX a6@==o|"(6)"| xOnly
     %% List Any first for ELK so both red step-6 arrows run downward.
     any a6Any@o==o|"(6)"| tsAny
@@ -174,7 +177,7 @@ flowchart BT
     class rhsIn,rhsResult,nRhsIn,tsXNext rightNode
     class neg2X,nRhsTyp rightOuter
     class e1,e2,e3,e7,e8,e9 covArrow
-    class e4,e5,e6,e6Any,e10,e11,e12,e13 contraArrow
+    class e4,e5,e6,e6Any,e10,e11,e12,e13,e14 contraArrow
     class a6,a6Any,a9n,a9x,a13x,a13n argArrow
     class a6Any hideEnd
 ```
