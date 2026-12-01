@@ -68,14 +68,14 @@ flowchart BT
     class legArg argArrow
 ```
 
-Implication and subtyping DAG for `Elaborated.step(x: TypeSub[ExpandingBound]): TypeSub[x.Only]` in
+Implication and subtyping DAG for `Elaborated.step(x0: TypeSub[ExpandingBound]): TypeSub[x0.Only]` in
 [__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
-types of the application results. Their upper bounds are the declared return types `Negate[-Negate2[-xNext.Only]]`
-and `Negate[-xNext.Only]`, which goal 9 compares. Goal 9 also directly compares the `Negate` arguments
-contravariantly, giving goal 10, `xNext.Only <:< Negate2[xNext.Only]`. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks
+types of the application results. Their upper bounds are the declared return types `Negate1[-Negate2[-x1.Only]]`
+and `Negate1[-x1.Only]`, which goal 9 compares. Goal 9 also directly compares the `Negate1` arguments
+contravariantly, giving goal 10, `x1.Only <:< Negate2[x1.Only]`. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks
 argument variance. Steps 11 and 12 expose the inherited lower bounds of `nLhs.In` and `nRhs.In`. Goal 13 compares
-the two standalone bounds contravariantly, checking `TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]`.
-Comparing both `apply` return types `x.Only` at `z: TypeSub[xNext.Only]` substitutes `z` on both sides
+the two standalone bounds contravariantly, checking `TypeSub[x1.Only] <:< TypeSub[Negate2[x1.Only]]`.
+Comparing both `apply` return types `x.Only` at `z: TypeSub[x1.Only]` substitutes `z` on both sides
 (`z.Only <:< z.Only`), requiring no search step. Arrow numbers match the inline comments in `Elaborated.step`.
 Type-argument arrows are numbered by the comparisons that trigger them (goals 6, 9, and 13). Goal 10 follows both
 directly from goal 9 and from the expanded `TypeSub` comparison in goal 13.
@@ -97,43 +97,43 @@ id: 31676448-b3c0-47be-b1b3-46464ff34f3a
 ---
 flowchart BT
     %% Plain-text titles take up space in the layout so edges can route around them.
-    subgraph neg2X["Negate2[-x.Only]"]
+    subgraph neg2X["Negate2[-x0.Only]"]
         rhsIn["rhs.In"]
-        rhsResult["rhs(xNext).type"]
+        rhsResult["rhs(x1).type"]
     end
 
     subgraph nRhsTyp[" "]
-        nRhsTypTitle["Negate[-xNext.Only]"]
+        nRhsTypTitle["Negate1[-x1.Only]"]
         nRhsIn["nRhs.In"]
     end
 
     subgraph expBound[" "]
         expBoundTitle["ExpandingBound"]
         lhsIn["lhs.In"]
-        lhsResult["lhs(xNext).type"]
+        lhsResult["lhs(x1).type"]
     end
 
     subgraph nLhsTyp[" "]
-        nLhsTypTitle["Negate[-Negate2[-xNext.Only]]"]
+        nLhsTypTitle["Negate1[-Negate2[-x1.Only]]"]
         nLhsIn["nLhs.In"]
     end
 
     subgraph tsExpBound[" "]
         tsExpBoundTitle["TypeSub[+ExpandingBound]"]
-        xOnly["x.Only"]
+        xOnly["x0.Only"]
     end
 
     tsAny["TypeSub[+Any]"]
     any["Any"]
-    neg2XNext["Negate2[-xNext.Only]"]
+    neg2XNext["Negate2[-x1.Only]"]
 
     subgraph tsX[" "]
-        tsXTitle["TypeSub[+x.Only]"]
-        xNextOnly["xNext.Only"]
+        tsXTitle["TypeSub[+x0.Only]"]
+        x1Only["x1.Only"]
     end
 
-    tsNeg2XNext["TypeSub[+Negate2[-xNext.Only]]"]
-    tsXNext["TypeSub[+xNext.Only]"]
+    tsNeg2XNext["TypeSub[+Negate2[-x1.Only]]"]
+    tsXNext["TypeSub[+x1.Only]"]
 
     %% Both markers preserve ELK routing. Edge styles show only the marker at the implication target.
     xOnly e1@<-.->|"1"| neg2X
@@ -146,7 +146,7 @@ flowchart BT
     lhsResult e7@<==>|"7"| nLhsTyp
     rhsResult e8@<==>|"8"| nRhsTyp
     nLhsTyp e9@<-.->|"9"| nRhsTyp
-    neg2XNext e10@<-.->|"10,14 (loop)"| xNextOnly
+    neg2XNext e10@<-.->|"10,14 (loop)"| x1Only
     nLhsIn e11@<==>|"11"| tsNeg2XNext
     nRhsIn e12@<==>|"12"| tsXNext
     tsNeg2XNext e13@<-.->|"13"| tsXNext
@@ -154,8 +154,8 @@ flowchart BT
     %% List Any first for ELK so both red step-6 arrows run downward.
     any a6Any@o==o|"(6)"| tsAny
     nLhsTyp a9n@==o|"(9)"| neg2XNext
-    nRhsTyp a9x@==o|"(9)"| xNextOnly
-    tsXNext a13x@==o|"(13)"| xNextOnly
+    nRhsTyp a9x@==o|"(9)"| x1Only
+    tsXNext a13x@==o|"(13)"| x1Only
     tsNeg2XNext a13n@==o|"(13)"| neg2XNext
 
     classDef clusterTitle fill:none,stroke:none
@@ -169,7 +169,7 @@ flowchart BT
     classDef argArrow stroke:#d1d5db
 
     class expBoundTitle,nLhsTypTitle,nRhsTypTitle,tsExpBoundTitle,tsXTitle clusterTitle
-    class xOnly,lhsIn,lhsResult,tsAny,any,xNextOnly,nLhsIn,tsNeg2XNext,neg2XNext leftNode
+    class xOnly,lhsIn,lhsResult,tsAny,any,x1Only,nLhsIn,tsNeg2XNext,neg2XNext leftNode
     class expBound,nLhsTyp,tsExpBound,tsX leftOuter
     class rhsIn,rhsResult,nRhsIn,tsXNext rightNode
     class neg2X,nRhsTyp rightOuter

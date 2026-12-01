@@ -18,7 +18,7 @@ object __GhelliPierceCounterexample {
 
     // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     // type ExpandingBound = DepFn[TypeSub[Any]] {
-    //   def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Only]] { def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
+    //   def apply(x: TypeSub[Any]): Negate1[DepFn[TypeSub[x.Only]] { def apply(y: TypeSub[x.Only]): Negate1[y.Only] }]
     // }
 
     type Negate2[-T] = DepFn[TypeSub[T]] { def apply(y: TypeSub[T]): Negate1[y.Only] }
@@ -38,11 +38,11 @@ object __GhelliPierceCounterexample {
 
     {
       def step(x0: TypeSub[ExpandingBound]): TypeSub[x0.Only] = {
-        // [1] x.Only <:< Negate2[x.Only]
+        // [1] x0.Only <:< Negate2[x0.Only]
 
         // Left side:
         summon[x0.Only <:< ExpandingBound] // [2]
-        // [3] ExpandingBound <:< Negate2[x.Only]
+        // [3] ExpandingBound <:< Negate2[x0.Only]
 
         val lhs: ExpandingBound = ???
         summon[lhs.In >:> TypeSub[Any]] // [4]
@@ -58,16 +58,16 @@ object __GhelliPierceCounterexample {
           summon[lhsMin.In >:> rhsMin.In]
         }
 
-        // Compare the covariant `apply` results at the common argument xNext.
+        // Compare the covariant `apply` results at the common argument x1.
         val x1: TypeSub[x0.Only] = ???
         val nLhs: Negate1[Negate2[x1.Only]] = lhs.apply(x1) // [7]
         val nRhs: Negate1[x1.Only] = rhs.apply(x1) // [8]
-        // [9] Negate[Negate2[xNext.Only]] <:< Negate[xNext.Only]
-        // [10] xNext.Only <:< Negate2[xNext.Only]
+        // [9] Negate1[Negate2[x1.Only]] <:< Negate1[x1.Only]
+        // [10] x1.Only <:< Negate2[x1.Only]
         summon[nLhs.In >:> TypeSub[Negate2[x1.Only]]] // [11]
         summon[nRhs.In >:> TypeSub[x1.Only]] // [12]
 
-        // [13] TypeSub[xNext.Only] <:< TypeSub[Negate2[xNext.Only]]
+        // [13] TypeSub[x1.Only] <:< TypeSub[Negate2[x1.Only]]
         // Comparing the `apply` results at a shared argument z gives the reflexive `z.Only <:< z.Only`.
 
         x1
@@ -100,7 +100,7 @@ object __GhelliPierceCounterexample {
   // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
   // {
   //   def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): DepFn[TypeSub[x0.Only]] {
-  //     def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
+  //     def apply(x1: TypeSub[x0.Only]): Negate1[x1.Only]
   //   } = value
 
   //   { // Alternatively
