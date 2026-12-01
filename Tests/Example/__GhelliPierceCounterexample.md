@@ -51,6 +51,9 @@ flowchart BT
         legArgOuter["X[+Y] / X[-Y] compared in search step n"] legArg@==o|"(n)"| legArgInner["Argument Y"]
     end
 
+    %% Invisible links keep the legend sections in one column.
+    legArgs ~~~ legArrows
+
     classDef leftNode fill:#dbeafe
     classDef leftOuter fill:#eff6ff
     classDef rightNode fill:#fef3c7
