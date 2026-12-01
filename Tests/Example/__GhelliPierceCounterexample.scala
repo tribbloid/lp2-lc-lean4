@@ -37,14 +37,14 @@ object __GhelliPierceCounterexample {
     )
 
     {
-      def step(x0: TypeSub[ExpandingBound]): TypeSub[x0.Only] = {
+      def step[T0 <: ExpandingBound](x0: TypeSub[T0]): TypeSub[x0.Only] = {
         // [1] x0.Only <:< Negate2[x0.Only]
 
         // Left side:
-        summon[x0.Only <:< ExpandingBound] // [2]
-        // [3] ExpandingBound <:< Negate2[x0.Only]
+        summon[x0.Only <:< T0] // [2]
+        // [3] T <:< Negate2[x0.Only]
 
-        val lhs: ExpandingBound = ???
+        val lhs: T0 = ???
         summon[lhs.In >:> TypeSub[Any]] // [4]
 
         // Right side:
