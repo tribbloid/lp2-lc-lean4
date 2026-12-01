@@ -23,4 +23,10 @@ object Preamble {
       type In = Any
     }
   }
+
+  trait PolyFn[-T] {
+
+    type In >: T
+    def apply[TT <: In](x: TT): Any
+  }
 }

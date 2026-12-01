@@ -16,11 +16,6 @@ object __GhelliPierceCounterexample {
     summon[Negate1[Any] <:< Negate1[Boolean]]
     def narrow(value: Negate1[Any]): Negate1[Boolean] = value
 
-    // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-    // type ExpandingBound = DepFn[Sub[Any]] {
-    //   def apply(x: Sub[Any]): Negate1[DepFn[Sub[x.Peer]] { def apply(y: Sub[x.Peer]): Negate1[y.Peer] }]
-    // }
-
     type Negate2[-T] = DepFn[Sub[T]] { def apply(y: Sub[T]): Negate1[y.Peer] }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
