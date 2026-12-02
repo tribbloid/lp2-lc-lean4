@@ -30,15 +30,19 @@ object __GhelliPierceSimplified {
     {
       case class Step[T0 <: ExpandingBound]() {
         // [1] Start with T0 <: Negate2[T0].
-        summon[T0 <:< ExpandingBound] // [2] Follow the upper bound T0 <: ExpandingBound.
+        summon[T0 <:< ExpandingBound] // [2]
         // [3] Compare ExpandingBound <: Negate2[T0].
 
         val lhs: T0 = ???
         val rhs: Negate2[T0] = ???
-        summon[rhs.In >:> T0] // [4] Look up the right-hand quantifier bound T0.
 
+        // compare x.In bound
+        summon[lhs.In >:> Any]
+        summon[rhs.In >:> T0] // [4]
+        summon[Any >:> T0]
+        // successful, now ∀ T1, compare x.Apply[T1]
         type T1 <: T0
-        summon[T1 <:< T0] // [5] Introduce a fresh variable under the right-hand bound.
+        summon[T1 <:< T0] // [5]
 
         type NLhs = lhs.Apply[T1]
         type NRhs = rhs.Apply[T1]
@@ -47,8 +51,8 @@ object __GhelliPierceSimplified {
         val nLhs: NLhs = ???
         val nRhs: NRhs = ???
 
-        summon[nLhs.In >:> Negate2[T1]] // [7] Look up the left Negate1 bound Negate2[T1].
-        summon[nRhs.In >:> T1] // [8] Look up the right Negate1 bound T1.
+        summon[nLhs.In >:> Negate2[T1]] // [7]
+        summon[nRhs.In >:> T1] // [8]
 
         // [9] T1 <: Negate2[T1] repeats the initial goal with T1.
         // The Negate1 bodies compare reflexively at a fresh Z <: T1.
