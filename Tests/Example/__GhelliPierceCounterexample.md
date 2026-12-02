@@ -6,8 +6,8 @@
 - Each type entry represents an e-class of equivalent DOT calculus terms. Use `=` only between equivalent forms
   within an entry.
 - A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
-  circle at the argument. It is drawn only when a search step compares that argument, and it is light grey, carrying
-  `(n)`, the number of the subgoal that triggers the type-argument lookup.
+  circle at the argument. It is light grey and appears when a search step compares that argument. The parenthesized
+  number marks the triggering subgoal in the original diagram and the lookup's own ordinal in the simplified diagram.
 
 ```mermaid
 ---
@@ -47,8 +47,8 @@ flowchart BT
         legContraGoalSup["Supertype"] legContraGoal@<-.->|"n"| legContraGoalSub
     end
 
-    subgraph legArgs["Type-Argument Arrows ((n) = subgoal number that triggers type-argument lookup)"]
-        legArgOuter["X[+Y] / X[-Y] compared in search step n"] legArg@==o|"(n)"| legArgInner["Argument Y"]
+    subgraph legArgs["Type-Argument Arrows"]
+        legArgOuter["X[+Y] / X[-Y]"] legArg@==o|"(n)"| legArgInner["Argument Y"]
     end
 
     %% Invisible links keep the legend sections in one column.
@@ -183,4 +183,83 @@ flowchart BT
     class e4,e5,e6,e6Any,e10,e11,e12,e13,e14 contraArrow
     class a6,a6Any,a9n,a9x,a13x,a13n argArrow
     class a6Any hideEnd
+```
+
+## Simplified full F<: search
+
+Each arrow number matches a numbered comment in `Step` in
+[__GhelliPierceSimplified.scala](./__GhelliPierceSimplified.scala).
+In full F<:, `Negate1[T]` denotes `∀(X <: T). X`, `Negate2[T]` denotes `∀(Y <: T). Negate1[Y]`, and
+`ExpandingBound` denotes `∀(X <: Top). Negate1[Negate2[X]]`. The `Apply` entries name the quantifier bodies
+at a shared type argument.
+
+Goal 1 starts with `T0 = ExpandingBound` at the seed. At later iterations, following the upper-bound chain
+(2) promotes the left side to `ExpandingBound` in goal 3. Lookup 4 exposes the right-hand bound `T0`.
+The full quantifier rule checks `T0 <: Top` (5), written `T0 <: Any` in the Scala comments, and introduces a
+fresh `T1 <: T0` (6). Under that assumption,
+goal 7 compares the two bodies at `T1` covariantly. Lookups 8 and 9 expose the two `Negate1` bounds,
+whose contravariant comparison gives goal 10, `T1 <: Negate2[T1]`. Their body comparison is the reflexive
+`Z <: Z` under a fresh `Z <: T1`.
+
+Goal 10 repeats goal 1 with `T1` in place of `T0`. The next promotion follows
+`T1 <: T0 <: ExpandingBound`, and each iteration adds a fresh variable to the upper-bound chain. The first
+two fresh variables appear as `x0.T1` and `x1.T1` in the `Step` instances.
+
+```mermaid
+---
+config:
+  layout: elk
+  elk:
+    lineHops: false
+  flowchart:
+    wrappingWidth: 230
+  themeCSS: >-
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
+    marker[id*=circleEnd] .arrowMarkerPath
+    { fill: context-stroke; stroke: context-stroke; }
+---
+flowchart BT
+    subgraph expanding[" "]
+        expandingTitle["ExpandingBound"]
+        leftBody["NLhs = lhs.Apply[T1] =<br/>Negate1[-Negate2[-T1]]"]
+    end
+
+    subgraph neg2T0[" "]
+        neg2T0Title["Negate2[-T0]"]
+        rightBody["NRhs = rhs.Apply[T1] =<br/>Negate1[-T1]"]
+    end
+
+    t0["T0"]
+    top["Top"]
+    t1["T1"]
+    neg2T1["Negate2[-T1]"]
+
+    t0 e1@<-.->|"1"| neg2T0
+    t0 e2@<==>|"2"| expanding
+    expanding e3@<-.->|"3"| neg2T0
+    neg2T0 a4@==o|"(4)"| t0
+    top e5@<-->|"5"| t0
+    t0 e6@<==>|"6"| t1
+    leftBody e7@<-.->|"7"| rightBody
+    leftBody a8@==o|"(8)"| neg2T1
+    rightBody a9@==o|"(9)"| t1
+    neg2T1 e10@<-.->|"10 (repeat 1)"| t1
+
+    classDef clusterTitle fill:none,stroke:none
+    classDef leftNode fill:#dbeafe
+    classDef leftOuter fill:#eff6ff
+    classDef rightNode fill:#fef3c7
+    classDef rightOuter fill:#fffbeb
+    classDef covArrow stroke:#16a34a,marker-start:none
+    classDef contraArrow stroke:#dc2626,marker-end:none
+    classDef argArrow stroke:#d1d5db
+
+    class expandingTitle,neg2T0Title clusterTitle
+    class t0,top,t1,neg2T1,leftBody leftNode
+    class expanding leftOuter
+    class rightBody rightNode
+    class neg2T0 rightOuter
+    class e1,e2,e3,e7 covArrow
+    class e5,e6,e10 contraArrow
+    class a4,a8,a9 argArrow
 ```

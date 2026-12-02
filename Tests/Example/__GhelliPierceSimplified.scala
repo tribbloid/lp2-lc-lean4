@@ -44,40 +44,31 @@ object __GhelliPierceSimplified {
 
     {
       case class Step[T0 <: ExpandingBound]() {
-        // val x0: T0 = ???
-        // summon[x0.type <:< T0] // [2]
+        // [1] Start with T0 <: Negate2[T0].
+        // [2] Follow the upper bound T0 <: ExpandingBound.
+        // [3] Compare ExpandingBound <: Negate2[T0].
 
         val lhs: T0 = ???
-        // summon[lhs.In >:> Any] // [4]
+        val rhs: Negate2[T0] = ??? // [4] Look up the right-hand quantifier bound T0.
+        // [5] Check T0 <: Any.
 
-        val rhs: Negate2[T0] = ??? // [5]
-        // summon[x0.type <:< Any] // [6]
+        type T1 <: T0 // [6] Introduce a fresh variable under the right-hand bound.
 
-        type T1 <: T0
-
-        // Compare the covariant `apply` results at the common argument x1.
-        // val x1: T1 = ???
-
-        type NLhs = lhs.Apply[T1] // [7]
-
-        type NRhs = rhs.Apply[T1] // [8]
+        type NLhs = lhs.Apply[T1]
+        type NRhs = rhs.Apply[T1]
+        // [7] Compare NLhs <: NRhs at the shared type argument T1.
 
         val nLhs: NLhs = ???
         val nRhs: NRhs = ???
 
-        // val nLhs: Negate1[Negate2[x1.type]] = lhs.Apply[T1] // [7]
-        // val nRhs = rhs.apply(x1) // [8]
+        summon[nLhs.In >:> Negate2[T1]] // [8] Look up the left Negate1 bound Negate2[T1].
+        summon[nRhs.In >:> T1] // [9] Look up the right Negate1 bound T1.
 
-        // [9] Negate1[Negate2[x1.type]] <:< Negate1[x1.type]
-        // [10] x1.type <:< Negate2[x1.type]
-        summon[nLhs.In >:> Negate2[T1]] // [11]
-        summon[nRhs.In >:> T1] // [12]
-
-        // [13] Sub[x1.type] <:< Sub[Negate2[x1.type]]
-        // Comparing the `apply` results at a shared argument z gives the reflexive `z.type <:< z.type`.
+        // [10] T1 <: Negate2[T1] repeats the initial goal with T1.
+        // The Negate1 bodies compare reflexively at a fresh Z <: T1.
       }
 
-      summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
+      // The seed is ExpandingBound <: Negate2[ExpandingBound].
 
       object x0 extends Step[ExpandingBound]()
 
@@ -87,8 +78,8 @@ object __GhelliPierceSimplified {
 
       object x3 extends Step[x2.T1]()
 
-      // The chain `x3.type <: x2.type <: x1.type <: a.type <: ExpandingBound` expands indefinitely.
-      summon[x3.T1 <:< Negate2[ExpandingBound]]
+      // The chain x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound extends indefinitely.
+      // The next goal is x3.T1 <: Negate2[x3.T1].
     }
   }
 
