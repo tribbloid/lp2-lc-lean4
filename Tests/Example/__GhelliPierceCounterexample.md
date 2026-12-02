@@ -243,7 +243,7 @@ flowchart BT
     leftBody e7@<-.->|"7"| rightBody
     leftBody a8@==o|"(8)"| neg2T1
     rightBody a9@==o|"(9)"| t1
-    neg2T1 e10@<-.->|"10 (repeat 1)"| t1
+    neg2T1 e10@<-.->|"10 (loop)"| t1
 
     classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe

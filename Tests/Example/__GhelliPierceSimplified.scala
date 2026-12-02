@@ -23,21 +23,6 @@ object __GhelliPierceSimplified {
       type In >: Any
       type Apply[X] = Negate1[Negate2[X]]
     }
-
-    // // Encoding of F<: negation `∀(X <: T). X` via `DepFn`.
-    // // `In` should be `Max[Sub[?]]`, but Scala doesn't have it.
-    // type Negate1[-T] = DepFn[T] {
-    //   def apply(x: T): x.type
-    // }
-
-    // type Negate2[-T] = DepFn[T] {
-    //   def apply(y: T): Negate1[y.type]
-    // }
-
-    // // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
-    // type ExpandingBound = DepFn[Any] {
-    //   def apply(x: Any): Negate1[Negate2[x.type]]
-    // }
   }
   object Elaborated {
     import Basic.*
@@ -82,23 +67,4 @@ object __GhelliPierceSimplified {
       // The next goal is x3.T1 <: Negate2[x3.T1].
     }
   }
-
-  // In full F<: / DSub, checking `x0.type <: ∀(X1 <: x0.type). ¬X1` under `x0.type <: ExpandingBound`
-  // introduces `x1.type <: x0.type` and reduces to `x1.type <: ∀(X2 <: x1.type). ¬X2`, diverging.
-  // Scala 3 instead retains the wider LHS parameter `x: Sub[Any]` when comparing dependent `apply` methods.
-
-  // // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-  // {
-  //   def expandingSubtyping(x0: Sub[ExpandingBound])(value: x0.type): DepFn[Sub[x0.type]] {
-  //     def apply(x1: Sub[x0.type]): Negate1[x1.type]
-  //   } = value
-
-  //   { // Alternatively
-  //     val x0: Sub[ExpandingBound] = ???
-
-  //     // Ditto
-  //     summon[x0.type <:< Negate2[x0.type]]
-  //   }
-  //   }
-  // }: @scala.annotation.nowarn("id=E129")
 }
