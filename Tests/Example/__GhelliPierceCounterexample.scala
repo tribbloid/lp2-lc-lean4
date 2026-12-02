@@ -26,10 +26,10 @@ object __GhelliPierceCounterexample {
   object Elaborated {
     import Basic.*
 
-    case class Goal[L, R](
-        sub: L, // left side
-        sup: R // right side
-    )
+    // case class Goal[L, R](
+    //     sub: L, // left side
+    //     sup: R // right side
+    // )
 
     {
       def step[T0 <: ExpandingBound](x0: Sub[T0]): Sub[x0.Peer] = {
