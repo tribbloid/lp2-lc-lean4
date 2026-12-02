@@ -8,7 +8,6 @@ object __GhelliPierceSimplified {
 
     type Negate1[-T] = AnyRef {
       type In >: T
-      type Apply[+X <: In] <: X
     }
 
     type Negate2[-T] = AnyRef {
@@ -55,7 +54,7 @@ object __GhelliPierceSimplified {
         summon[nRhs.In >:> T1] // [12]
 
         // [13] T1 <:< Negate2[T1]
-        // Comparing the `Apply` upper bounds at a fresh `Z <: T1` gives the reflexive `Z <:< Z`.
+        // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
       }
 
       // summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
