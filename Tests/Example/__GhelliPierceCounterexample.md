@@ -189,7 +189,7 @@ flowchart BT
 
 Implication and subtyping DAG for `Elaborated.Step[T0 <: ExpandingBound]` in
 [__GhelliPierceSimplified.scala](./__GhelliPierceSimplified.scala), where each solid arrow is backed by a `summon`
-assertion. In full F<:, `Negate1[T]` denotes `∀(X <: T). X`, `Negate2[T]` denotes `∀(Y <: T). Negate1[Y]`, and
+assertion. In full F<:, `Negate1[T]` denotes `∀(X <: T). Top`, `Negate2[T]` denotes `∀(Y <: T). Negate1[Y]`, and
 `ExpandingBound` denotes `∀(X <: Top). Negate1[Negate2[X]]`.
 
 Goal 1 starts with `T0 = ExpandingBound` at the seed (`x0`), and at later iterations follows the upper-bound chain
@@ -199,8 +199,8 @@ Goal 1 starts with `T0 = ExpandingBound` at the seed (`x0`), and at later iterat
 and 9 expose the declared upper bounds `Negate1[-Negate2[-T1]]` and `Negate1[-T1]` of `NLhs = lhs.Apply[T1]` and
 `NRhs = rhs.Apply[T1]`, which goal 10 compares covariantly. Lookups 11 and 12 expose the two `Negate1` lower bounds
 `nLhs.In >:> Negate2[T1]` and `nRhs.In >:> T1`, whose contravariant comparison gives goal 13,
-`T1 <:< Negate2[T1]` (also matching the contravariant `Negate1` argument comparison triggered by goal 10). Comparing
-the `Negate1` `Apply` upper bounds at a fresh `Z <: T1` yields the reflexive `Z <:< Z`, requiring no search step.
+`T1 <:< Negate2[T1]` (also matching the contravariant `Negate1` argument comparison triggered by goal 10). The body
+comparison of `Negate1` is the trivial `Top <: Top`, requiring no search step.
 Steps 1–13 are numbered in `Elaborated.Step`, and type-argument arrows are numbered by the triggering subgoal (10).
 
 Goal 13 repeats goal 1 with `T1` in place of `T0`. Following `T1 <:< T0` (step 7) and `T0 <:< ExpandingBound`
