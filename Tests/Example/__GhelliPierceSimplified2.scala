@@ -18,49 +18,52 @@ object __GhelliPierceSimplified2 {
     }
     type ExpandingBound = Negate3[Any]
 
-    summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target, this should fail
   }
-  // object Elaborated {
-  //   import Basic.*
+  object Elaborated {
+    import Basic.*
 
-  //   {
-  //     case class Step[T0 <: ExpandingBound]() {
-  //       // [1] T0 <:< Negate2[T0]
-  //       summon[T0 <:< ExpandingBound] // [2]
-  //       // [3] ExpandingBound <:< Negate2[T0]
+    summon[
+      ExpandingBound <:< Negate2[ExpandingBound]
+    ] // <- proving target, this should fail TODO: why it succeed? Draw a new mermaid diagram at the end of eponymous md file to show implication solving process, in the same style
 
-  //       val lhs: ExpandingBound = ???
-  //       val rhs: Negate2[T0] = ???
+    //   {
+    //     case class Step[T0 <: ExpandingBound]() {
+    //       // [1] T0 <:< Negate2[T0]
+    //       summon[T0 <:< ExpandingBound] // [2]
+    //       // [3] ExpandingBound <:< Negate2[T0]
 
-  //       // compare x.In bound
-  //       summon[Any >:> T0] // [6]
-  //       // successful, now ∀ T1, compare x.Apply[T1]
-  //       type T1 <: T0
-  //       summon[T1 <:< T0] // [7]
+    //       val lhs: ExpandingBound = ???
+    //       val rhs: Negate2[T0] = ???
 
-  //       summon[lhs.Apply[T1] <:< Negate1[Negate2[T1]]] // [8]
-  //       summon[rhs.Apply[T1] <:< Negate1[T1]] // [9]
-  //       // [10] Negate1[Negate2[T1]] <:< Negate1[T1]
+    //       // compare x.In bound
+    //       summon[Any >:> T0] // [6]
+    //       // successful, now ∀ T1, compare x.Apply[T1]
+    //       type T1 <: T0
+    //       summon[T1 <:< T0] // [7]
 
-  //       // using contravariance of Negate1[-?]
-  //       // [13] T1 <:< Negate2[T1]
-  //       // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
-  //     }
+    //       summon[lhs.Apply[T1] <:< Negate1[Negate2[T1]]] // [8]
+    //       summon[rhs.Apply[T1] <:< Negate1[T1]] // [9]
+    //       // [10] Negate1[Negate2[T1]] <:< Negate1[T1]
 
-  //     // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
-  //     object x0 extends Step[ExpandingBound]()
+    //       // using contravariance of Negate1[-?]
+    //       // [13] T1 <:< Negate2[T1]
+    //       // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
+    //     }
 
-  //     // recursion 2: `x0.T1 <:< Negate2[x0.T1]` -> `x1.T1 <:< Negate2[x1.T1]`
-  //     object x1 extends Step[x0.T1]()
+    //     // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
+    //     object x0 extends Step[ExpandingBound]()
 
-  //     // recursion 3: `x1.T1 <:< Negate2[x1.T1]` -> `x2.T1 <:< Negate2[x2.T1]`
-  //     object x2 extends Step[x1.T1]()
+    //     // recursion 2: `x0.T1 <:< Negate2[x0.T1]` -> `x1.T1 <:< Negate2[x1.T1]`
+    //     object x1 extends Step[x0.T1]()
 
-  //     // recursion 4: `x2.T1 <:< Negate2[x2.T1]` -> `x3.T1 <:< Negate2[x3.T1]`
-  //     object x3 extends Step[x2.T1]()
+    //     // recursion 3: `x1.T1 <:< Negate2[x1.T1]` -> `x2.T1 <:< Negate2[x2.T1]`
+    //     object x2 extends Step[x1.T1]()
 
-  //     // The chain `x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound` expands indefinitely.
-  //     summon[x3.T1 <:< ExpandingBound]
-  //   }
-  // }
+    //     // recursion 4: `x2.T1 <:< Negate2[x2.T1]` -> `x3.T1 <:< Negate2[x3.T1]`
+    //     object x3 extends Step[x2.T1]()
+
+    //     // The chain `x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound` expands indefinitely.
+    //     summon[x3.T1 <:< ExpandingBound]
+    //   }
+  }
 }

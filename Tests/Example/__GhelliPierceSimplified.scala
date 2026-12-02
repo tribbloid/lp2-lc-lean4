@@ -24,6 +24,8 @@ object __GhelliPierceSimplified {
   object Elaborated {
     import Basic.*
 
+    // summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
+
     {
       case class Step[T0 <: ExpandingBound]() {
         // [1] T0 <:< Negate2[T0]
@@ -54,8 +56,6 @@ object __GhelliPierceSimplified {
         // [13] T1 <:< Negate2[T1]
         // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
       }
-
-      summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
 
       // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
       object x0 extends Step[ExpandingBound]()

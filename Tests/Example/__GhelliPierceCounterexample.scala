@@ -26,6 +26,12 @@ object __GhelliPierceCounterexample {
   object Elaborated {
     import Basic.*
 
+    val a: Sub[ExpandingBound] = ???
+
+    // summon[a.Peer <:< Negate2[a.Peer]] // <- proving target
+
+    summon[a.Peer <:< ExpandingBound]
+
     // case class Goal[L, R](
     //     sub: L, // left side
     //     sup: R // right side
@@ -67,12 +73,6 @@ object __GhelliPierceCounterexample {
 
         x1
       }
-
-      val a: Sub[ExpandingBound] = ???
-
-      // summon[a.Peer <:< Negate2[a.Peer]] // <- proving target
-
-      summon[a.Peer <:< ExpandingBound]
 
       // recursion 1: `a.Peer <:< Negate2[a.Peer]` -> `x1.Peer <:< Negate2[x1.Peer]`
       val x1: Sub[a.Peer] = step(a)
