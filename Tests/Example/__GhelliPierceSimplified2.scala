@@ -30,8 +30,7 @@ object __GhelliPierceSimplified2 {
     // 2. `Negate1[-T] = AnyRef {}` is a transparent alias whose RHS ignores `T`: once the argument
     //    check `X <:< Negate2[X]` fails, Scala 3 falls back to dealiasing both `Negate1[...]`
     //    applications to `AnyRef`, reducing the check to `AnyRef <:< AnyRef`.
-    // TODO: Draw a new mermaid diagram in `__GhelliPierceSimplified2.md` to show the implication
-    // solving process, in the same style as `__GhelliPierceCounterexample.md`.
+    // Implication-solving DAG for steps [1]–[13]: `__GhelliPierceSimplified2.md`.
     summon[ExpandingBound <:< Negate2[ExpandingBound]] // [1]
 
     def step(): Unit = {
