@@ -41,14 +41,12 @@ object __GhelliPierceSimplified {
         type T1 <: T0
         summon[T1 <:< T0] // [7]
 
-        type NLhs = lhs.Apply[T1]
-        type NRhs = rhs.Apply[T1]
-        summon[NLhs <:< Negate1[Negate2[T1]]] // [8]
-        summon[NRhs <:< Negate1[T1]] // [9]
+        summon[lhs.Apply[T1] <:< Negate1[Negate2[T1]]] // [8]
+        summon[rhs.Apply[T1] <:< Negate1[T1]] // [9]
         // [10] Negate1[Negate2[T1]] <:< Negate1[T1]
 
-        val nLhs: Negate1[Negate2[T1]] = (??? : NLhs)
-        val nRhs: Negate1[T1] = (??? : NRhs)
+        val nLhs: Negate1[Negate2[T1]] = ???
+        val nRhs: Negate1[T1] = ???
 
         summon[nLhs.In >:> Negate2[T1]] // [11]
         summon[nRhs.In >:> T1] // [12]
@@ -57,7 +55,7 @@ object __GhelliPierceSimplified {
         // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
       }
 
-      // summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
+      summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
 
       // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
       object x0 extends Step[ExpandingBound]()
