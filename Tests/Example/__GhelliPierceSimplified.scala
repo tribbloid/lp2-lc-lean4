@@ -10,18 +10,18 @@ object __GhelliPierceSimplified {
 
     type Negate1[-T] = AnyRef {
       type In >: T
-      type Apply[+X <: In] = X
+      type Apply[+X <: In] <: X
     }
 
     type Negate2[-T] = AnyRef {
       type In >: T
-      type Apply[Y <: In] = Negate1[Y]
+      type Apply[Y <: In] <: Negate1[Y]
     }
 
     // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
     type ExpandingBound = AnyRef {
       type In >: Any
-      type Apply[X] = Negate1[Negate2[X]]
+      type Apply[X] <: Negate1[Negate2[X]]
     }
   }
   object Elaborated {
