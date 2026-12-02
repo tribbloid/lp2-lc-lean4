@@ -21,49 +21,51 @@ object __GhelliPierceSimplified2 {
   }
   object Elaborated {
     import Basic.*
+    import scala.compiletime.testing.typeChecks
 
-    summon[
-      ExpandingBound <:< Negate2[ExpandingBound]
-    ] // <- proving target, this should fail TODO: why it succeed? Draw a new mermaid diagram at the end of eponymous md file to show implication solving process, in the same style
+    // Proving target succeeds in Scala 3 for two reasons:
+    // 1. Comparing `Apply` upper bounds substitutes the RHS parameter `Y <: ExpandingBound` with the
+    //    wider LHS parameter `X <: Any`, so the contravariant check `X <:< Negate2[X]` fails
+    //    immediately at `Any <:< AnyRef` without entering the full F<: infinite loop.
+    // 2. `Negate1[-T] = AnyRef {}` is a transparent alias whose RHS ignores `T`: once the argument
+    //    check `X <:< Negate2[X]` fails, Scala 3 falls back to dealiasing both `Negate1[...]`
+    //    applications to `AnyRef`, reducing the check to `AnyRef <:< AnyRef`.
+    summon[ExpandingBound <:< Negate2[ExpandingBound]] // [1]
 
-    //   {
-    //     case class Step[T0 <: ExpandingBound]() {
-    //       // [1] T0 <:< Negate2[T0]
-    //       summon[T0 <:< ExpandingBound] // [2]
-    //       // [3] ExpandingBound <:< Negate2[T0]
+    def step(): Unit = {
+      // Higher-kinded subtyping witness for comparing `Apply` upper-bound type lambdas.
+      sealed abstract class <::<[-A <: AnyKind, +B <: AnyKind]
+      given reflHK[A <: AnyKind]: (A <::< A) = new (A <::< A) {}
 
-    //       val lhs: ExpandingBound = ???
-    //       val rhs: Negate2[T0] = ???
+      val lhs: ExpandingBound = ???
+      val rhs: Negate2[ExpandingBound] = ???
 
-    //       // compare x.In bound
-    //       summon[Any >:> T0] // [6]
-    //       // successful, now ∀ T1, compare x.Apply[T1]
-    //       type T1 <: T0
-    //       summon[T1 <:< T0] // [7]
+      // Structural refinement check for `ExpandingBound <:< Negate2[ExpandingBound]`:
+      // parent `AnyRef` check [2] and `Apply` member upper-bound checks [3]–[5].
+      summon[ExpandingBound <:< AnyRef] // [2]
+      summon[lhs.Apply <::< ([X] =>> Negate1[Negate2[X]])] // [3]
+      summon[rhs.Apply <::< ([Y <: ExpandingBound] =>> Negate1[Y])] // [4]
+      summon[([X] =>> Negate1[Negate2[X]]) <::< ([Y <: ExpandingBound] =>> Negate1[Y])] // [5]
 
-    //       summon[lhs.Apply[T1] <:< Negate1[Negate2[T1]]] // [8]
-    //       summon[rhs.Apply[T1] <:< Negate1[T1]] // [9]
-    //       // [10] Negate1[Negate2[T1]] <:< Negate1[T1]
+      // [5] checks parameter bounds contravariantly ([6]) and substitutes `Y` with LHS `X <: Any` ([7])
+      // rather than introducing a fresh `T1 <: ExpandingBound` under full F<: subtyping.
+      summon[Any >:> ExpandingBound] // [6]
 
-    //       // using contravariance of Negate1[-?]
-    //       // [13] T1 <:< Negate2[T1]
-    //       // `Negate1` (`∀(X <: T). Top`) has trivial `Top <: Top` body comparison.
-    //     }
+      def body[X]: Unit = {
+        summon[X <:< Any] // [7]
+        summon[Negate1[Negate2[X]] <:< Negate1[X]] // [8]
 
-    //     // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
-    //     object x0 extends Step[ExpandingBound]()
+        // [8] first tries `Negate1`'s contravariant argument (`X <:< Negate2[X]`):
+        // `X` promotes to `Any` ([7]) while `Negate2[X]` requires `AnyRef` ([10]), failing at [11] without looping.
+        val argSubgoalFails: false = typeChecks("summon[X <:< Negate2[X]]") // [9]
+        summon[Negate2[X] <:< AnyRef] // [10]
+        val parentCheckFails: false = typeChecks("summon[Any <:< AnyRef]") // [11]
 
-    //     // recursion 2: `x0.T1 <:< Negate2[x0.T1]` -> `x1.T1 <:< Negate2[x1.T1]`
-    //     object x1 extends Step[x0.T1]()
-
-    //     // recursion 3: `x1.T1 <:< Negate2[x1.T1]` -> `x2.T1 <:< Negate2[x2.T1]`
-    //     object x2 extends Step[x1.T1]()
-
-    //     // recursion 4: `x2.T1 <:< Negate2[x2.T1]` -> `x3.T1 <:< Negate2[x3.T1]`
-    //     object x3 extends Step[x2.T1]()
-
-    //     // The chain `x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound` expands indefinitely.
-    //     summon[x3.T1 <:< ExpandingBound]
-    //   }
+        // After [9] fails, Scala 3 falls back to dealiasing `Negate1[-T] = AnyRef {}` on the RHS ([12])
+        // and LHS ([13]), closing [8] via `AnyRef <:< AnyRef` and proving [1].
+        summon[AnyRef <:< Negate1[X]] // [12]
+        summon[Negate1[Negate2[X]] <:< AnyRef] // [13]
+      }
+    }
   }
 }
