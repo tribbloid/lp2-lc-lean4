@@ -250,15 +250,17 @@ flowchart BT
     neg2T1["Negate2[-T1]"]
 
     %% Both markers preserve ELK routing. Edge styles show only the marker at the implication target.
+    %% Invisible link keeps Negate2[-T0] above T1 so arrow 1 spans bottom-to-top.
+    t1 ~~~ neg2T0
     t0 e1@<-.->|"1"| neg2T0
     t0 e2@<==>|"2"| expanding
     expanding e3@<-.->|"3"| neg2T0
     lhsIn e4@<==>|"4"| any
-    rhsIn e5@<==>|"5"| t0
-    any e6@<-->|"6"| t0
+    t0 e5@<==>|"5"| rhsIn
+    t0 e6@<-->|"6"| any
     t0 e7@<==>|"7"| t1
     lhsApply e8@<==>|"8"| nLhsTyp
-    rhsApply e9@<==>|"9"| nRhsTyp
+    nRhsTyp e9@<==>|"9"| rhsApply
     nLhsTyp e10@<-.->|"10"| nRhsTyp
     nLhsIn e11@<==>|"11"| neg2T1
     nRhsIn e12@<==>|"12"| t1
@@ -272,7 +274,9 @@ flowchart BT
     classDef rightNode fill:#fef3c7
     classDef rightOuter fill:#fffbeb
     classDef covArrow stroke:#16a34a,marker-start:none
+    classDef covDownArrow stroke:#16a34a,marker-end:none
     classDef contraArrow stroke:#dc2626,marker-end:none
+    classDef contraUpArrow stroke:#dc2626,marker-start:none
     classDef argArrow stroke:#d1d5db
 
     class expandingTitle,neg2T0Title,nLhsTypTitle,nRhsTypTitle clusterTitle
@@ -280,7 +284,9 @@ flowchart BT
     class expanding,nLhsTyp leftOuter
     class rhsIn,rhsApply,nRhsIn rightNode
     class neg2T0,nRhsTyp rightOuter
-    class e1,e2,e3,e8,e9,e10 covArrow
-    class e4,e5,e6,e7,e11,e12,e13 contraArrow
+    class e1,e2,e3,e8,e10 covArrow
+    class e9 covDownArrow
+    class e4,e7,e11,e12,e13 contraArrow
+    class e5,e6 contraUpArrow
     class a10n,a10x argArrow
 ```
