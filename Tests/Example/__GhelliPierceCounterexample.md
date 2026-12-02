@@ -7,7 +7,7 @@
   within an entry.
 - A type-argument arrow `==o` is not an implication; it links a type to an argument it directly contains, with the
   circle at the argument. It is light grey and appears when a search step compares that argument. The parenthesized
-  number marks the triggering subgoal in the original diagram and the lookup's own ordinal in the simplified diagram.
+  number marks the triggering subgoal.
 
 ```mermaid
 ---
@@ -194,12 +194,13 @@ In full F<:, `Negate1[T]` denotes `∀(X <: T). X`, `Negate2[T]` denotes `∀(Y 
 at a shared type argument.
 
 Goal 1 starts with `T0 = ExpandingBound` at the seed. At later iterations, following the upper-bound chain
-(2) promotes the left side to `ExpandingBound` in goal 3. Lookup 4 exposes the right-hand bound `T0`.
-The full quantifier rule checks `T0 <: Top` (5), written `T0 <: Any` in the Scala comments, and introduces a
-fresh `T1 <: T0` (6). Under that assumption,
-goal 7 compares the two bodies at `T1` covariantly. Lookups 8 and 9 expose the two `Negate1` bounds,
-whose contravariant comparison gives goal 10, `T1 <: Negate2[T1]`. Their body comparison is the reflexive
-`Z <: Z` under a fresh `Z <: T1`.
+(2) promotes the left side to `ExpandingBound` in goal 3. Lookup 4 exposes the right-hand quantifier bound
+`rhs.In >: T0`. Check 5 compares `T0` with the lower bound `Any` of the `In` member of `ExpandingBound`, giving
+`T0 <: Any`, the Scala form of `T0 <: Top`. Step 6 introduces a fresh `T1 <: T0`. Under that assumption,
+goal 7 compares `NLhs = lhs.Apply[T1]` with `NRhs = rhs.Apply[T1]` covariantly. Because `lhs: T0`, `NLhs`
+resolves through the upper bound of `T0` to the `Apply` alias of `ExpandingBound`. Lookups 8 and 9 expose the two
+`Negate1` bounds `nLhs.In >: Negate2[T1]` and `nRhs.In >: T1`, whose contravariant comparison gives goal 10,
+`T1 <: Negate2[T1]`. Their body comparison is the reflexive `Z <: Z` under a fresh `Z <: T1`.
 
 Goal 10 repeats goal 1 with `T1` in place of `T0`. The next promotion follows
 `T1 <: T0 <: ExpandingBound`, and each iteration adds a fresh variable to the upper-bound chain. The first
@@ -219,31 +220,42 @@ config:
     { fill: context-stroke; stroke: context-stroke; }
 ---
 flowchart BT
-    subgraph expanding[" "]
-        expandingTitle["ExpandingBound"]
-        leftBody["NLhs = lhs.Apply[T1] =<br/>Negate1[-Negate2[-T1]]"]
+    subgraph t0[" "]
+        t0Title["T0"]
+
+        subgraph nLhsTyp[" "]
+            nLhsTypTitle["NLhs = lhs.Apply[T1] =<br/>Negate1[-Negate2[-T1]]"]
+            nLhsIn["nLhs.In"]
+        end
     end
 
     subgraph neg2T0[" "]
         neg2T0Title["Negate2[-T0]"]
-        rightBody["NRhs = rhs.Apply[T1] =<br/>Negate1[-T1]"]
+        rhsIn["rhs.In"]
+
+        subgraph nRhsTyp[" "]
+            nRhsTypTitle["NRhs = rhs.Apply[T1] =<br/>Negate1[-T1]"]
+            nRhsIn["nRhs.In"]
+        end
     end
 
-    t0["T0"]
-    top["Top"]
+    expanding["ExpandingBound"]
+    any["Any"]
     t1["T1"]
     neg2T1["Negate2[-T1]"]
 
     t0 e1@<-.->|"1"| neg2T0
     t0 e2@<==>|"2"| expanding
     expanding e3@<-.->|"3"| neg2T0
-    neg2T0 a4@==o|"(4)"| t0
-    top e5@<-->|"5"| t0
+    rhsIn e4@<==>|"4"| t0
+    any e5@<-->|"5"| t0
     t0 e6@<==>|"6"| t1
-    leftBody e7@<-.->|"7"| rightBody
-    leftBody a8@==o|"(8)"| neg2T1
-    rightBody a9@==o|"(9)"| t1
+    nLhsTyp e7@<-.->|"7"| nRhsTyp
+    nLhsIn e8@<==>|"8"| neg2T1
+    nRhsIn e9@<==>|"9"| t1
     neg2T1 e10@<-.->|"10 (loop)"| t1
+    nLhsTyp a7n@==o|"(7)"| neg2T1
+    nRhsTyp a7x@==o|"(7)"| t1
 
     classDef clusterTitle fill:none,stroke:none
     classDef leftNode fill:#dbeafe
@@ -254,12 +266,12 @@ flowchart BT
     classDef contraArrow stroke:#dc2626,marker-end:none
     classDef argArrow stroke:#d1d5db
 
-    class expandingTitle,neg2T0Title clusterTitle
-    class t0,top,t1,neg2T1,leftBody leftNode
-    class expanding leftOuter
-    class rightBody rightNode
-    class neg2T0 rightOuter
+    class t0Title,nLhsTypTitle,neg2T0Title,nRhsTypTitle clusterTitle
+    class expanding,any,t1,neg2T1,nLhsIn leftNode
+    class t0,nLhsTyp leftOuter
+    class rhsIn,nRhsIn rightNode
+    class neg2T0,nRhsTyp rightOuter
     class e1,e2,e3,e7 covArrow
-    class e5,e6,e10 contraArrow
-    class a4,a8,a9 argArrow
+    class e4,e5,e6,e8,e9,e10 contraArrow
+    class a7n,a7x argArrow
 ```
