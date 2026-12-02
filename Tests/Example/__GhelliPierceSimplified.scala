@@ -4,8 +4,6 @@ object __GhelliPierceSimplified {
 
   import Preamble.*
 
-  trait T0
-
   object Basic {
 
     type Negate1[-T] = AnyRef {
@@ -29,47 +27,53 @@ object __GhelliPierceSimplified {
 
     {
       case class Step[T0 <: ExpandingBound]() {
-        // [1] Start with T0 <: Negate2[T0].
+        // [1] T0 <:< Negate2[T0]
         summon[T0 <:< ExpandingBound] // [2]
-        // [3] Compare ExpandingBound <: Negate2[T0].
+        // [3] ExpandingBound <:< Negate2[T0]
 
-        val lhs: T0 = ???
+        val lhs: ExpandingBound = ???
         val rhs: Negate2[T0] = ???
 
         // compare x.In bound
-        summon[lhs.In >:> Any]
-        summon[rhs.In >:> T0] // [4]
-        summon[Any >:> T0]
+        summon[lhs.In >:> Any] // [4]
+        summon[rhs.In >:> T0] // [5]
+        summon[Any >:> T0] // [6]
         // successful, now ∀ T1, compare x.Apply[T1]
         type T1 <: T0
-        summon[T1 <:< T0] // [5]
+        summon[T1 <:< T0] // [7]
 
         type NLhs = lhs.Apply[T1]
         type NRhs = rhs.Apply[T1]
-        // [6] Compare NLhs <: NRhs at the shared type argument T1.
+        summon[NLhs <:< Negate1[Negate2[T1]]] // [8]
+        summon[NRhs <:< Negate1[T1]] // [9]
+        // [10] Negate1[Negate2[T1]] <:< Negate1[T1]
 
-        val nLhs: NLhs = ???
-        val nRhs: NRhs = ???
+        val nLhs: Negate1[Negate2[T1]] = (??? : NLhs)
+        val nRhs: Negate1[T1] = (??? : NRhs)
 
-        summon[nLhs.In >:> Negate2[T1]] // [7]
-        summon[nRhs.In >:> T1] // [8]
+        summon[nLhs.In >:> Negate2[T1]] // [11]
+        summon[nRhs.In >:> T1] // [12]
 
-        // [9] T1 <: Negate2[T1] repeats the initial goal with T1.
-        // The Negate1 bodies compare reflexively at a fresh Z <: T1.
+        // [13] T1 <:< Negate2[T1]
+        // Comparing the `Apply` upper bounds at a fresh `Z <: T1` gives the reflexive `Z <:< Z`.
       }
 
-      // The seed is ExpandingBound <: Negate2[ExpandingBound].
+      // summon[ExpandingBound <:< Negate2[ExpandingBound]] // <- proving target
 
+      // recursion 1: `ExpandingBound <:< Negate2[ExpandingBound]` -> `x0.T1 <:< Negate2[x0.T1]`
       object x0 extends Step[ExpandingBound]()
 
+      // recursion 2: `x0.T1 <:< Negate2[x0.T1]` -> `x1.T1 <:< Negate2[x1.T1]`
       object x1 extends Step[x0.T1]()
 
+      // recursion 3: `x1.T1 <:< Negate2[x1.T1]` -> `x2.T1 <:< Negate2[x2.T1]`
       object x2 extends Step[x1.T1]()
 
+      // recursion 4: `x2.T1 <:< Negate2[x2.T1]` -> `x3.T1 <:< Negate2[x3.T1]`
       object x3 extends Step[x2.T1]()
 
-      // The chain x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound extends indefinitely.
-      // The next goal is x3.T1 <: Negate2[x3.T1].
+      // The chain `x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound` expands indefinitely.
+      summon[x3.T1 <:< ExpandingBound]
     }
   }
 }
