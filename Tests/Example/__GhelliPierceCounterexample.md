@@ -196,8 +196,8 @@ Goal 1 starts with `T0 = ExpandingBound` at the seed (`x0`), and at later iterat
 (2) to promote `T0` to `ExpandingBound` in goal 3. Lookups 4 and 5 expose the inherited lower bounds
 `lhs.In >:> Any` and `rhs.In >:> T0` of the dependent `In` members, whose contravariant check gives step 6
 (`T0 <:< Any`). Only after step 6 succeeds does step 7 introduce a fresh `T1 <:< T0`. Under `T1 <:< T0`, steps 8
-and 9 expose the declared upper bounds `Negate1[-Negate2[-T1]]` and `Negate1[-T1]` of `NLhs = lhs.Apply[T1]` and
-`NRhs = rhs.Apply[T1]`, which goal 10 compares covariantly. Lookups 11 and 12 expose the two `Negate1` lower bounds
+and 9 expose the declared upper bounds `Negate1[-Negate2[-T1]]` and `Negate1[-T1]` of `lhs.Apply[T1]` and
+`rhs.Apply[T1]`, which goal 10 compares covariantly. Lookups 11 and 12 expose the two `Negate1` lower bounds
 `nLhs.In >:> Negate2[T1]` and `nRhs.In >:> T1`, whose contravariant comparison gives goal 13,
 `T1 <:< Negate2[T1]` (also matching the contravariant `Negate1` argument comparison triggered by goal 10). The body
 comparison of `Negate1` is the trivial `Top <: Top`, requiring no search step.
@@ -225,7 +225,7 @@ flowchart BT
     subgraph neg2T0[" "]
         neg2T0Title["Negate2[-T0]"]
         rhsIn["rhs.In"]
-        rhsApply["NRhs = rhs.Apply[T1]"]
+        rhsApply["rhs.Apply[T1]"]
     end
 
     subgraph nRhsTyp[" "]
@@ -236,7 +236,7 @@ flowchart BT
     subgraph expanding[" "]
         expandingTitle["ExpandingBound"]
         lhsIn["lhs.In"]
-        lhsApply["NLhs = lhs.Apply[T1]"]
+        lhsApply["lhs.Apply[T1]"]
     end
 
     subgraph nLhsTyp[" "]
