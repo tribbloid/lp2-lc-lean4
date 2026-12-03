@@ -290,3 +290,104 @@ flowchart BT
     class e5,e6 contraUpArrow
     class a10n,a10x argArrow
 ```
+
+## Simplified full F<: search with nominal `Negate1`
+
+Implication and subtyping DAG for `Elaborated.Step[T0 <: ExpandingBound]` in
+[__GhelliPierceSimplified2.scala](./__GhelliPierceSimplified2.scala), where each solid arrow is backed by a `summon`
+assertion. Unlike [__GhelliPierceSimplified.scala](./__GhelliPierceSimplified.scala), `Negate1[-T]` is postulated as a
+nominal contravariant trait modeling `∀(Z <: T). Top` without `In` members; `Negate2[-T]` denotes
+`Negate1[T] { type Apply[Y <: T] <: Negate1[Y] }`, `Negate3[-T]` denotes
+`Negate1[T] { type Apply[X <: T] <: Negate1[Negate2[X]] }`, and `ExpandingBound` equals `Negate3[Any]`. In Scala 3,
+comparing `Apply` checks `Negate1[Negate2[X]] <:< Negate1[X]` under the wider LHS bound `X <: Any`, so the proving
+target fails finitely at `Any <:< Negate1[X]` (`Elaborated.targetAccepted: false`).
+
+Under full F<: bound narrowing, goal 1 starts with `T0 = ExpandingBound` at `x0` and follows `T0 <:< ExpandingBound`
+(2) to produce goal 3 (`ExpandingBound <:< Negate2[T0]`). Steps 4 and 5 expose the `Negate1` base traits of
+`ExpandingBound` and `Negate2[T0]`, whose contravariant comparison (6) checks `T0 <:< Any` in step 7 (also matching
+the contravariant parameter-bound check between `lhs.Apply` and `rhs.Apply`). Step 8 introduces a fresh `T1 <:< T0`,
+and steps 9 and 10 expose the declared upper bounds `Negate1[-Negate2[-T1]]` and `Negate1[-T1]` of `lhs.Apply[T1]` and
+`rhs.Apply[T1]`, compared covariantly in goal 11. Contravariance of `trait Negate1[-T]` directly yields goal 12
+(`T1 <:< Negate2[T1]`), repeating goal 1 with `T1` in place of `T0` and expanding the upper-bound chain
+indefinitely (`x3.T1 <: x2.T1 <: x1.T1 <: x0.T1 <: ExpandingBound`).
+
+```mermaid
+---
+config:
+  layout: elk
+  elk:
+    lineHops: false
+  flowchart:
+    wrappingWidth: 210
+  themeCSS: >-
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd]
+    .arrowMarkerPath, marker[id*=circleStart] .arrowMarkerPath,
+    marker[id*=circleEnd] .arrowMarkerPath { fill: context-stroke; stroke:
+    context-stroke; }
+---
+flowchart BT
+    %% Plain-text titles take up space in the layout so edges can route around them.
+    subgraph neg2T0[" "]
+        neg2T0Title["Negate2[-T0]"]
+        rhsApply["rhs.Apply[T1]"]
+    end
+
+    subgraph expanding[" "]
+        expandingTitle["ExpandingBound = Negate3[-Any]"]
+        lhsApply["lhs.Apply[T1]"]
+    end
+
+    t0["T0"]
+    neg1Any["Negate1[-Any]"]
+    neg1T0["Negate1[-T0]"]
+    any["Any"]
+    t1["T1"]
+    nLhsTyp["Negate1[-Negate2[-T1]]"]
+    nRhsTyp["Negate1[-T1]"]
+    neg2T1["Negate2[-T1]"]
+
+    %% Both markers preserve ELK routing. Edge styles show only the marker at the implication target.
+    %% Invisible link keeps Negate2[-T0] above T1 so arrow 1 spans bottom-to-top.
+    t1 ~~~ neg2T0
+    t0 e1@<-.->|"1"| neg2T0
+    t0 e2@<==>|"2"| expanding
+    expanding e3@<-.->|"3"| neg2T0
+    expanding e4@<==>|"4"| neg1Any
+    neg2T0 e5@<==>|"5"| neg1T0
+    neg1Any e6@<-->|"6"| neg1T0
+    t0 e7@<-->|"7"| any
+    t0 e8@<==>|"8"| t1
+    lhsApply e9@<==>|"9"| nLhsTyp
+    nRhsTyp e10@<==>|"10"| rhsApply
+    nLhsTyp e11@<-.->|"11"| nRhsTyp
+    neg2T1 e12@<-.->|"12 (loop)"| t1
+    neg1Any a6a@==o|"(6)"| any
+    %% List T0 first for ELK so Negate1[-T0] stays above T0 while keeping the circle at T0.
+    t0 a6t@o==o|"(6)"| neg1T0
+    nLhsTyp a11n@==o|"(11)"| neg2T1
+    nRhsTyp a11t@==o|"(11)"| t1
+
+    classDef clusterTitle fill:none,stroke:none
+    classDef hideEnd marker-end:none
+    classDef leftNode fill:#dbeafe
+    classDef leftOuter fill:#eff6ff
+    classDef rightNode fill:#fef3c7
+    classDef rightOuter fill:#fffbeb
+    classDef covArrow stroke:#16a34a,marker-start:none
+    classDef covDownArrow stroke:#16a34a,marker-end:none
+    classDef contraArrow stroke:#dc2626,marker-end:none
+    classDef contraUpArrow stroke:#dc2626,marker-start:none
+    classDef argArrow stroke:#d1d5db
+
+    class expandingTitle,neg2T0Title clusterTitle
+    class t0,any,t1,neg2T1,neg1Any,lhsApply,nLhsTyp leftNode
+    class expanding leftOuter
+    class rhsApply,neg1T0,nRhsTyp rightNode
+    class neg2T0 rightOuter
+    class e1,e2,e3,e4,e5,e6,e9,e11 covArrow
+    class e10 covDownArrow
+    class e8,e12 contraArrow
+    class e7 contraUpArrow
+    class a6a,a6t,a11n,a11t argArrow
+    class a6t hideEnd
+```
