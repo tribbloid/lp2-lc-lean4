@@ -27,7 +27,7 @@ object __GhelliPierceSimplified2 {
     // Proving target fails in Scala 3: comparing `Apply` upper bounds retains the wider LHS
     // parameter `X <: Any` rather than introducing `T1 <: ExpandingBound`, so
     // `Negate1[Negate2[X]] <:< Negate1[X]` reduces to `X <:< Negate2[X]` and fails at `Any <:< Negate1[X]`.
-    val targetAccepted: false = typeChecks("summon[ExpandingBound <:< Negate2[ExpandingBound]]")
+    val _: false = typeChecks("summon[ExpandingBound <:< Negate2[ExpandingBound]]")
 
     {
       case class Step[T0 <: ExpandingBound]() {
@@ -50,7 +50,7 @@ object __GhelliPierceSimplified2 {
 
         summon[lhs.Apply[T1] <:< Negate1[Negate2[T1]]] // [9]
         summon[rhs.Apply[T1] <:< Negate1[T1]] // [10]
-        // [11] Negate1[Negate2[T1]] <:< Negate1[T1]
+        // [11] Negate1[Negate2[T1]] <:< Negate1[T1] <-- Scala3 has a bug/weakness that only compares `Negate1[Negate2[Any]] <:< Negate1[Any]` => `Negate2[Any] >:> Any` => False, real Ghelli-Pierce counterexample is more rigorous than this
         // [12] T1 <:< Negate2[T1] (by contravariance of `trait Negate1[-T]`)
       }
 
