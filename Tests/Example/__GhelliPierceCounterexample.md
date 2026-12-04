@@ -391,3 +391,83 @@ flowchart BT
     class a6a,a6t,a11n,a11t argArrow
     class a6t hideEnd
 ```
+
+## Simplified full F<: search with a bounded output type lambda
+
+Implication and subtyping DAG for `Elaborated.Step[T0 <: F3[Any]]` in
+[__GhelliPierceSimplified3.scala](./__GhelliPierceSimplified3.scala). The actual output argument of `G[T0]` is
+`[X <: T0] =>> F[X]`. `FG` expands to `[X <: Any] =>> F[G[X]]`.
+
+Goal 1 starts with `T0 = F3[Any]` at `x0`. Later iterations follow the upper-bound chain (2) to obtain goal 3.
+Contravariance of the input of `G0` gives `T0 <:< Any` in step 4 and permits changing just that input in step 5.
+Goal 6 compares the types at the same input `T0`, so covariance of `O` asks for the type-lambda comparison in goal 7.
+The type-lambda bound check also uses `T0 <:< Any`.
+
+The full F<: rule checks the bodies with a fresh `T1 <: T0` (8). Goal 9 compares `FG[T1]` with `F[T1]`, and the
+contravariance of `F` gives goal 10, `T1 <:< G[T1]`. This repeats goal 1 with `T1` in place of `T0` and extends the
+chain witnessed by `x1.T1 <: x0.T1 <: F3[Any]` at each iteration. Scala 3.10.1 checks the bodies under the left
+binder `X <: Any`, where promotion leads to the failing goal `Any <:< G[X]`. The `typeChecks` assertions record
+its finite rejection of the seed and goal 6.
+
+```mermaid
+---
+config:
+  layout: elk
+  elk:
+    lineHops: false
+  flowchart:
+    wrappingWidth: 210
+  themeCSS: >-
+    marker[id*=pointStart] .arrowMarkerPath, marker[id*=pointEnd] .arrowMarkerPath,
+    marker[id*=circleStart] .arrowMarkerPath, marker[id*=circleEnd] .arrowMarkerPath
+    { fill: context-stroke; stroke: context-stroke; }
+---
+flowchart BT
+    t0["T0"]
+    expanding["F3[-Any] = G0[-Any, +FG]"]
+    sameInput["F3[-T0] = G0[-T0, +FG]"]
+    gT0["G[-T0] = G0[-T0, +([X <: T0] =>> F[-X])]"]
+    any["Any"]
+    fg["FG = [X <: Any] =>> F[-G[-X]]"]
+    fLambda["[X <: T0] =>> F[-X]"]
+    t1["T1"]
+    fgBody["FG[+T1] = F[-G[-T1]]"]
+    fBody["F[-T1]"]
+    gT1["G[-T1]"]
+
+    %% Both markers preserve ELK routing. Edge styles keep the marker at the subtyping target.
+    t1 ~~~ gT0
+    t0 e1@<-.->|"1"| gT0
+    t0 e2@<==>|"2"| expanding
+    expanding e3@<-.->|"3"| gT0
+    t0 e4@<-->|"4"| any
+    expanding e5@<==>|"5"| sameInput
+    sameInput e6@<-.->|"6"| gT0
+    fg e7@<-.->|"7"| fLambda
+    t0 e8@<==>|"8"| t1
+    fgBody e9@<-.->|"9"| fBody
+    gT1 e10@<-.->|"10 (loop)"| t1
+
+    expanding a5a@==o|"(5)"| any
+    t0 a5t@o==o|"(5)"| sameInput
+    sameInput a6l@==o|"(6)"| fg
+    gT0 a6r@==o|"(6)"| fLambda
+    fgBody a9g@==o|"(9)"| gT1
+    fBody a9t@==o|"(9)"| t1
+
+    classDef leftNode fill:#dbeafe
+    classDef rightNode fill:#fef3c7
+    classDef covArrow stroke:#16a34a,marker-start:none
+    classDef contraArrow stroke:#dc2626,marker-end:none
+    classDef contraUpArrow stroke:#dc2626,marker-start:none
+    classDef argArrow stroke:#d1d5db
+    classDef hideEnd marker-end:none
+
+    class t0,expanding,sameInput,any,fg,t1,fgBody,gT1 leftNode
+    class gT0,fLambda,fBody rightNode
+    class e1,e2,e3,e5,e6,e7,e9 covArrow
+    class e8,e10 contraArrow
+    class e4 contraUpArrow
+    class a5a,a5t,a6l,a6r,a9g,a9t argArrow
+    class a5t hideEnd
+```
