@@ -1,9 +1,9 @@
-package Example
+package Example.__GhelliPierce
 
 /* Simplification of [[__GhelliPierceSimplified]] using a nominal contravariant `Negate1` trait. */
 object __GhelliPierceSimplified2 {
 
-  import Preamble.*
+  import Example.Preamble.*
 
   object Basic {
 

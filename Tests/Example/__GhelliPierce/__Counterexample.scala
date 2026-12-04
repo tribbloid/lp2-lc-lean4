@@ -1,8 +1,8 @@
-package Example
+package Example.__GhelliPierce
 
 object __GhelliPierceCounterexample {
 
-  import Preamble.*
+  import Example.Preamble.*
 
   type Sub[+T] = { type Peer <: T }
 

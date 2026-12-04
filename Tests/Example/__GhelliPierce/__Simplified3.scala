@@ -1,9 +1,9 @@
-package Example
+package Example.__GhelliPierce
 
 /* Simplification of [[__GhelliPierceSimplified2]] using a nominal `F` and a bounded output type lambda. */
 object __GhelliPierceSimplified3 {
 
-  import Preamble.*
+  import Example.Preamble.*
 
   object Basic {
 
@@ -11,11 +11,11 @@ object __GhelliPierceSimplified3 {
 
     trait G0[-I, +O[T <: I]] extends F[I]
 
-    type G[T] = G0[T, [X <: T] =>> F[X]]
+    type G[-T] = G0[T, [X <: T] =>> F[X]]
 
     type FG[+T] = F[G[T]]
 
-    type F3[-T] = G0[T, FG]
+    type H[-T] = G0[T, FG]
 
     // F3[Any] models the Ghelli-Pierce expanding bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
 
@@ -26,14 +26,14 @@ object __GhelliPierceSimplified3 {
 
     val _: false = typeChecks("summon[F3[Any] <:< G[F3[Any]]]")
 
-    case class Step[T0 <: F3[Any]]() {
+    case class Step[T0 <: H[Any]]() {
       // [1] T0 <:< G[T0]
-      summon[T0 <:< F3[Any]] // [2]
+      summon[T0 <:< H[Any]] // [2]
       // [3] F3[Any] <:< G[T0]
 
       // Contravariance of I discharges the input comparison.
       summon[T0 <:< Any] // [4]
-      summon[F3[Any] <:< G0[T0, FG]] // [5]
+      summon[H[Any] <:< G0[T0, FG]] // [5]
 
       // Scala compares the output bodies under the left binder X <: Any.
       val _: false = typeChecks("summon[G0[T0, FG] <:< G[T0]]") // [6]
@@ -46,10 +46,10 @@ object __GhelliPierceSimplified3 {
       // [10] T1 <:< G[T1], by contravariance of F. This repeats goal [1].
     }
 
-    object x0 extends Step[F3[Any]]()
+    object x0 extends Step[H[Any]]()
     object x1 extends Step[x0.T1]()
 
     // Following the upper bounds returns to the original left-hand side.
-    summon[x1.T1 <:< F3[Any]]
+    summon[x1.T1 <:< H[Any]]
   }
 }

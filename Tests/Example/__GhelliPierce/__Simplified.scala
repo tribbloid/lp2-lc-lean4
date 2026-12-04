@@ -1,8 +1,8 @@
-package Example
+package Example.__GhelliPierce
 
 object __GhelliPierceSimplified {
 
-  import Preamble.*
+  import Example.Preamble.*
 
   object Basic {
 
