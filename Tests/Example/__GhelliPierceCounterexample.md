@@ -300,7 +300,7 @@ nominal contravariant trait modeling `∀(Z <: T). Top` without `In` members; `N
 `Negate1[T] { type Apply[Y <: T] <: Negate1[Y] }`, `Negate3[-T]` denotes
 `Negate1[T] { type Apply[X <: T] <: Negate1[Negate2[X]] }`, and `ExpandingBound` equals `Negate3[Any]`. In Scala 3,
 comparing `Apply` checks `Negate1[Negate2[X]] <:< Negate1[X]` under the wider LHS bound `X <: Any`, so the proving
-target fails finitely at `Any <:< Negate1[X]` (`Elaborated.targetAccepted: false`).
+target fails finitely at `Any <:< Negate1[X]`. The `typeChecks` assertion in `Elaborated` records that rejection.
 
 Under full F<: bound narrowing, goal 1 starts with `T0 = ExpandingBound` at `x0` and follows `T0 <:< ExpandingBound`
 (2) to produce goal 3 (`ExpandingBound <:< Negate2[T0]`). Steps 4 and 5 expose the `Negate1` base traits of
