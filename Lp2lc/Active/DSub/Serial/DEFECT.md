@@ -285,12 +285,10 @@
           | some actual => exact vRes_untypable fuel actual hInf
       ```
 
-- [ ] `eval_certified_spec_value_fuel_contradiction`
-    - **Summary:** `Tests/DSub/Serial/__Eval_certifiedByInferSpec.lean` requires `primitiveLiteralIdFn.erasedEval
-      .empty 1 1 = .outOfFuel` and `.yield (some (.some ...))` at fuel 2, even though `primitiveLiteralIdFn` is already
-      a `.pure (.val ...)` value and the adjacent checks expect `.pure (.val ...)` values (`vFalse.asTrm`,
-      `primitiveIdFn`) to succeed at fuel 1.
-    - **Position:** `Tests/DSub/Serial/__Eval_certifiedByInferSpec.lean` (lines 50–60).
-    - **Refutation:** Compare lines 51–56 (`primitiveLiteralIdFn.erasedEval .empty 1` asserted `.outOfFuel` at fuel 1)
-      with lines 58 and 60 (`vFalse.asTrm.evalShouldYield 1 vFalse` and `primitiveIdFn.evalShouldYield 1 Val.idFn`), all
-      of which are `.pure (.val ...)` forms in `Tests/DSub/TrmDemo.lean`.
+- [ ] `eval_certified_validation_fuel`
+    - **Summary:** The primitive literal identity already evaluates to a closure at fuel 1. Its function type needs
+      fuel 2 to pass the subtype check, which compares the input and result types with the predecessor fuel.
+    - **Position:** `Tests/DSub/Serial/__Eval_certifiedByInferSpec.lean` (the `eval_certified` section).
+    - **Refutation:** The primitive literal identity check supplies inference fuel 1 and expects certification to
+      complete at evaluation fuel 2. The neighboring value checks use the default inference budget of 64 and
+      therefore have enough fuel for validation at evaluation fuel 1.
