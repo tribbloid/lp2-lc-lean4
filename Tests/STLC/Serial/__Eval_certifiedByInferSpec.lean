@@ -18,7 +18,7 @@ private def erasedEval (bindings : ExeBindings := .empty) (inferFuel : Nat := 8)
 private abbrev evalShouldYield (expected : Val) (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (erasedEval trm bindings) fuel (.some expected)
 
-private abbrev evalShouldCrash (reason : Corruption := .malformedFnPrimitive)
+private abbrev evalShouldCrash (reason : Corruption)
     (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (erasedEval trm bindings) fuel (.corrupted reason)
 
@@ -80,17 +80,17 @@ section eval_certified
 
 #guard Malformed.primitiveLiteralIdFnOnFn.evalShouldFail 2
 
-#guard Corrupted.corruptApplication.evalShouldCrash 2
+#guard Corrupted.corruptApplication.evalShouldCrash 2 .malformedFnPrimitive
 
-#guard Corrupted.corruptedCallee.evalShouldCrash 3
+#guard Corrupted.corruptedCallee.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.corruptedArgument.evalShouldCrash 3
+#guard Corrupted.corruptedArgument.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.corruptedBody.evalShouldCrash 3
+#guard Corrupted.corruptedBody.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.illTypedPrimitiveResult.evalShouldCrash 4
+#guard Corrupted.illTypedPrimitiveResult.evalShouldCrash 4 .malformedFnPrimitive
 
-#guard Corrupted.primitiveFnOnTuple.evalShouldCrash 3
+#guard Corrupted.primitiveFnOnTuple.evalShouldCrash 3 .malformedFnPrimitive
 
 end eval_certified
 

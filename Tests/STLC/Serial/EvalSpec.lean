@@ -11,9 +11,9 @@ variable {n} (trm : Trm n) (fuel : Nat)
 private abbrev evalShouldYield (expected : Val) (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (trm.eval bindings) fuel (.some expected)
 
-/-- Check runtime corruption for `reason` (default `.malformedFnPrimitive`) with fuel from `fuel` through 50.
-Invoke as `trm.evalShouldCrash fuel` or `trm.evalShouldCrash fuel reason`. -/
-private abbrev evalShouldCrash (reason : Corruption := .malformedFnPrimitive)
+/-- Check runtime corruption for `reason` with fuel from `fuel` through 50.
+Invoke as `trm.evalShouldCrash fuel reason`. -/
+private abbrev evalShouldCrash (reason : Corruption)
     (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (trm.eval bindings) fuel (.corrupted reason)
 
@@ -67,17 +67,17 @@ section eval
 
 #guard Malformed.primitiveLiteralIdFnOnFn.evalShouldFail 2
 
-#guard Corrupted.corruptApplication.evalShouldCrash 2
+#guard Corrupted.corruptApplication.evalShouldCrash 2 .malformedFnPrimitive
 
-#guard Corrupted.corruptedCallee.evalShouldCrash 3
+#guard Corrupted.corruptedCallee.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.corruptedArgument.evalShouldCrash 3
+#guard Corrupted.corruptedArgument.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.corruptedBody.evalShouldCrash 3
+#guard Corrupted.corruptedBody.evalShouldCrash 3 .malformedFnPrimitive
 
-#guard Corrupted.illTypedPrimitiveResult.evalShouldCrash 4
+#guard Corrupted.illTypedPrimitiveResult.evalShouldCrash 4 .malformedFnPrimitive
 
-#guard Corrupted.primitiveFnOnTuple.evalShouldCrash 3
+#guard Corrupted.primitiveFnOnTuple.evalShouldCrash 3 .malformedFnPrimitive
 
 end eval
 
