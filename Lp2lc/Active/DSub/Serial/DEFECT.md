@@ -24,11 +24,3 @@
           AST.CertifiedByInfer.Result typ :=
         λ _ => .yield (.corrupted .malformedFnPrimitive)
       ```
-
-- [ ] `eval_certified_validation_fuel`
-    - **Summary:** The primitive literal identity already evaluates to a closure at fuel 1. Its function type needs
-      fuel 2 to pass the subtype check, which compares the input and result types with the predecessor fuel.
-    - **Position:** `Tests/DSub/Serial/__Eval_certifiedByInferSpec.lean` (the `eval_certified` section).
-    - **Refutation:** The primitive literal identity check supplies inference fuel 1 and expects certification to
-      complete at evaluation fuel 2. The neighboring value checks use the default inference budget of 64 and
-      therefore have enough fuel for validation at evaluation fuel 1.
