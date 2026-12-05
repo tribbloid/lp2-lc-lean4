@@ -251,8 +251,14 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Co
                     if (bindings.types under.sourceIndex.down).isSome then
                       CompilerTyp.memberAlias under.sourceIndex.down else argType
                   | _ => argType
-                (quoteType ⟨index + 1, output.apply .only, captured.set (index + 1) replacement⟩ none
-                  bindings.types n id .empty (fuel + 1)).map (Option.map (λ typ => ⟨n, typ, .empty⟩))
+                let result := quoteType ⟨index + 1, output.apply .only, captured.set (index + 1) replacement⟩
+                  none bindings.types n id .empty (fuel + 1)
+                match result with
+                | .yield none =>
+                  -- A strict application with an uninhabited argument cannot return a value.
+                  (argType.subtype ⟨n, .TBot, .empty⟩ bindings.types fuel).map (λ isBottom =>
+                    if isBottom then some ⟨n, .TBot, .empty⟩ else none)
+                | _ => result.map (Option.map (λ typ => ⟨n, typ, .empty⟩))
               else .yield none))))
 
 def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ : CompilerTyp) : Prop :=
