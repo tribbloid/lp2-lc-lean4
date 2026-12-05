@@ -11,9 +11,11 @@ variable {n} (trm : Trm n) (fuel : Nat)
 private abbrev evalShouldYield (expected : Val) (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (trm.eval bindings) fuel (.some expected)
 
-/-- Check runtime corruption with fuel from `fuel` through 50. Invoke only as `trm.evalShouldCrash fuel`. -/
-private abbrev evalShouldCrash (bindings : ExeBindings := .empty) : Prop :=
-  shouldYieldSyntax (trm.eval bindings) fuel .corrupted
+/-- Check runtime corruption for `reason` (default `.malformedFnPrimitive`) with fuel from `fuel` through 50.
+Invoke as `trm.evalShouldCrash fuel` or `trm.evalShouldCrash fuel reason`. -/
+private abbrev evalShouldCrash (reason : Corruption := .malformedFnPrimitive)
+    (bindings : ExeBindings := .empty) : Prop :=
+  shouldYieldSyntax (trm.eval bindings) fuel (.corrupted reason)
 
 private abbrev evalShouldFail (bindings : ExeBindings := .empty) : Prop :=
  (trm.eval bindings).shouldFail fuel

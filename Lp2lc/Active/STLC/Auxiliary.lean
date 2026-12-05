@@ -39,7 +39,7 @@ theorem termEval {n} (trm) (bindings : ExeBindings) :
             have hMore := termInfer _ _ _ _ _ hFuel hCheck
             simpa only [hCheck, hMore] using hEval
         | subst_vars; cases ‹Return ExeVal› <;>
-            (try cases ‹ExeVal›) <;> (try cases ‹Val _›) <;> rfl
+            (try cases ‹ExeVal›) <;> (try cases ‹Val _›) <;> first | rfl | grind
 
 end Monotone
 
@@ -86,7 +86,7 @@ theorem termEval (trm : refs.base.Trm) :
           | yield typ =>
             have hMore := termInfer _ _ _ _ hFuel hCheck
             simpa only [hCheck, hMore] using hEval
-        | subst_vars; cases ‹Return refs.base.Val› <;> (try cases ‹refs.base.Val›) <;> rfl
+        | subst_vars; cases ‹Return refs.base.Val› <;> (try cases ‹refs.base.Val›) <;> first | rfl | grind
 
 end Monotone
 

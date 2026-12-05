@@ -310,14 +310,14 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) : Rec (Retu
       | .yield (.some ⟨context, .fn input body, captured⟩), .yield (.some argument) =>
         (hasType argument input fuel).flatMap (λ accepted =>
           if accepted then evalInternal (body.apply .only) (captured.set (context + 1) argument) fuel
-          else .yield .corrupted)
+          else .outOfFuel)
       | .yield (.some ⟨context, .fnPrimitive output op, captured⟩),
           .yield (.some ⟨_, .lit repr, _⟩) =>
         let value : ExeVal := ⟨context, op repr, captured⟩
         (hasType value (output.apply .only) fuel).map (λ accepted =>
-          if accepted then .some value else .corrupted)
-      | .yield .corrupted, .yield _
-      | .yield _, .yield .corrupted => .yield .corrupted
+          if accepted then .some value else .corrupted .malformedFnPrimitive)
+      | .yield (.corrupted reason), .yield _
+      | .yield _, .yield (.corrupted reason) => .yield (.corrupted reason)
       | _, _ => .outOfFuel
 
 /-- Every returned closure preserves each successful source inference, including under parameter replacement. -/
@@ -385,7 +385,7 @@ def eval_certified (self : Trm n) (bindings : ExeBindings := .empty)
   | .yield (.some value) => .yield (.some ⟨value, by
       obtain ⟨valueFuel, hValue⟩ := CertifiedByInfer.evalPreserves hEval _hInfer
       exact ⟨valueFuel, by rw [hValue]⟩⟩)
-  | .yield .corrupted => .yield .corrupted
+  | .yield (.corrupted reason) => .yield (.corrupted reason)
   | .outOfFuel => .outOfFuel
 
 end Lp2lc.Active.DTLC.AST

@@ -98,9 +98,9 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) :
         · simp only [infer, infer.eq_4, CompilerBindings.get, hBinding, Option.map] at hInfer
           exact ⟨inferFuel, hInfer⟩⟩)
   | fuel + 1, .apply fn arg =>
+    letI : DecidableEq (Option Typ) := Option.instDecidableEq (inst := typDecidableLE)
     match evalInternal fn bindings fuel, evalInternal arg bindings fuel with
     | .yield (.some ⟨.mk context (.fn annotation body) captured, fnSafe⟩), .yield (.some argResult) =>
-      letI : DecidableEq (Option Typ) := Option.instDecidableEq (inst := typDecidableLE)
       (infer argResult.val.value.asTrm argResult.val.captured fuel).flatMap (λ checked =>
         if checked = some (resolveType annotation) then
           let bodyBindings := captured.set (context + 1) argResult.val
@@ -125,10 +125,9 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) :
         else .outOfFuel)
     | .yield (.some ⟨.mk context (.fnPrimitive tOut op) captured, fnSafe⟩),
         .yield (.some ⟨.mk _ (.lit repr) _, _⟩) =>
-      letI : DecidableEq Typ := λ a b => typDecidableLE a b
       match hCheck : infer (.pure (.val (op repr))) captured fuel with
-      | .yield (some checked) =>
-        if hSame : checked = resolveType tOut then
+      | .yield result =>
+        if hSame : result = some (resolveType tOut) then
           .yield (.some ⟨.mk context (op repr) captured, by
             rintro (_ | inferFuel) typ hInfer
             · cases hInfer
@@ -140,11 +139,10 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) :
                 simp only [Val.asTrm, infer.eq_6] at hFnValue
                 cases hFnValue
                 exact ⟨fuel, by rw [hSame] at hCheck; exact hCheck⟩⟩)
-        else .yield .corrupted
-      | .yield none => .yield .corrupted
+        else .yield (.corrupted .malformedFnPrimitive)
       | .outOfFuel => .outOfFuel
-    | .yield .corrupted, .yield _
-    | .yield _, .yield .corrupted => .yield .corrupted
+    | .yield (.corrupted reason), .yield _
+    | .yield _, .yield (.corrupted reason) => .yield (.corrupted reason)
     | _, _ => .outOfFuel
 
 end CertifiedByInfer

@@ -17,15 +17,16 @@ private def erasedEval (bindings : ExeBindings := .empty) (inferFuel : Nat := 8)
 private abbrev evalShouldYield (expected : Val) (bindings : ExeBindings := .empty) : Prop :=
   shouldYieldSyntax (erasedEval trm bindings) fuel (.some expected)
 
-private abbrev evalShouldCrash (bindings : ExeBindings := .empty) : Prop :=
-  shouldYieldSyntax (erasedEval trm bindings) fuel .corrupted
+private abbrev evalShouldCrash (reason : Corruption := .malformedFnPrimitive)
+    (bindings : ExeBindings := .empty) : Prop :=
+  shouldYieldSyntax (erasedEval trm bindings) fuel (.corrupted reason)
 
 private abbrev evalShouldFail (bindings : ExeBindings := .empty) : Prop :=
   (match (erasedEval trm bindings) fuel with
   | .yield none => true
   | .yield (some (.some _)) =>
     panic! "The rejection test fixture is well-formed: inference and certified evaluation succeeded."
-  | .yield (some .corrupted) =>
+  | .yield (some (.corrupted _)) =>
     panic! "Inference accepted a rejection fixture; certified evaluation reported allowed runtime corruption. Check the fixture and primitive contract."
   | .outOfFuel =>
     panic! "Inference or certified evaluation exhausted its fuel; rejection was not established. Soundness is inconclusive.") = true

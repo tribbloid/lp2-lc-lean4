@@ -26,9 +26,10 @@ def eval {n} (self : Trm n) (bindings : ExeBindings := .empty) : RecOpt (Return 
           .yield (some (.some (.mk _ (.lit repr) _))) =>
         let value := op repr
         (infer (.pure (.val value)) captured fuel).map (λ result =>
-          some (if result = some (resolveType tOut) then .some ⟨context, value, captured⟩ else .corrupted))
-      | .yield (some .corrupted), .yield (some _)
-      | .yield (some _), .yield (some .corrupted) => .yield (some .corrupted)
+          some (if result = some (resolveType tOut) then .some ⟨context, value, captured⟩
+            else .corrupted .malformedFnPrimitive))
+      | .yield (some (.corrupted reason)), .yield (some _)
+      | .yield (some _), .yield (some (.corrupted reason)) => .yield (some (.corrupted reason))
       | .yield _, .yield _ => .yield none
       | _, _ => .outOfFuel
 

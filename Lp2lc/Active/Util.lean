@@ -189,6 +189,14 @@ end
 end Rec
 
 
+/-- Runtime exceptions that a static type system cannot prevent. -/
+inductive Corruption where
+  /-- A primitive function callback returned a value violating its declared result type. -/
+  | malformedFnPrimitive
+  /-- A higher-order function violated parametricity by changing its shape at runtime. -/
+  | nonUniformFn
+  deriving BEq
+
 /-- Runtime execution returns a value or reports corruption as an allowed runtime exit.
 
 Only returned values carry type certificates. Use `Option` separately for compiler rejection;
@@ -197,9 +205,8 @@ corruption must not disguise a compiler error.
 inductive Return (T : Type u)
   /-- Some value of type `T`. -/
   | some (val : T)
-  /-- Runtime panic when executable code violates an assumption, such as a primitive's result type
-  or a binder's uniformity. -/
-  | corrupted
+  /-- Runtime panic recording why the corruption cannot be defended by the type system. -/
+  | corrupted (reason : Corruption)
 
 namespace Return
 variable {α : Type u} (self : Return α)
@@ -207,13 +214,13 @@ variable {α : Type u} (self : Return α)
 def map {β : Type v} (f : α → β) : Return β :=
   match self with
   | .some value => .some (f value)
-  | corrupted => corrupted
+  | .corrupted reason => .corrupted reason
 
 /-- Corruption is an allowed exit; returned values must satisfy the condition. -/
 def isSafe (condition : α → Prop) : Prop :=
   match self with
   | .some value => condition value
-  | corrupted => True
+  | .corrupted _ => True
 
 end Return
 

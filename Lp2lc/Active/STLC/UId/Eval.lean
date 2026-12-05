@@ -23,9 +23,9 @@ def eval {refs : UIdRefs} [build : BuildEnv refs] (self : refs.base.Trm) : RecOp
         let value := op repr
         letI : DecidableEq (Option refs.base.Typ) := Option.instDecidableEq (inst := typDecidableLE)
         (infer (.pure (.val value)) fuel).map (λ result =>
-          some (if result = some tOut then .some value else .corrupted))
-      | .yield (some .corrupted), .yield (some _)
-      | .yield (some _), .yield (some .corrupted) => .yield (some .corrupted)
+          some (if result = some tOut then .some value else .corrupted .malformedFnPrimitive))
+      | .yield (some (.corrupted reason)), .yield (some _)
+      | .yield (some _), .yield (some (.corrupted reason)) => .yield (some (.corrupted reason))
       | .yield _, .yield _ => .yield none
       | _, _ => .outOfFuel
     | .pure (.ref carrier under) => .yield ((refs.uid2both.get (mapRef under carrier)).getRight?.map .some)
