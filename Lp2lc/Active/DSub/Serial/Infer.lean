@@ -66,13 +66,12 @@ private def selectionBounds {n} (value : Pure n) (captured context : NatBindings
 
 end
 
-private def subtypeWith (self upper : CompilerTyp) (context : NatBindings CompilerTyp)
-    (used : List Nat) : Rec Bool := λ fuel =>
+private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings CompilerTyp) : Rec Bool := λ fuel =>
   match fuel with
   | 0 => .outOfFuel
   | fuel + 1 =>
     let compare (self upper : CompilerTyp) (context : NatBindings CompilerTyp) :=
-      subtypeWith self upper context used fuel
+      subtypeWith self upper context context fuel
     let direct : Rec.Outcome Bool :=
       match self.value, upper.value with
       | .TBot, _ => .yield true
@@ -80,14 +79,14 @@ private def subtypeWith (self upper : CompilerTyp) (context : NatBindings Compil
       | .TLit, .TLit => .yield true
       | .TOnlyMember lower₁ upper₁, .TOnlyMember lower₂ upper₂ =>
         combine false
-          (compare ⟨upper.n, lower₂, upper.captured⟩ ⟨self.n, lower₁, self.captured⟩ context)
-          (compare ⟨self.n, upper₁, self.captured⟩ ⟨upper.n, upper₂, upper.captured⟩ context)
+          (compare { upper with value := lower₂ } { self with value := lower₁ } context)
+          (compare { self with value := upper₁ } { upper with value := upper₂ } context)
       | .TFn input₁ output₁, .TFn input₂ output₂ =>
-        let rightInput : CompilerTyp := ⟨upper.n, input₂, upper.captured⟩
+        let rightInput := { upper with value := input₂ }
         let fresh := freshIndex self.n self.captured context upper.scopeIndex
         let alias := memberAlias fresh
         combine false
-          (compare rightInput ⟨self.n, input₁, self.captured⟩ context)
+          (compare rightInput { self with value := input₁ } context)
           (compare ⟨self.n + 1, output₁.apply .only, self.captured.set (self.n + 1) alias⟩
             ⟨upper.n + 1, output₂.apply .only, upper.captured.set (upper.n + 1) alias⟩
             (context.set fresh rightInput))
@@ -106,37 +105,33 @@ private def subtypeWith (self upper : CompilerTyp) (context : NatBindings Compil
             (selectionBounds value selected.captured context fuel).flatMap (λ result =>
               match result with
               | some (lower, upper) =>
-                if widen then compare upper other context else compare other lower context
+                if widen then subtypeWith upper other context bounds fuel
+                else subtypeWith other lower context bounds fuel
               | none => .yield false)
           | _ => .yield false
         combine true (follow self upper true) (follow upper self false)
-    if let .yield false := direct then
-      -- Compose the two selection rules for each visible member, using the newest binding.
-      let rec throughBounds (entries : NatBindings CompilerTyp) (seen : List Nat) : Rec.Outcome Bool :=
-        match entries with
-        | .empty => .yield false
-        | .set previous index entry =>
-          if seen.contains index then throughBounds previous seen else
-          let candidate := (memberBounds entry context fuel).flatMap (λ bounds =>
-            match bounds with
-            | none => .yield false
-            | some (lower, bound) =>
-              match lower.value, bound.value with
-              | .TBot, _
-              | _, .TTop => .yield false
-              | _, _ =>
-                let visited := index :: used
-                combine false (subtypeWith self lower context visited fuel)
-                  (subtypeWith bound upper context visited fuel))
-          if let .yield true := candidate then candidate
-          else combine true candidate (throughBounds previous (index :: seen))
-      throughBounds context used
-    else direct
+    -- A composition can split at its newest bound and use older bounds on either side.
+    let rec compose (candidates : NatBindings CompilerTyp) : Rec.Outcome Bool :=
+      match candidates with
+      | .empty => direct
+      | .set previous index entry =>
+        let via := (memberBounds ((context index).getD entry) context fuel).flatMap (λ
+          | some (⟨_, .TBot, _⟩, _)
+          | some (_, ⟨_, .TTop, _⟩)
+          | none => .yield false
+          | some (lower, bound) => combine false (subtypeWith self lower context previous fuel)
+              (subtypeWith bound upper context previous fuel))
+        combine true via (compose previous)
+    if let .yield true := direct then direct else compose bounds
 
 /-- Fuel-bounded subtyping, including composition through the bounds of a visible member.
 False reports nonacceptance, without a completeness claim. -/
-def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) : Rec Bool :=
-  subtypeWith self upper context []
+def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) : Rec Bool := λ fuel => Id.run do
+  -- Keep the first completed comparison as the fuel budget increases.
+  for attempt in [1:fuel + 1] do
+    if let .yield accepted := subtypeWith self upper context context attempt then
+      return .yield accepted
+  return .outOfFuel
 
 end Lp2lc.Active.DSub.CompilerTyp
 
