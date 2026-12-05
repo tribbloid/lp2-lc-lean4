@@ -24,7 +24,7 @@ object __GhelliPierceSimplified3 {
     import Basic.*
     import scala.compiletime.testing.typeChecks
 
-    val _: false = typeChecks("summon[F3[Any] <:< G[F3[Any]]]")
+    val _: false = typeChecks("summon[H[Any] <:< G[H[Any]]]")
 
     case class Step[T0 <: H[Any]]() {
       // [1] T0 <:< G[T0]

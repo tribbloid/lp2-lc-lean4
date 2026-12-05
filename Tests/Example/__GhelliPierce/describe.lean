@@ -1,17 +1,12 @@
-
 /-
-function ordering:
-- x <= y, F(x) >= G(y) => F >= G
+(x ≤ y) ⇒
+  (Antitone) F(x) ≥ F(y), G0(_, x) ≥ G0(_, y)
+  (Monotone) G0(x, _) ≤ G0(y, _)
+  (function ordering) A(x) ≥ B(y) ⇒ A ≥ B
+  (equality) FG(t) = F(G(t)),  G(t) = G0(t, x ⇒ F(x)), H(t) = G0(t, x ⇒ FG(x))
 
-Antitone:
-- F(x)
-- G0(_, y)
+question: H(⊤) ≤ G(H(⊤)) ?
 
-Monotone:
-- G0(x, _)
+(the classic solver only converges)
 
-Equality:
-- x <= t => G(t) = G0(t, x => F(x))
-- FG(t) = F(G(t))
-- H(t) = G0(t, x => FG(x))
 -/

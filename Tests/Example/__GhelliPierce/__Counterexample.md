@@ -72,7 +72,7 @@ flowchart BT
 ```
 
 Implication and subtyping DAG for `Elaborated.step[T0 <: ExpandingBound](x0: Sub[T0]): Sub[x0.Peer]` in
-[__GhelliPierceCounterexample.scala](./__GhelliPierceCounterexample.scala). The schematic `.type` entries denote singleton
+[__Counterexample.scala](./__Counterexample.scala). The schematic `.type` entries denote singleton
 types of the application results. Their upper bounds are the declared return types `Negate1[-Negate2[-x1.Peer]]`
 and `Negate1[-x1.Peer]`, which goal 9 compares. Goal 9 also directly compares the `Negate1` arguments
 contravariantly, giving goal 10, `x1.Peer <:< Negate2[x1.Peer]`. The `+` / `-` inside `X[+Y]` / `X[-Y]` marks
@@ -188,7 +188,7 @@ flowchart BT
 ## Simplified full F<: search
 
 Implication and subtyping DAG for `Elaborated.Step[T0 <: ExpandingBound]` in
-[__GhelliPierceSimplified.scala](./__GhelliPierceSimplified.scala), where each solid arrow is backed by a `summon`
+[__Simplified.scala](./__Simplified.scala), where each solid arrow is backed by a `summon`
 assertion. In full F<:, `Negate1[T]` denotes `∀(X <: T). Top`, `Negate2[T]` denotes `∀(Y <: T). Negate1[Y]`, and
 `ExpandingBound` denotes `∀(X <: Top). Negate1[Negate2[X]]`.
 
@@ -294,9 +294,9 @@ flowchart BT
 ## Simplified full F<: search with nominal `Negate1`
 
 Implication and subtyping DAG for `Elaborated.Step[T0 <: ExpandingBound]` in
-[__GhelliPierceSimplified2.scala](./__GhelliPierceSimplified2.scala), where each solid arrow is backed by a `summon`
-assertion. Unlike [__GhelliPierceSimplified.scala](./__GhelliPierceSimplified.scala), `Negate1[-T]` is postulated as a
-nominal contravariant trait modeling `∀(Z <: T). Top` without `In` members; `Negate2[-T]` denotes
+[__Simplified2.scala](./__Simplified2.scala), where each solid arrow is backed by a `summon`
+assertion. This version of [__Simplified.scala](./__Simplified.scala) postulates `Negate1[-T]` as a nominal
+contravariant trait modeling `∀(Z <: T). Top` without `In` members; `Negate2[-T]` denotes
 `Negate1[T] { type Apply[Y <: T] <: Negate1[Y] }`, `Negate3[-T]` denotes
 `Negate1[T] { type Apply[X <: T] <: Negate1[Negate2[X]] }`, and `ExpandingBound` equals `Negate3[Any]`. In Scala 3,
 comparing `Apply` checks `Negate1[Negate2[X]] <:< Negate1[X]` under the wider LHS bound `X <: Any`, so the proving
@@ -394,20 +394,20 @@ flowchart BT
 
 ## Simplified full F<: search with a bounded output type lambda
 
-Implication and subtyping DAG for `Elaborated.Step[T0 <: F3[Any]]` in
-[__GhelliPierceSimplified3.scala](./__GhelliPierceSimplified3.scala). The actual output argument of `G[T0]` is
-`[X <: T0] =>> F[X]`. `FG` expands to `[X <: Any] =>> F[G[X]]`.
+Implication and subtyping DAG for `Elaborated.Step[T0 <: H[Any]]` in
+[__Simplified3.scala](./__Simplified3.scala). The output argument of `G[T0]` is `[X <: T0] =>> F[X]`.
+The output argument of `H[T0]` is `FG`, which expands to `[X <: Any] =>> F[G[X]]`.
 
-Goal 1 starts with `T0 = F3[Any]` at `x0`. Later iterations follow the upper-bound chain (2) to obtain goal 3.
-Contravariance of the input of `G0` gives `T0 <:< Any` in step 4 and permits changing just that input in step 5.
+Goal 1 starts with `T0 = H[Any]` at `x0`. Later iterations follow the upper-bound chain (2) to obtain goal 3.
+Contravariance of the input of `G0` gives `T0 <:< Any` in step 4, which yields `H[Any] <:< H[T0]` in step 5.
 Goal 6 compares the types at the same input `T0`, so covariance of `O` asks for the type-lambda comparison in goal 7.
 The type-lambda bound check also uses `T0 <:< Any`.
 
 The full F<: rule checks the bodies with a fresh `T1 <: T0` (8). Goal 9 compares `FG[T1]` with `F[T1]`, and the
 contravariance of `F` gives goal 10, `T1 <:< G[T1]`. This repeats goal 1 with `T1` in place of `T0` and extends the
-chain witnessed by `x1.T1 <: x0.T1 <: F3[Any]` at each iteration. Scala 3.10.1 checks the bodies under the left
-binder `X <: Any`, where promotion leads to the failing goal `Any <:< G[X]`. The `typeChecks` assertions record
-its finite rejection of the seed and goal 6.
+chain `x1.T1 <: x0.T1 <: H[Any]`. Scala 3.10.1 checks the bodies under the left
+binder `X <: Any`, where promotion leads to the failing goal `Any <:< G[X]`. The `typeChecks` assertion for goal 6
+records this rejection.
 
 ```mermaid
 ---
@@ -424,8 +424,8 @@ config:
 ---
 flowchart BT
     t0["T0"]
-    expanding["F3[-Any] = G0[-Any, +FG]"]
-    sameInput["F3[-T0] = G0[-T0, +FG]"]
+    expanding["H[-Any] = G0[-Any, +FG]"]
+    sameInput["H[-T0] = G0[-T0, +FG]"]
     gT0["G[-T0] = G0[-T0, +([X <: T0] =>> F[-X])]"]
     any["Any"]
     fg["FG = [X <: Any] =>> F[-G[-X]]"]
