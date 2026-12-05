@@ -66,47 +66,77 @@ private def selectionBounds {n} (value : Pure n) (captured context : NatBindings
 
 end
 
-/-- Fuel-bounded structural subtyping; false reports nonacceptance, without a completeness claim. -/
-def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) : Rec Bool := λ fuel =>
+private def subtypeWith (self upper : CompilerTyp) (context : NatBindings CompilerTyp)
+    (used : List Nat) : Rec Bool := λ fuel =>
   match fuel with
   | 0 => .outOfFuel
   | fuel + 1 =>
-    match self.value, upper.value with
-    | .TBot, _ => .yield true
-    | _, .TTop => .yield true
-    | .TLit, .TLit => .yield true
-    | .TOnlyMember lower₁ upper₁, .TOnlyMember lower₂ upper₂ =>
-      combine false
-        (subtype ⟨upper.n, lower₂, upper.captured⟩ ⟨self.n, lower₁, self.captured⟩ context fuel)
-        (subtype ⟨self.n, upper₁, self.captured⟩ ⟨upper.n, upper₂, upper.captured⟩ context fuel)
-    | .TFn input₁ output₁, .TFn input₂ output₂ =>
-      let rightInput : CompilerTyp := ⟨upper.n, input₂, upper.captured⟩
-      let fresh := freshIndex self.n self.captured context upper.scopeIndex
-      let alias := memberAlias fresh
-      combine false
-        (subtype rightInput ⟨self.n, input₁, self.captured⟩ context fuel)
-        (subtype ⟨self.n + 1, output₁.apply .only, self.captured.set (self.n + 1) alias⟩
-          ⟨upper.n + 1, output₂.apply .only, upper.captured.set (upper.n + 1) alias⟩
-          (context.set fresh rightInput) fuel)
-    | _, _ =>
-      let sameReference :=
-        match self.value, upper.value with
-        | .TOnlySelection (.ref _ left), .TOnlySelection (.ref _ right) =>
-          (self.captured left.sourceIndex.down).isNone &&
-            (upper.captured right.sourceIndex.down).isNone &&
-            left.sourceIndex.down == right.sourceIndex.down && (context left.sourceIndex.down).isSome
-        | _, _ => false
-      if sameReference then .yield true else
-      let follow (selected other : CompilerTyp) (widen : Bool) :=
-        match selected.value with
-        | .TOnlySelection value =>
-          (selectionBounds value selected.captured context fuel).flatMap (λ result =>
-            match result with
-            | some (lower, upper) =>
-              if widen then subtype upper other context fuel else subtype other lower context fuel
-            | none => .yield false)
-        | _ => .yield false
-      combine true (follow self upper true) (follow upper self false)
+    let compare (self upper : CompilerTyp) (context : NatBindings CompilerTyp) :=
+      subtypeWith self upper context used fuel
+    let direct : Rec.Outcome Bool :=
+      match self.value, upper.value with
+      | .TBot, _ => .yield true
+      | _, .TTop => .yield true
+      | .TLit, .TLit => .yield true
+      | .TOnlyMember lower₁ upper₁, .TOnlyMember lower₂ upper₂ =>
+        combine false
+          (compare ⟨upper.n, lower₂, upper.captured⟩ ⟨self.n, lower₁, self.captured⟩ context)
+          (compare ⟨self.n, upper₁, self.captured⟩ ⟨upper.n, upper₂, upper.captured⟩ context)
+      | .TFn input₁ output₁, .TFn input₂ output₂ =>
+        let rightInput : CompilerTyp := ⟨upper.n, input₂, upper.captured⟩
+        let fresh := freshIndex self.n self.captured context upper.scopeIndex
+        let alias := memberAlias fresh
+        combine false
+          (compare rightInput ⟨self.n, input₁, self.captured⟩ context)
+          (compare ⟨self.n + 1, output₁.apply .only, self.captured.set (self.n + 1) alias⟩
+            ⟨upper.n + 1, output₂.apply .only, upper.captured.set (upper.n + 1) alias⟩
+            (context.set fresh rightInput))
+      | _, _ =>
+        let sameReference :=
+          match self.value, upper.value with
+          | .TOnlySelection (.ref _ left), .TOnlySelection (.ref _ right) =>
+            (self.captured left.sourceIndex.down).isNone &&
+              (upper.captured right.sourceIndex.down).isNone &&
+              left.sourceIndex.down == right.sourceIndex.down && (context left.sourceIndex.down).isSome
+          | _, _ => false
+        if sameReference then .yield true else
+        let follow (selected other : CompilerTyp) (widen : Bool) :=
+          match selected.value with
+          | .TOnlySelection value =>
+            (selectionBounds value selected.captured context fuel).flatMap (λ result =>
+              match result with
+              | some (lower, upper) =>
+                if widen then compare upper other context else compare other lower context
+              | none => .yield false)
+          | _ => .yield false
+        combine true (follow self upper true) (follow upper self false)
+    if let .yield false := direct then
+      -- Compose the two selection rules for each visible member, using the newest binding.
+      let rec throughBounds (entries : NatBindings CompilerTyp) (seen : List Nat) : Rec.Outcome Bool :=
+        match entries with
+        | .empty => .yield false
+        | .set previous index entry =>
+          if seen.contains index then throughBounds previous seen else
+          let candidate := (memberBounds entry context fuel).flatMap (λ bounds =>
+            match bounds with
+            | none => .yield false
+            | some (lower, bound) =>
+              match lower.value, bound.value with
+              | .TBot, _
+              | _, .TTop => .yield false
+              | _, _ =>
+                let visited := index :: used
+                combine false (subtypeWith self lower context visited fuel)
+                  (subtypeWith bound upper context visited fuel))
+          if let .yield true := candidate then candidate
+          else combine true candidate (throughBounds previous (index :: seen))
+      throughBounds context used
+    else direct
+
+/-- Fuel-bounded subtyping, including composition through the bounds of a visible member.
+False reports nonacceptance, without a completeness claim. -/
+def subtype (self upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) : Rec Bool :=
+  subtypeWith self upper context []
 
 end Lp2lc.Active.DSub.CompilerTyp
 
