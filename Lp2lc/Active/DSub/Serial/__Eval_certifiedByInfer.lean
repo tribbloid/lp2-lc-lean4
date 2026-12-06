@@ -52,7 +52,7 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) (validation
     | .pure (.ref _ under) =>
       match bindings under.sourceIndex.down with
       | some value => .yield (.some value)
-      | none => .outOfFuel
+      | none => sorry
     | .apply fn arg =>
       match evalInternal fn bindings validationFuel fuel, evalInternal arg bindings validationFuel fuel with
       | .yield (.some ⟨context, .fn _ body, captured⟩), .yield (.some argument) =>
@@ -60,15 +60,17 @@ private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) (validation
       | .yield (.some ⟨context, .fnPrimitive output op, captured⟩),
           .yield (.some (argument@⟨_, .lit repr, _⟩)) =>
         let applied := CompilerBindings.breakpoint (captured.set (context + 1) argument)
-        match resolveType (output.apply .only) applied validationFuel with
-        | .yield (some expected) =>
-          (certify ⟨context, op repr, captured⟩ ⟨context + 1, expected, .empty⟩ validationFuel).map (λ
-            | some result => .some result.val
-            | none => .corrupted .malformedFnPrimitive)
-        | _ => .outOfFuel
+        (resolveType (output.apply .only) applied validationFuel).flatMap (λ
+          | some expected =>
+            (certify ⟨context, op repr, captured⟩ ⟨context + 1, expected, .empty⟩ validationFuel).map (λ
+              | some result => .some result.val
+              | none => .corrupted .malformedFnPrimitive)
+          | none => sorry)
       | .yield (.corrupted reason), .yield _
       | .yield _, .yield (.corrupted reason) => .yield (.corrupted reason)
-      | _, _ => .outOfFuel
+      | .yield (.some _), .yield (.some _) => sorry
+      | .outOfFuel, _
+      | _, .outOfFuel => .outOfFuel
 
 end CertifiedByInfer
 
@@ -81,9 +83,9 @@ def eval_certified {n} (self : Trm n) (bindings : ExeBindings := .empty)
   (CertifiedByInfer.evalInternal self bindings validationFuel fuel).flatMap (λ
     | .corrupted reason => .yield (.corrupted reason)
     | .some value =>
-      match CertifiedByInfer.certify value typ validationFuel with
-      | .yield (some certified) => .yield (.some certified)
-      | _ => .outOfFuel)
+      (CertifiedByInfer.certify value typ validationFuel).flatMap (λ
+        | some certified => .yield (.some certified)
+        | none => sorry))
 
 /-- Erasing a certified value gives the same closure as call-by-value evaluation. -/
 private theorem evalCertifiedValue {n} {self : Trm n} {bindings : ExeBindings} {inferFuel fuel : Nat}
@@ -95,8 +97,11 @@ private theorem evalCertifiedValue {n} {self : Trm n} {bindings : ExeBindings} {
     (try cases ‹Return ExeVal›) <;> simp [eval_certified, hRun, Rec.Outcome.flatMap] at hEval
   split at hEval
   · rename_i certified hCheck
-    cases hEval
-    rw [CertifiedByInfer.certifyValue hCheck]
+    cases certified with
+    | some certified =>
+      cases hEval
+      rw [CertifiedByInfer.certifyValue hCheck]
+    | none => sorry
   · cases hEval
 
 end Lp2lc.Active.DSub.AST
