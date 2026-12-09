@@ -4,7 +4,8 @@ package Example.__TEMP
   * Scala 3.10.1 compiler experiments probing subtyping, type inference, and avoidance behavior for System D_<> (single
   * unnamed type member + bounded intersection/union lattice + dependent functions).
   *
-  * Positive assertions are direct `summon` / typed `val` / `def` declarations; negative assertions are `false`-typed
+  * Positive assertions are direct `summon` / typed `val` / `def` declarations (or `true`-typed `typeChecks(...)`
+  * bindings where direct definitions hit a Scala 3.10.1 Erasure crash); negative assertions are `false`-typed
   * `typeChecks(...)` bindings, all verified directly by `sbt compile` under Scala 3.10.1.
   */
 object SysDDiamondExperiment {
