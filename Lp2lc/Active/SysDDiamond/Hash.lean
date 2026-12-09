@@ -31,7 +31,7 @@ private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index
   | .pure value => .arr #["pure", visit value get sig]
   | .apply fnTerm arg => .arr #["apply", visit fnTerm get sig, visit arg get sig]
 
-variable {n m} {l : Label}
+variable {n m l}
 
 /-- JSON signature of serial syntax, opening each dependent binder at its next context. -/
 def astToJson (self : AST n l) (sigC : Nat → Json) (sigB : String → Json) : Json :=

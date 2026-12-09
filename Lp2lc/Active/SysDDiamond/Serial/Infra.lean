@@ -16,9 +16,7 @@ def ExeBindings.asCompilerBindings (self : ExeBindings) : CompilerBindings := �
 
 namespace CompilerBindings
 
-abbrev breakpoint (bindings : ExeBindings) : CompilerBindings := bindings.asCompilerBindings
-
-def empty : CompilerBindings := breakpoint .empty
+def empty : CompilerBindings := ⟨.empty, .empty⟩
 
 variable (self : CompilerBindings)
 
