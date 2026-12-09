@@ -10,3 +10,4 @@ import «Tests».STLC_minimal.mod
 import «Tests».DSub.mod
 import «Tests».ParametersSpec
 import «Tests».DTLC.mod
+import «Tests».SysDDiamond.mod

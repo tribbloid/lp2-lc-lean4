@@ -38,4 +38,45 @@ object TypDemo {
 
     type selectedFn = TrmDemo.InDSub.fnType.Type
   }
+
+  object InSysDDiamond {
+
+    type aAnd = Boolean & idFn
+    type aOr = Boolean | idFn
+    type b1 = aOr | InDSub.boolType
+    type b2 = aOr | get1st
+
+    // A common carrier keeps the shared bounds available on a union-valued path.
+    trait HasType {
+      type Type >: aAnd <: b1 | b2
+    }
+
+    type m1 = HasType { type Type >: Boolean <: b1 }
+    type m2 = HasType { type Type >: idFn <: b2 }
+    type mAnd = m1 & m2
+    type mOr = m1 | m2
+    type mergedAnd = HasType { type Type >: aOr <: b1 & b2 }
+    type mergedOr = HasType
+
+    type f1 = Boolean => b1
+    type f2 = idFn => b2
+    type fnAnd = f1 & f2
+    type fnOr = f1 | f2
+    type wideMeetResult = aOr => b1 & b2
+    type wideJoinResult = aOr => b1 | b2
+
+    type depCov = (x: m1) => x.Type
+    type memberFns = (m1 => b1) & (m2 => b2)
+    type depAnd = depCov & (m2 => b2)
+    type depOr = depCov | (m2 => b2)
+    type depWide = (x: mOr) => x.Type
+
+    type depContra = (x: m1) => x.Type => Boolean
+    type depInv = (x: m1) => HasType { type Type = x.Type }
+    type depContraInv = (x: m1) => ({ type Type = x.Type }) => Boolean
+    type depSelf = InDSub.dependentId
+
+    type badMember = InDSub.boolType & InDSub.fnType
+    type conflictingFns = (Boolean => InDSub.boolType) & (Boolean => InDSub.fnType)
+  }
 }

@@ -222,7 +222,7 @@ object TrmDemo {
       what about the older undecidability example for System FSub, proposed by Pierce in the article:
         "Bounded quantification is undecidable"? Can this example be:
           - expressed as Scala code?
-          - encoded as DSub AST in lean and cause Trm.infer to run out of fuel?
+          - encoded in DSub and exhaust the inference fuel?
        */
 
       /* DONE: Add Scala examples illustrating undecidable subtyping.
@@ -373,9 +373,11 @@ object TrmDemo {
         // on the LHS so Scala 3 retains the narrowed bound `x.Type <: x0.Type` and diverges (`Recursion limit exceeded.`).
         type DoubleNegate[+S] = Negate[Negate[S]]
 
-        type DivergingBound = Negate[DepFn[TypeSub[Nothing]] {
-          def apply(u: TypeSub[Nothing]): DoubleNegate[u.Type]
-        }]
+        type DivergingBound = Negate[
+          DepFn[TypeSub[Nothing]] {
+            def apply(u: TypeSub[Nothing]): DoubleNegate[u.Type]
+          }
+        ]
 
         // Uncommenting the definition below triggers "Recursion limit exceeded." in Scala 3.10.0:
         // def divergeStructural(x0: TypeSub[DivergingBound])(value: x0.Type): DoubleNegate[x0.Type] = value
@@ -399,6 +401,84 @@ object TrmDemo {
         // def divergePoly[X0 <: PolyDivergingBound](value: X0): PolyDoubleNegate[X0] = value
       }
 
+    }
+  }
+
+  object InSysDDiamond {
+
+    import TypDemo.InSysDDiamond.*
+
+    def applyAndLeft(f: fnAnd)(a: Boolean): b1 = f(a)
+
+    def applyAndRight(f: fnAnd)(a: TypDemo.idFn): b2 = f(a)
+
+    def applyAndBoth(f: fnAnd)(a: aAnd): b1 & b2 = f(a)
+
+    def applyOrBoth(f: fnOr)(a: aAnd): b1 | b2 = f(a)
+
+    // The common call signatures retain the dependent result through Function1 erasure.
+    def applyDepAnd(f: depAnd)(a: mAnd): a.Type & b2 =
+      f.asInstanceOf[(x: mAnd) => x.Type & b2](a)
+
+    def applyDepOr(f: depOr)(a: mAnd): a.Type | b2 =
+      f.asInstanceOf[(x: mAnd) => x.Type | b2](a)
+
+    val bottomMeet: (Nothing & m1) => Nothing & m1 = x => x
+
+    def avoidCovariant(f: depCov)(make: Boolean => m1): b1 = f(make(vFalse))
+
+    def avoidContravariant(f: depContra)(make: Boolean => m1): Boolean => Boolean = f(make(vFalse))
+
+    def avoidInvariant(f: depInv)(make: Boolean => m1): m1 = f(make(vFalse))
+
+    def avoidInvertedMember(f: depContraInv)(make: Boolean => m1): Nothing => Boolean = f(make(vFalse))
+
+    def avoidCorrelated(f: depSelf)(make: Boolean => m1): Boolean => b1 = f(make(vFalse))
+
+    def avoidIntersected(f: depSelf)(make: Boolean => mAnd): aOr => b1 & b2 = f(make(vFalse))
+
+    def avoidUnion(f: depSelf)(make: Boolean => mOr): aAnd => b1 | b2 = f(make(vFalse))
+
+    // The producer never returns, so the call cannot produce a Boolean.
+    def strictBottom(f: TypDemo.idFn)(make: Boolean => Nothing): Nothing =
+      f(make(vFalse)).asInstanceOf[Nothing]
+
+    def pureReference(f: depCov)(a: m1): a.Type = f(a)
+
+    def selectAnd(x: mAnd)(value: aOr): b1 & b2 = ((selected: x.Type) => selected)(value)
+
+    def selectOr(x: mOr)(value: aAnd): b1 | b2 = ((selected: x.Type) => selected)(value)
+
+    def composeAnd(x: mAnd)(y: { type Type <: x.Type })(value: y.Type): b1 & b2 = value
+
+    def composeOr(x: mOr)(y: { type Type <: x.Type })(value: y.Type): b1 | b2 = value
+
+    object Malformed {
+
+      // Function1 combines the domains of the intersected functions in Scala.
+      lazy val applyAndToUnion: fnAnd => aOr => b1 & b2 = f => a => f(a)
+
+      lazy val applyOrToLeft: fnOr => Boolean => b1 | b2 = f => a => f.asInstanceOf[Boolean => b1 | b2](a)
+
+      // Scala permits uninhabited types in parameter annotations and type aliases.
+      lazy val badParam: badMember => badMember = x => x
+
+      lazy val badTypeDef: { type Type = badMember } = new { type Type = badMember }
+
+      lazy val badUnionParam: (badMember | Boolean) => badMember | Boolean = x => x
+
+      lazy val conflictingCall: conflictingFns => Boolean => badMember = f => a => f(a)
+
+      lazy val bottomBadBounds: Nothing => { type Type = badMember } = _ => badTypeDef
+
+      lazy val meetBadBounds: mAnd => { type Type = badMember } = _ => badTypeDef
+
+      private val bottomUnboundRefResolves: false =
+        scala.compiletime.testing.typeChecks("val bottomUnboundRef: Nothing => Nothing = _ => missing")
+
+      lazy val bottomUnboundRef: Nothing => Nothing = _ => throw new NoSuchElementException("missing")
+
+      lazy val bottomIllTypedApp: Nothing => Boolean = _ => vFalse.asInstanceOf[Boolean => Boolean](vTrue)
     }
   }
 }
