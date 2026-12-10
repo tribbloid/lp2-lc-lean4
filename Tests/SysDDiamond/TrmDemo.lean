@@ -192,12 +192,6 @@ def composeAnd : Trm := composeMember mAnd (.TAnd b1 b2)
 
 def composeOr : Trm := composeMember mOr (.TOr b1 b2)
 
-namespace Malformed
-
-def applyAndToUnion : Trm := callWith fnAnd aOr
-
-def applyOrToLeft : Trm := callWith fnOr .TLit
-
 def badParam : Trm := identityFn badMember
 
 def badTypeDef : Trm n := .pure (.val (.onlyTypeDef badMember))
@@ -209,6 +203,18 @@ def conflictingCall : Trm := callWith conflictingFns .TLit
 def bottomBadBounds : Trm := lambda .TBot (λ _ => badTypeDef)
 
 def meetBadBounds : Trm := lambda mAnd (λ _ => badTypeDef)
+
+def badMemberNarrowing : Trm :=
+  lambda nestedBoolType (λ _ =>
+    lambda dependentOverload (λ f => .apply (.pure (.ref f .same)) (.pure (.val (.lit bFalse)))))
+
+namespace Malformed
+
+def applyAndToUnion : Trm := callWith fnAnd aOr
+
+def applyOrToLeft : Trm := callWith fnOr .TLit
+
+def inhabitBadParam : Trm := .apply badParam InDSub.boolType
 
 def bottomUnboundRef : Trm := lambda .TBot (λ _ => .pure (outerRef .only))
 

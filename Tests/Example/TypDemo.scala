@@ -78,5 +78,7 @@ object TypDemo {
 
     type badMember = InDSub.boolType & InDSub.fnType
     type conflictingFns = (Boolean => InDSub.boolType) & (Boolean => InDSub.fnType)
+    type nestedBoolType = InDSub.boolType & { type Type = InDSub.boolType }
+    type dependentOverload = (Any => Boolean) & ((a: InDSub.boolType) => a.Type)
   }
 }

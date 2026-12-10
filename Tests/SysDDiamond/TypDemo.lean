@@ -121,6 +121,10 @@ def badMember : Typ n := .TAnd InDSub.boolType InDSub.fnType
 
 def conflictingFns : Typ n := .TAnd (arrow .TLit InDSub.boolType) (arrow .TLit InDSub.fnType)
 
+def nestedBoolType : Typ n := .TAnd InDSub.boolType (.TOnlyMember InDSub.boolType InDSub.boolType)
+
+def dependentOverload : Typ n := .TAnd (arrow .TTop .TLit) (selectResult InDSub.boolType)
+
 end InSysDDiamond
 
 end Typ

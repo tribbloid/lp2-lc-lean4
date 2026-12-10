@@ -24,14 +24,15 @@ Rules (for `SysDDiamond` type inference and subtyping):
   `AST.infer` once added, following `DSub`) need not canonicalize lattice or alias syntax (e.g.
   `A & B` vs `B & A`, `T & T` vs `T`, `x.Type` vs an alias); such ASTs are equated downstream by an
   egglog-style implication/equivalence solver.
-- **Cross-branch bad bounds in `TAnd` rejected by the solver:** Unlike `TFn` intersections, an
-  intersection of `TOnlyMember` bounds `{ type Type >: L1 <: U1 } & { type Type >: L2 <: U2 }`
-  implies the combined interval `(L1 | L2) <: (U1 & U2)` (equivalently
-  `{ type Type >: (L1 | L2) <: (U1 & U2) }`). Normalizing type aliases such as
-  `{ type Type = S } & { type Type = T }` to `TOnlyMember` intervals
-  `{ type Type >: S <: S } & { type Type >: T <: T }` lets the egglog-style solver immediately
-  reject inconsistent cross-branch bounds (e.g. `{ type Type = Int } & { type Type = String }` in
-  Scala, or `{ type Type = Any } & { type Type = Nothing }`) as a compilation error.
+- **Uninhabited cross-branch bad bounds in `TAnd`:** A `TAnd` of two member types,
+  `{ type Type >: L1 <: U1 } & { type Type >: L2 <: U2 }`, implies the tightened member type
+  `{ type Type >: (L1 | L2) <: (U1 & U2) }`. For aliases, the intersection
+  `{ type Type = S } & { type Type = T }` implies `{ type Type >: (S | T) <: (S & T) }`.
+  In DOT (`Ddia.v`) and Scala 3.10.1, types with inconsistent member bounds are well-formed and
+  uninhabited: no concrete `onlyTypeDef` or other value can subtype such a type, so a call to a
+  function requiring it rejects a concrete argument. Annotation resolution and application merging
+  keep these types because syntactic good-bounds checks are not closed under substitution or
+  narrowing.
 - **Dependent-application avoidance on impure arguments:** When `apply f a` passes a computed/impure
   argument `a` to a dependent `TFn` `(x: S) => T(x)`, eliminate `x` from `T(x)` using the inferred
   most specific type/bounds of `a` according to variance (matching Scala 3 avoidance): replace

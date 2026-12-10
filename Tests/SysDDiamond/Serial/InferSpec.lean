@@ -9,8 +9,8 @@ open Lean (toJson)
 
 private def fuel := 24
 
-private def infers (term : Trm) (expected : Typ) : Bool :=
-  match term.infer .empty fuel with
+private def infers (term : Trm) (expected : Typ) (bindings : CompilerBindings := .empty) : Bool :=
+  match term.infer bindings fuel with
   | .yield (some ⟨0, typ, .empty⟩) => astBEq typ expected toJson toJson
   | _ => false
 
@@ -19,9 +19,10 @@ private def rejects (term : Trm) : Bool :=
   | .yield none => true
   | _ => false
 
-private def subtypeIs (left right : Typ) (expected : Bool := true) : Bool :=
+private def subtypeIs (left right : Typ) (expected : Bool := true)
+    (context : NatBindings CompilerTyp := .empty) : Bool :=
   let source : CompilerTyp := ⟨0, left, .empty⟩
-  match source.subtype ⟨0, right, .empty⟩ .empty fuel with
+  match source.subtype ⟨0, right, .empty⟩ context fuel with
   | .yield accepted => accepted == expected
   | .outOfFuel => false
 
@@ -124,10 +125,59 @@ end functionApplication
 
 section badBounds
 
-#guard [Malformed.badParam, Malformed.badTypeDef, Malformed.badUnionParam, Malformed.conflictingCall,
-  Malformed.bottomBadBounds, Malformed.meetBadBounds, Malformed.bottomUnboundRef, Malformed.bottomIllTypedApp].all rejects
+#guard
+  let alias {n} : Typ n := .TOnlyMember badMember badMember
+  let badUnion {n} : Typ n := .TOr badMember .TLit
+  let bottomMember {n} : Typ n := .TAnd .TBot m1
+  [(badParam, arrow badMember badMember), (badTypeDef, alias), (badUnionParam, arrow badUnion badUnion),
+    (conflictingCall, arrow conflictingFns (arrow .TLit badMember)), (bottomBadBounds, arrow .TBot alias),
+    (meetBadBounds, arrow mAnd alias), (bottomMeet, arrow bottomMember bottomMember),
+    (badMemberNarrowing, arrow nestedBoolType (arrow dependentOverload .TLit))].all
+      (λ (term, expected) => infers term expected)
 
-#guard infers bottomMeet (arrow (.TAnd .TBot m1) (.TAnd .TBot m1))
+#guard [Malformed.inhabitBadParam, Malformed.bottomUnboundRef, Malformed.bottomIllTypedApp].all rejects
+
+#guard subtypeIs Typ.InDSub.boolType badMember false
+
+-- A bottom parameter supplies the bounds needed to compare dependent results.
+#guard
+  let a := arrow .TTop .TTop
+  let b : Typ := .TFn .TBot (.mk (λ x => .TOnlySelection (.ref x .same)))
+  let c := arrow .TBot .TLit
+  [(a, b), (b, c), (a, c)].all (λ (left, right) => subtypeIs left right)
+
+-- Inconsistent source intervals still participate in member subtyping.
+#guard
+  let m3 := Typ.InDSub.boundedMember
+  let a := .TAnd m2 m3
+  let b := .TAnd (.TOr m1 m2) m3
+  let c := .TOnlyMember aAnd .TLit
+  let inverted := .TOnlyMember .TTop .TBot
+  [(a, b), (b, c), (a, c), (inverted, inverted)].all (λ (left, right) => subtypeIs left right)
+
+-- Re-infer each closure by looking it up in a runtime binding.
+#guard
+  let x : IndexEncoding.SerialProxy 1 := .only
+  let selected : Typ 1 := .TOnlySelection (.ref x .same)
+  let annotation := .TAnd selected Typ.InDSub.boolType
+  let narrowed {n} : Typ n := .TAnd Typ.InDSub.fnType Typ.InDSub.boolType
+  let overload {n} : Typ n := .TAnd (arrow .TTop Typ.InDSub.boolType) (arrow .TLit Typ.InDSub.fnType)
+  let badInhabited : Val 1 := .fn selected (.mk (λ _y =>
+    .pure (.val (.fn .TLit (.mk (λ n =>
+      .apply (.pure (.val (.fn Typ.idFn (.mk (λ value => .pure (.ref value .same))))))
+        (.pure (.ref n .same))))))))
+  let badClosure : Val 1 := .fn annotation (.mk (λ y => .pure (.ref y .same)))
+  let badTypeDef : Val 1 := .onlyTypeDef annotation
+  let badOverload : Val 1 := .fn overload (.mk (λ f =>
+    .apply (.pure (.ref f .same)) (.pure (.ref x (.lower .same)))))
+  let capturedFn : ExeVal := ⟨0, .onlyTypeDef Typ.InDSub.fnType, .empty⟩
+  let cases : List (Val 1 × ExeVal × Typ) :=
+    [(badInhabited, ⟨0, .onlyTypeDef .TBot, .empty⟩, arrow .TBot (arrow .TLit .TBot)),
+      (badClosure, capturedFn, arrow narrowed narrowed), (badTypeDef, capturedFn, .TOnlyMember narrowed narrowed),
+      (badOverload, ⟨0, .lit bFalse, .empty⟩, arrow overload badMember)]
+  cases.all (λ (value, captured, expected) =>
+    let bindings : ExeBindings := NatBindings.empty.set 0 ⟨1, value, NatBindings.empty.set 1 captured⟩
+    infers (.pure (.ref IndexEncoding.SerialProxy.only .same)) expected bindings.asCompilerBindings)
 
 end badBounds
 
@@ -157,6 +207,21 @@ section composition
   [(selectAnd, arrow mAnd (arrow aOr (.TAnd b1 b2))), (selectOr, arrow mOr (arrow aAnd (.TOr b1 b2))),
     (composeAnd, composed mAnd (.TAnd b1 b2)), (composeOr, composed mOr (.TOr b1 b2))].all
       (λ (term, expected) => infers term expected)
+
+-- Composition retains the source and all bindings except the one it consumes.
+#guard
+  let a : Typ := .TLit
+  let b := Typ.idFn
+  let c := Typ.InDSub.boolType
+  let d := Typ.InDSub.fnType
+  let e := Typ.get1st
+  let member (lower upper : Typ) : CompilerTyp := ⟨0, .TOnlyMember lower upper, .empty⟩
+  let split := NatBindings.empty.set 1 (member a (.TOr c d))
+  let ctxA := (split.set 2 (member (.TAnd a c) e)).set 3 (member (.TAnd a d) e)
+  let ctxB1 := (NatBindings.empty.set 1 (member (.TAnd b d) c)).set 2 (member a b)
+  let ctxB2 := (split.set 2 (member c e)).set 3 (member d e)
+  [(a, e, ctxA), (.TAnd a d, c, ctxB1), (a, e, ctxB2)].all
+    (λ (left, right, context) => subtypeIs left right (context := context))
 
 end composition
 
