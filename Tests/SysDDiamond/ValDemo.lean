@@ -12,8 +12,6 @@ def vFalse : Val := .lit bFalse
 
 def vTrue : Val := .lit bTrue
 
-instance {n} : Coe (Val n) (Trm n) := ⟨Val.asTrm⟩
-
 namespace Val
 
 def idFn : Val :=

@@ -135,7 +135,7 @@ namespace InSysDDiamond
 
 open Typ.InSysDDiamond
 
-private def callWith (callee : Typ 0) (parameter : Typ 1) (argument : (arg : Trm 2) → Trm 2 := id) : Trm :=
+private def callWith (callee : Typ) (parameter : Typ 1) (argument : (arg : Trm 2) → Trm 2 := id) : Trm :=
   lambda callee (λ f =>
     lambda parameter (λ x => .apply (.pure (outerRef f)) (argument (.pure (.ref x .same)))))
 
@@ -153,7 +153,7 @@ def applyDepOr : Trm := callWith depOr mAnd
 
 def bottomMeet : Trm := identityFn (.TAnd .TBot m1)
 
-private def callComputed (callee : Typ 0) (produced : Typ 2) : Trm :=
+private def callComputed (callee : Typ) (produced : Typ 2) : Trm :=
   callWith callee (Typ.arrow .TLit produced) (λ make => .apply make (.pure (.val (.lit bFalse))))
 
 def avoidCovariant : Trm := callComputed depCov m1
@@ -174,7 +174,7 @@ def strictBottom : Trm := callComputed Typ.idFn .TBot
 
 def pureReference : Trm := callWith depCov m1
 
-private def selectMember (member : Typ 0) (lower : Typ 1) (upper : Typ 2) : Trm :=
+private def selectMember (member : Typ) (lower : Typ 1) (upper : Typ 2) : Trm :=
   lambda member (λ x =>
     lambda lower (λ value =>
       ascribed (.apply (identityFn (.TOnlySelection (outerRef x))) (.pure (.ref value .same))) upper))
@@ -183,7 +183,7 @@ def selectAnd : Trm := selectMember mAnd aOr (.TAnd b1 b2)
 
 def selectOr : Trm := selectMember mOr aAnd (.TOr b1 b2)
 
-private def composeMember (member : Typ 0) (upper : Typ 3) : Trm :=
+private def composeMember (member : Typ) (upper : Typ 3) : Trm :=
   lambda member (λ x =>
     lambda (.TOnlyMember .TBot (.TOnlySelection (.ref x .same))) (λ y =>
       lambda (.TOnlySelection (.ref y .same)) (λ value => ascribed (.pure (.ref value .same)) upper)))

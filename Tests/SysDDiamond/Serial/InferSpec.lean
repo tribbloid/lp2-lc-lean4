@@ -134,7 +134,7 @@ end badBounds
 section avoidance
 
 #guard
-  let computed (callee : Typ 0) (produced : Typ 2) (result : Typ 2) :=
+  let computed (callee : Typ) (produced : Typ 2) (result : Typ 2) :=
     arrow callee (arrow (arrow .TLit produced) result)
   [(avoidCovariant, computed depCov m1 b1), (avoidContravariant, computed depContra m1 Typ.idFn),
     (avoidInvariant, computed depInv m1 m1), (avoidInvertedMember, computed depContraInv m1 (arrow .TBot .TLit)),
@@ -150,7 +150,7 @@ end avoidance
 section composition
 
 #guard
-  let composed (member : Typ 0) (upper : Typ 3) :=
+  let composed (member : Typ) (upper : Typ 3) :=
     .TFn member (.mk (λ x =>
       .TFn (.TOnlyMember .TBot (.TOnlySelection (.ref x .same))) (.mk (λ y =>
         arrow (.TOnlySelection (.ref y .same)) upper))))
