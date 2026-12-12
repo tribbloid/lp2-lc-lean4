@@ -3,3 +3,4 @@ import «Lp2lc».Active.SysDDiamond.Serial.Def
 import «Lp2lc».Active.SysDDiamond.Serial.Infra
 import «Lp2lc».Active.SysDDiamond.Hash
 import «Lp2lc».Active.SysDDiamond.Serial.Infer
+import «Lp2lc».Active.SysDDiamond.Serial.__Eval_certifiedByInfer
