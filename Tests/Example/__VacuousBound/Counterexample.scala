@@ -4,7 +4,8 @@ package Example.__AdHocBound
   * In Scala 3, type bounds are non-transitive (doesn't form a poset/semilattice), broken by ad-hoc bounds in lambda or
   * self binder.
   *
-  * This is a design flaw: type bounds should always form a coherent semilattice, even if the binding input is vacuous
+  * This is a design flaw: type bounds should always form a coherent semilattice, even if the binding input is vacuous.
+  * Not admitting bound from vacuous binder will cause many design patterns to be impossible.
   */
 object Counterexample {
 
