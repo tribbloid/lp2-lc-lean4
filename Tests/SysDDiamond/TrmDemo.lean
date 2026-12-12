@@ -208,6 +208,15 @@ def badMemberNarrowing : Trm :=
   lambda nestedBoolType (λ _ =>
     lambda dependentOverload (λ f => .apply (.pure (.ref f .same)) (.pure (.val (.lit bFalse)))))
 
+def bottomIllTypedApp : Trm :=
+  lambda .TBot (λ _ => .apply (.pure (.val (.lit bFalse))) (.pure (.val (.lit bTrue))))
+
+def vacuousCall : Trm :=
+  lambda badBound (λ _x =>
+    lambda Typ.InDSub.boolType (λ y =>
+      lambda (.TOnlySelection (.ref y .same)) (λ f =>
+        .apply (.pure (.ref f .same)) (.pure (.val (.lit bFalse))))))
+
 namespace Malformed
 
 def applyAndToUnion : Trm := callWith fnAnd aOr
@@ -217,9 +226,6 @@ def applyOrToLeft : Trm := callWith fnOr .TLit
 def inhabitBadParam : Trm := .apply badParam InDSub.boolType
 
 def bottomUnboundRef : Trm := lambda .TBot (λ _ => .pure (outerRef .only))
-
-def bottomIllTypedApp : Trm :=
-  lambda .TBot (λ _ => .apply (.pure (.val (.lit bFalse))) (.pure (.val (.lit bTrue))))
 
 end Malformed
 

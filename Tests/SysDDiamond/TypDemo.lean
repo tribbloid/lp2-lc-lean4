@@ -125,6 +125,14 @@ def nestedBoolType : Typ n := .TAnd InDSub.boolType (.TOnlyMember InDSub.boolTyp
 
 def dependentOverload : Typ n := .TAnd (arrow .TTop .TLit) (selectResult InDSub.boolType)
 
+def badBound : Typ n := .TOnlyMember InDSub.boolType InDSub.fnType
+
+def depBadUpper : Typ n := arrow badBound (arrow InDSub.fnType .TLit)
+
+def depBadMid : Typ n := .TFn badBound (.mk (λ x => arrow (.TOnlySelection (.ref x .same)) .TLit))
+
+def depBadLower : Typ n := arrow badBound (arrow InDSub.boolType .TLit)
+
 end InSysDDiamond
 
 end Typ

@@ -470,6 +470,13 @@ object TrmDemo {
     def badMemberNarrowing(x: nestedBoolType)(f: dependentOverload): Boolean =
       f.asInstanceOf[Any => Boolean](vFalse)
 
+    // Under a Nothing parameter, subsumption makes every type a subtype of every function type.
+    val bottomIllTypedApp: Nothing => Nothing = _ => vFalse.asInstanceOf[Boolean => Nothing](vTrue)
+
+    // The bounds on x make boolType a subtype of fnType, so y.Type inherits its function bound.
+    def vacuousCall(x: badBound)(y: TypDemo.InDSub.boolType)(f: y.Type): Boolean =
+      f.asInstanceOf[TypDemo.idFn](vFalse)
+
     object Malformed {
 
       // Function1 combines the domains of the intersected functions in Scala.
@@ -483,8 +490,6 @@ object TrmDemo {
         scala.compiletime.testing.typeChecks("val bottomUnboundRef: Nothing => Nothing = _ => missing")
 
       lazy val bottomUnboundRef: Nothing => Nothing = _ => throw new NoSuchElementException("missing")
-
-      lazy val bottomIllTypedApp: Nothing => Boolean = _ => vFalse.asInstanceOf[Boolean => Boolean](vTrue)
     }
   }
 }

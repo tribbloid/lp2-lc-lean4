@@ -80,5 +80,10 @@ object TypDemo {
     type conflictingFns = (Boolean => InDSub.boolType) & (Boolean => InDSub.fnType)
     type nestedBoolType = InDSub.boolType & { type Type = InDSub.boolType }
     type dependentOverload = (Any => Boolean) & ((a: InDSub.boolType) => a.Type)
+
+    type badBound = { type Type >: InDSub.boolType <: InDSub.fnType }
+    type depBadUpper = (x: badBound) => InDSub.fnType => Boolean
+    type depBadMid = (x: badBound) => x.Type => Boolean
+    type depBadLower = (x: badBound) => InDSub.boolType => Boolean
   }
 }
