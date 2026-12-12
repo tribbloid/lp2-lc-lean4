@@ -11,16 +11,20 @@ private def andThen {T R : Type 2} (result : Rec.Outcome (Option T))
     | none => .yield none)
 
 private def lattice {n} (union : Bool) (left right : Typ n) : Typ n :=
-  if union then .TOr left right else .TAnd left right
+  match left, right with
+  | .TLit, .TLit => .TLit
+  | _, _ => if union then .TOr left right else .TAnd left right
 
 /-- In a union both branches must contribute. For an intersection keep every contributing branch. -/
 private def mergeResults {T : Type 2} (union : Bool) (merge : (left right : T) → T)
-    (left right : Rec.Outcome (Option T)) : Rec.Outcome (Option T) :=
-  match left, right with
-  | .yield (some left), .yield (some right) => .yield (some (merge left right))
-  | .yield none, result
-  | result, .yield none => if union then .yield none else result
-  | _, _ => .outOfFuel
+    (left : Rec.Outcome (Option T)) (right : Unit → Rec.Outcome (Option T)) : Rec.Outcome (Option T) :=
+  if let .yield none := left then
+    if union then left else right ()
+  else
+    match left, right () with
+    | .yield (some left), .yield (some right) => .yield (some (merge left right))
+    | result, .yield none => if union then .yield none else result
+    | _, _ => .outOfFuel
 
 namespace CompilerTyp
 
@@ -76,88 +80,13 @@ private def isBottomInterval (lower upper : CompilerTyp) : Bool :=
   | .TTop, .TBot => true
   | _, _ => false
 
-section variable (context : NatBindings CompilerTyp)
-
-mutual
-
-private def memberBounds (self : CompilerTyp) : RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
-  match fuel with
-  | 0 => .outOfFuel
-  | fuel + 1 =>
-    let merge (union : Bool) (left right : Typ self.n) :=
-      mergeResults union (λ left right =>
-        let (l₁, u₁) := left
-        let (l₂, u₂) := right
-        if isBottomInterval l₁ u₁ then (if union then right else left)
-        else if isBottomInterval l₂ u₂ then (if union then left else right)
-        else (mergeTypes (!union) l₁ l₂, mergeTypes union u₁ u₂))
-        (memberBounds { self with value := left } fuel)
-        (memberBounds { self with value := right } fuel)
-    match self.value with
-    | .TOnlyMember lower upper => .yield (some ({ self with value := lower }, { self with value := upper }))
-    | .TBot => .yield (some ({ self with value := .TTop }, self))
-    | .TOnlySelection value =>
-      andThen (selectionBounds value self.captured fuel) (λ (_, upper) => memberBounds upper fuel)
-    | .TAnd left right => merge false left right
-    | .TOr left right => merge true left right
-    | _ => .yield none
-
-private def selectionBounds {n} (value : Pure n) (captured : NatBindings CompilerTyp) :
-    RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
-  match fuel with
-  | 0 => .outOfFuel
-  | fuel + 1 =>
-    match value with
-    | .val (.onlyTypeDef typ) => .yield (some (⟨n, typ, captured⟩, ⟨n, typ, captured⟩))
-    | .ref _ under =>
-      match (captured under.sourceIndex.down).orElse (λ _ => context under.sourceIndex.down) with
-      | some typ => memberBounds typ fuel
-      | none => .yield none
-    | _ => .yield none
-
-end
-
-/-- Use the same branch acceptance for a call and for comparison against a function type. -/
-private def applyFnType {T : Type 2} (self : CompilerTyp)
-    (apply : (input output : CompilerTyp) → Rec.Outcome (Option T))
-    (merge : (union : Bool) → (left right : T) → T) (bottom : T) : RecOpt T := λ fuel =>
-  match fuel with
-  | 0 => .outOfFuel
-  | fuel + 1 =>
-    let branch (value : Typ self.n) := applyFnType { self with value := value } apply merge bottom fuel
-    match self.value with
-    | .TBot => .yield (some bottom)
-    | .TFn input output => apply { self with value := input } ⟨self.n + 1, output.apply .only, self.captured⟩
-    | .TOnlySelection value =>
-      andThen (selectionBounds context value self.captured fuel) (λ (_, upper) => applyFnType upper apply merge bottom fuel)
-    | .TAnd left right => mergeResults false (merge false) (branch left) (branch right)
-    | .TOr left right => mergeResults true (merge true) (branch left) (branch right)
-    | _ => .yield none
-
-/-- Expose a source union or target intersection through nested lattice syntax and selection bounds. -/
-private def splitLattice (self : CompilerTyp) (union : Bool)
-    (check : (left right : CompilerTyp) → Rec.Outcome Bool) : Rec Bool := λ fuel =>
-  match fuel with
-  | 0 => .outOfFuel
-  | fuel + 1 =>
-    let split (headUnion : Bool) (left right : Typ self.n) :=
-      let left := { self with value := left }
-      let right := { self with value := right }
-      if union == headUnion then check left right else
-        let distribute (part other : CompilerTyp) :=
-          splitLattice part union
-            (λ first second => check (mergeTypes headUnion first other) (mergeTypes headUnion second other)) fuel
-        combine true (distribute left right) (λ _ => distribute right left)
-    match self.value with
-    | .TOr left right => split true left right
-    | .TAnd left right => split false left right
-    | .TOnlySelection value =>
-      (selectionBounds context value self.captured fuel).flatMap (λ
-        | some (lower, upper) => splitLattice (if union then upper else lower) union check fuel
-        | none => .yield false)
-    | _ => .yield false
-
-end
+private def withDeclaredBounds {n} (value : Pure n) (captured bounds : NatBindings CompilerTyp)
+    (check : (candidates : NatBindings CompilerTyp) → Rec.Outcome Bool) : Rec.Outcome Bool :=
+  let declared := check .empty
+  match value, bounds with
+  | .ref _ under, .set _ _ _ =>
+    if (captured under.sourceIndex.down).isNone then combine true declared (λ _ => check bounds) else declared
+  | _, _ => declared
 
 private def without (entries : NatBindings CompilerTyp) (target : Nat) : NatBindings CompilerTyp :=
   match entries with
@@ -166,23 +95,154 @@ private def without (entries : NatBindings CompilerTyp) (target : Nat) : NatBind
     let previous := without previous target
     if index == target then previous else previous.set index entry
 
-private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings CompilerTyp) : Rec Bool := λ fuel =>
+/-- Consume the chosen bound while retaining the lexical context for selections. -/
+private def viaBounds {T : Type u} (context bounds : NatBindings CompilerTyp) (empty : T)
+    (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+    (member : (entry : CompilerTyp) → (remaining : NatBindings CompilerTyp) → Rec.Outcome (Option (CompilerTyp × CompilerTyp)))
+    (use : (lower upper : CompilerTyp) → (remaining : NatBindings CompilerTyp) → Rec.Outcome T) : Rec.Outcome T :=
+  let rec visit (candidates : NatBindings CompilerTyp) :=
+    match candidates with
+    | .empty => .yield empty
+    | .set previous index entry =>
+      let remaining := without bounds index
+      let contribution := (member ((context index).getD entry) remaining).flatMap (λ
+        | some (⟨_, .TBot, _⟩, _)
+        | some (_, ⟨_, .TTop, _⟩)
+        | none => .yield empty
+        | some (lower, upper) => use lower upper remaining)
+      merge contribution (λ _ => visit previous)
+  visit bounds
+
+-- Mutual recursion shares the universe of CompilerTyp.
+private abbrev Subtyping := ULift.{2} Bool
+
+mutual
+
+/-- Project a member interval or a call result through the same lattice and subsumption rules. -/
+private def project {T : Type 2} (self : CompilerTyp) (context bounds : NatBindings CompilerTyp)
+    (head : (typ : CompilerTyp) → Rec.Outcome (Option T)) (merge : (union : Bool) → (left right : T) → T)
+    (members : Bool) (fuel : Nat) : Rec.Outcome (Option T) :=
+  match fuel with
+  | 0 => .outOfFuel
+  | fuel + 1 =>
+    let visit (typ : CompilerTyp) (candidates : NatBindings CompilerTyp := bounds) :=
+      project typ context candidates head merge members fuel
+    let read (entry : CompilerTyp) (remaining : NatBindings CompilerTyp) := memberBounds entry context remaining fuel
+    let intersect := mergeResults false (merge false)
+    let direct (_ : Unit) :=
+      let branch (value : Typ self.n) := visit { self with value := value }
+      match self.value with
+      | .TOnlySelection value =>
+        andThen (selectionBounds value self.captured context bounds fuel) (λ (_, upper) => visit upper)
+      | .TAnd left right => intersect (branch left) (λ _ => branch right)
+      | .TOr left right => mergeResults true (merge true) (branch left) (λ _ => branch right)
+      | _ => head self
+    -- The first inherited interval needs an upper bound with members of its own.
+    let seed := if !members then .yield true else
+      viaBounds context bounds false (combine true) (λ entry _ => read entry .empty)
+        (λ _ upper _ => (visit upper .empty).map Option.isSome)
+    seed.flatMap (λ mayInherit => if !mayInherit then direct () else
+      intersect (direct ()) (λ _ => viaBounds context bounds none intersect read (λ lower upper remaining =>
+        -- The universal bottom interval supplies subtyping facts. Calls require a specific callee type.
+        if !members && isBottomInterval lower upper then .yield none else
+        andThen (visit upper remaining) (λ value =>
+          (subtypeWith self lower context remaining fuel).map (λ accepted =>
+            if accepted.down then some value else none)))))
+termination_by (fuel, 0)
+
+private def memberBounds (self : CompilerTyp) (context bounds : NatBindings CompilerTyp) :
+    RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
+  let head (typ : CompilerTyp) :=
+    match typ.value with
+    | .TOnlyMember lower upper => .yield (some ({ typ with value := lower }, { typ with value := upper }))
+    | .TBot => .yield (some ({ typ with value := .TTop }, typ))
+    | _ => .yield none
+  let merge (union : Bool) (left right : CompilerTyp × CompilerTyp) :=
+    let (l₁, u₁) := left
+    let (l₂, u₂) := right
+    if isBottomInterval l₁ u₁ then (if union then right else left)
+    else if isBottomInterval l₂ u₂ then (if union then left else right)
+    else (mergeTypes (!union) l₁ l₂, mergeTypes union u₁ u₂)
+  project self context bounds head merge true fuel
+termination_by fuel => (fuel, 1)
+
+private def selectionBounds {n} (value : Pure n) (captured context bounds : NatBindings CompilerTyp) :
+    RecOpt (CompilerTyp × CompilerTyp) := λ fuel =>
+  match fuel with
+  | 0 => .outOfFuel
+  | fuel + 1 =>
+    match value with
+    | .val (.onlyTypeDef typ) => .yield (some (⟨n, typ, captured⟩, ⟨n, typ, captured⟩))
+    | .ref _ under =>
+      let index := under.sourceIndex.down
+      -- Captured aliases encode substitutions, including the operands of mergeTypes.
+      match captured index with
+      | some typ => memberBounds typ context .empty fuel
+      | none =>
+        match context index with
+        | some typ => memberBounds typ context bounds fuel
+        | none => .yield none
+    | _ => .yield none
+termination_by fuel => (fuel, 0)
+
+/-- Use the same branch acceptance for a call and for comparison against a function type. -/
+private def applyFnType {T : Type 2} (self : CompilerTyp) (context bounds : NatBindings CompilerTyp)
+    (apply : (input output : CompilerTyp) → Rec.Outcome (Option T))
+    (merge : (union : Bool) → (left right : T) → T) (bottom : T) : RecOpt T := λ fuel =>
+  let head (typ : CompilerTyp) :=
+    match typ.value with
+    | .TBot => .yield (some bottom)
+    | .TFn input output => apply { typ with value := input } ⟨typ.n + 1, output.apply .only, typ.captured⟩
+    | _ => .yield none
+  project self context bounds head merge false fuel
+termination_by fuel => (fuel, 1)
+
+/-- Expose a source union or target intersection through nested lattice syntax and selection bounds. -/
+private def splitLattice (self : CompilerTyp) (context bounds : NatBindings CompilerTyp) (union : Bool)
+    (check : (left right : CompilerTyp) → Rec.Outcome Bool) : Rec Subtyping := λ fuel =>
+  match fuel with
+  | 0 => .outOfFuel
+  | fuel + 1 =>
+    let split (headUnion : Bool) (left right : Typ self.n) :=
+      let left := { self with value := left }
+      let right := { self with value := right }
+      if union == headUnion then check left right else
+        let distribute (part other : CompilerTyp) :=
+          splitLattice part context bounds union
+            (λ first second => check (mergeTypes headUnion first other) (mergeTypes headUnion second other)) fuel
+        combine true ((distribute left right).map ULift.down) (λ _ => (distribute right left).map ULift.down)
+    match self.value with
+    | .TOr left right => (split true left right).map ULift.up
+    | .TAnd left right => (split false left right).map ULift.up
+    | .TOnlySelection value =>
+      (withDeclaredBounds value self.captured bounds (λ candidates =>
+        (selectionBounds value self.captured context candidates fuel).flatMap (λ
+          | some (lower, upper) =>
+            (splitLattice (if union then upper else lower) context bounds union check fuel).map ULift.down
+          | none => .yield false))).map ULift.up
+    | _ => .yield ⟨false⟩
+termination_by fuel => (fuel, 0)
+
+private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings CompilerTyp) :
+    Rec Subtyping := λ fuel =>
   match fuel with
   | 0 => .outOfFuel
   | fuel + 1 =>
     -- Lattice and selection steps retain the candidate scope of the current composition.
     let compare (left right : CompilerTyp) (candidates : NatBindings CompilerTyp := bounds) :=
-      subtypeWith left right context candidates fuel
+      (subtypeWith left right context candidates fuel).map ULift.down
     let compareLeft (left right : CompilerTyp) :=
       combine false (compare left upper) (λ _ => compare right upper)
     let compareRight (left right : CompilerTyp) :=
       combine false (compare self left) (λ _ => compare self right)
     let follow {n} (value : Pure n) (captured : NatBindings CompilerTyp) (widen : Bool) :=
-      (selectionBounds context value captured fuel).flatMap (λ
-        | some (lower, bound) => if widen then compare bound upper else compare self lower
-        | none => .yield false)
+      withDeclaredBounds value captured bounds (λ candidates =>
+        (selectionBounds value captured context candidates fuel).flatMap (λ
+          | some (lower, bound) => if widen then compare bound upper else compare self lower
+          | none => .yield false))
+    -- Structural subgoals start a new comparison with all lexical assumptions.
     let compareMember (lower upperBound : Typ upper.n) :=
-      (self.memberBounds context fuel).flatMap (λ
+      (self.memberBounds context .empty fuel).flatMap (λ
         | some (sourceLower, sourceUpper) =>
           combine false (compare { upper with value := lower } sourceLower context)
             (λ _ => compare sourceUpper { upper with value := upperBound } context)
@@ -194,10 +254,10 @@ private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings
       let target := instantiate ⟨upper.n + 1, output.apply .only, upper.captured⟩ alias
       let apply (domain body : CompilerTyp) :=
         (compare input domain context).map (λ accepted => if accepted then some (body.instantiate alias) else none)
-      (self.applyFnType context apply mergeTypes ⟨0, .TBot, .empty⟩ fuel).flatMap (λ
+      (self.applyFnType context .empty apply mergeTypes ⟨0, .TBot, .empty⟩ fuel).flatMap (λ
         | some body =>
           let context := context.set fresh input
-          subtypeWith body target context context fuel
+          (subtypeWith body target context context fuel).map ULift.down
         | none => .yield false)
     let viaSides (_ : Unit) :=
       let left :=
@@ -205,7 +265,7 @@ private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings
         | .TAnd left right =>
           combine true (compare { self with value := left } upper) (λ _ =>
             combine true (compare { self with value := right } upper) (λ _ =>
-              self.splitLattice context true compareLeft fuel))
+              (self.splitLattice context bounds true compareLeft fuel).map ULift.down))
         | .TOnlySelection value => follow value self.captured true
         | _ => .yield false
       combine true left (λ _ =>
@@ -213,7 +273,7 @@ private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings
         | .TOr left right =>
           combine true (compare self { upper with value := left }) (λ _ =>
             combine true (compare self { upper with value := right }) (λ _ =>
-              upper.splitLattice context false compareRight fuel))
+              (upper.splitLattice context bounds false compareRight fuel).map ULift.down))
         | .TOnlySelection value => follow value upper.captured false
         | _ => .yield false)
     let direct :=
@@ -235,39 +295,45 @@ private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings
             (upper.captured index).isNone && (context index).isSome then .yield true
         else viaSides ()
       | _, _ => viaSides ()
-    -- Consume only the chosen bound and retain the source when following its upper bound.
-    let rec compose (candidates : NatBindings CompilerTyp) : Rec.Outcome Bool :=
-      match candidates with
-      | .empty => .yield false
-      | .set previous index entry =>
-        let via := (((context index).getD entry).memberBounds context fuel).flatMap (λ
-          | some (⟨_, .TBot, _⟩, _)
-          | some (_, ⟨_, .TTop, _⟩)
-          | none => .yield false
-          | some (lower, bound) =>
-            let remaining := without bounds index
-            combine false (compare self lower remaining) (λ _ => compare (mergeTypes false self bound) upper remaining))
-        combine true via (λ _ => compose previous)
-    combine true direct (λ _ => compose bounds)
+    -- Retain the source when composing with a bound so lattice branches can use both.
+    let compose (_ : Unit) := viaBounds context bounds false (combine true)
+      (λ entry remaining => memberBounds entry context remaining fuel) (λ lower bound remaining =>
+        combine false (compare self lower remaining) (λ _ => compare (mergeTypes false self bound) upper remaining))
+    (combine true direct compose).map ULift.up
+termination_by fuel => (fuel, 0)
+
+end
+
+/-- Search positive heads only. Exhausting the search leaves bottom possible. -/
+private def noBottom (self : CompilerTyp) (context : NatBindings CompilerTyp) (fuel : Nat) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
+    let visit (value : Typ self.n) := noBottom { self with value := value } context fuel
+    match self.value with
+    | .TBot => false
+    | .TOnlyMember _ upper
+    | .TOnlySelection (.val (.onlyTypeDef upper)) => visit upper
+    | .TOnlySelection (.ref _ under) =>
+      let index := under.sourceIndex.down
+      ((self.captured index).orElse (λ _ => context index)).all (λ typ => noBottom typ context fuel)
+    | .TAnd left right
+    | .TOr left right => visit left && visit right
+    | _ => true
 
 /-- Fuel-bounded subtyping with distributivity and composition through visible member bounds.
 A negative result records nonacceptance by this search. -/
 def subtype (upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) : Rec Bool := λ fuel => Id.run do
   -- A comparison to bottom requires a bottom branch in the source or a reachable upper bound.
   if let .TBot := upper.value then
-    let noBottom (typ : CompilerTyp) :=
-      (typ.applyFnType context (λ _ _ => .yield none) (λ _ left _ => left) typ fuel).map Option.isNone
-        |>.getOrElse false
     let rec noBottomBounds (entries : NatBindings CompilerTyp) :=
       match entries with
       | .empty => true
-      | .set previous _ entry =>
-        ((entry.memberBounds context fuel).map (Option.all (λ (_, bound) => noBottom bound))).getOrElse false &&
-          noBottomBounds previous
-    if noBottom self && noBottomBounds context then return .yield false
+      | .set previous _ entry => noBottom entry context fuel && noBottomBounds previous
+    if noBottom self context fuel && noBottomBounds context then return .yield false
   for attempt in [1:fuel + 1] do
     if let .yield accepted := subtypeWith self upper context context attempt then
-      return .yield accepted
+      return .yield accepted.down
   return .outOfFuel
 
 end CompilerTyp
@@ -299,11 +365,17 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
     let follow (self : CompilerTyp) (imports : Option ExeBindings) (context : NatBindings CompilerTyp)
         (target : Nat) (names : Nat → Nat) (targetCaptures : NatBindings CompilerTyp) :=
       quoteType self imports context target names targetCaptures fuel
+    let boundsOf (typ : CompilerTyp) (context : NatBindings CompilerTyp) (widen : Bool := false) :=
+      let inherited (_ : Unit) := typ.memberBounds context context fuel
+      if widen then inherited () else
+      match typ.memberBounds context .empty fuel with
+      | .yield none => inherited ()
+      | result => result
     -- Contravariant avoidance collapses an inverted member interval.
     let validate {target} (value : Typ target) (context targetCaptures : NatBindings CompilerTyp) (covariant : Bool) :=
       if avoiding.isNone || covariant then .yield (some value) else
         let typ : CompilerTyp := ⟨target, value, targetCaptures⟩
-        (typ.memberBounds context fuel).flatMap (λ
+        (typ.memberBounds context context fuel).flatMap (λ
           | some (lower, upper) =>
             (lower.subtype upper context fuel).map (λ accepted => some (if accepted then value else .TBot))
           | none => .yield (some value))
@@ -343,7 +415,7 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
         let index := (encoding ▸ under.sourceIndex).down
         match captured index with
         | some typ =>
-          andThen (typ.memberBounds context fuel) (λ (lower, upper) =>
+          andThen (boundsOf typ context (avoiding == some index)) (λ (lower, upper) =>
             if avoiding == some index then
               follow (if covariant then upper else lower) none context target names targetCaptures
             else
@@ -360,7 +432,7 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
             | none => .yield none
           | none =>
             match context index with
-            | some typ => andThen (typ.memberBounds context fuel) (λ _ =>
+            | some typ => andThen (boundsOf typ context) (λ _ =>
                 .yield ((reference target (names index)).map .TOnlySelection))
             | none => .yield none
       | _ => .yield none
@@ -426,7 +498,7 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Co
                   if isBottom then .yield (some .TBot) else
                     quoteType (output.instantiate replacement) none bindings.types n id .empty
                       (fuel + 1) (if impure then some output.n else none)))
-          (fnType.applyFnType bindings.types apply lattice .TBot fuel).map (Option.map result)))
+          (fnType.applyFnType bindings.types bindings.types apply lattice .TBot fuel).map (Option.map result)))
 
 def semType (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ : CompilerTyp) : Prop :=
   self.infer bindings fuel = .yield (some typ)

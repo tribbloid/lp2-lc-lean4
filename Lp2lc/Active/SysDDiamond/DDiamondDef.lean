@@ -20,19 +20,25 @@ Rules (for `SysDDiamond` type inference and subtyping):
   inferred argument type: for `TAnd`, require at least one matching branch and intersect the
   instantiated outputs of all matching branches; for `TOr`, require all branches to match and take
   the union of their instantiated outputs.
-- **No syntactic normal form required from term type inference:** Term type inference (e.g.
-  `AST.infer` once added, following `DSub`) need not canonicalize lattice or alias syntax (e.g.
-  `A & B` vs `B & A`, `T & T` vs `T`, `x.Type` vs an alias); such ASTs are equated downstream by an
-  egglog-style implication/equivalence solver.
+- **No syntactic normal form required from term type inference:** `AST.infer` need not canonicalize
+  lattice or alias syntax such as `A & B` vs `B & A`, `T & T` vs `T`, or `x.Type` vs an alias.
+  The downstream egglog-style implication/equivalence solver equates these ASTs.
 - **Uninhabited cross-branch bad bounds in `TAnd`:** A `TAnd` of two member types,
   `{ type Type >: L1 <: U1 } & { type Type >: L2 <: U2 }`, implies the tightened member type
   `{ type Type >: (L1 | L2) <: (U1 & U2) }`. For aliases, the intersection
   `{ type Type = S } & { type Type = T }` implies `{ type Type >: (S | T) <: (S & T) }`.
-  In DOT (`Ddia.v`) and Scala 3.10.1, types with inconsistent member bounds are well-formed and
-  uninhabited: no concrete `onlyTypeDef` or other value can subtype such a type, so a call to a
-  function requiring it rejects a concrete argument. Annotation resolution and application merging
-  keep these types because syntactic good-bounds checks are not closed under substitution or
-  narrowing.
+  A concrete member argument must satisfy both bounds in the calling context, where an inconsistent
+  interval is uninhabited. Annotation resolution and application merging retain these intervals
+  because substitution or narrowing can introduce inconsistent bounds.
+- **Transitivity and semilattice coherence under vacuous bounds:** Reflexivity, transitivity, and
+  the bounded distributive lattice laws apply in every context, including vacuous lambda or self
+  binders and inconsistent member bounds. Scala 3 violates transitivity in
+  [Counterexample.scala](../../../Tests/Example/__VacuousBound/Counterexample.scala).
+  A binding `x : { type Type >: L <: U }` implies `L <: x.Type <: U` and hence `L <: U`
+  (`Case0`–`Case2`). Member selection and application use subsumption (`has_sub` in `Ddia.v`).
+  For example, under `x : { type Type >: Lower <: Upper }` and `y : Lower`, `y` also inhabits
+  `Upper`, so `y.Type` inherits `Upper`'s bounds. In particular, dependent function subtypings
+  `DepA <: DepB <: DepC` entail `DepA <: DepC`.
 - **Dependent-application avoidance on impure arguments:** When `apply f a` passes a computed/impure
   argument `a` to a dependent `TFn` `(x: S) => T(x)`, eliminate `x` from `T(x)` using the inferred
   most specific type/bounds of `a` according to variance (matching Scala 3 avoidance): replace
