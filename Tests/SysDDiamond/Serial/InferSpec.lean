@@ -21,17 +21,17 @@ private def rejects (term : Trm) : Bool :=
 
 private def uncaptured {n} (typ : Typ n) : CompilerTyp := ⟨n, typ, .empty⟩
 
-private def compilerSubtypeIs (left right : CompilerTyp) (expected : Bool)
-    (context : NatBindings CompilerTyp) (budget : Nat) : Bool :=
-  match left.subtype right context budget with
+private def subtypeIsAt {n} (left right : Typ n) (expected : Bool := true)
+    (context : NatBindings CompilerTyp := .empty) (budget : Nat := fuel) : Bool :=
+  match (uncaptured left).subtype (uncaptured right) context budget with
   | .yield accepted => accepted == expected
   | .outOfFuel => false
 
 private def subtypeIs (left right : Typ) (expected : Bool := true)
     (context : NatBindings CompilerTyp := .empty) (budget : Nat := fuel) : Bool :=
-  compilerSubtypeIs (uncaptured left) (uncaptured right) expected context budget
+  subtypeIsAt left right expected context budget
 
-open Typ (arrow)
+open Typ (arrow selectInput)
 
 section baselineInference
 
@@ -200,18 +200,19 @@ private def xType : Typ 1 := .TOnlySelection (.ref IndexEncoding.SerialProxy.onl
 
 private def exactMember (typ : Typ) : Typ := .TOnlyMember typ typ
 
-private def subtypesIn (context : NatBindings CompilerTyp) (pairs : List (Typ × Typ)) (expected : Bool := true) : Bool :=
+variable (context : NatBindings CompilerTyp)
+
+private def subtypesIn (pairs : List (Typ × Typ)) (expected : Bool := true) : Bool :=
   pairs.all (λ (left, right) => subtypeIs left right expected context)
 
-private def subtypeChain {n} (context : NatBindings CompilerTyp) (lower middle upper : Typ n) : Bool :=
+private def subtypeChain {n} (lower middle upper : Typ n) : Bool :=
   [(lower, middle), (middle, upper), (lower, upper)].all
-    (λ (left, right) => compilerSubtypeIs (uncaptured left) (uncaptured right) true context fuel)
+    (λ (left, right) => subtypeIsAt left right (context := context))
 
-private def literalAndFunctionEquivalent (context : NatBindings CompilerTyp) : Bool :=
+private def literalAndFunctionEquivalent : Bool :=
   subtypesIn context [(.TLit, idFn), (idFn, .TLit)]
 
-#guard infers vacuousCall
-  (arrow badBound (.TFn boolType (.mk (λ y => arrow (.TOnlySelection (.ref y .same)) .TLit))))
+#guard infers vacuousCall (arrow badBound (selectInput boolType))
 
 -- Case0 composes the selection bounds. Case1 uses the same bounds in contravariant arrow inputs.
 #guard subtypeChain ctxBad boolType xType fnType
@@ -229,14 +230,14 @@ private def literalAndFunctionEquivalent (context : NatBindings CompilerTyp) : B
   let depC := dependentResult (.mk (λ _y => .TLit))
   subtypeChain .empty depA depB depC
 
--- Bad, Bad2, and Bad3 expose the same pair of bounds at depths 1, 2, and 3.
+-- ctxBad, ctxBad2, and ctxBad3 expose the same pair of bounds at depths 1, 2, and 3.
 #guard
   let ctxBad2 := contextOf (.TOnlyMember (exactMember boolType) (exactMember fnType))
   let ctxBad3 := contextOf (.TOnlyMember (exactMember (exactMember boolType)) (exactMember (exactMember fnType)))
   [ctxBad, ctxBad2, ctxBad3].all (λ context =>
     literalAndFunctionEquivalent context && subtypeIs .TLit boolType false context)
 
--- Inversion exposes bottom in Bot2 and composes distinct bounds in either traversal order.
+-- Inversion exposes bottom in ctxBot2 and composes distinct bounds in either traversal order.
 #guard
   let ctxBot2 := contextOf (.TOnlyMember fnType (exactMember .TBot))
   let fromLiteral := uncaptured (.TOnlyMember .TLit fnType : Typ)

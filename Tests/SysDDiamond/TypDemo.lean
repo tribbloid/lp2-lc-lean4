@@ -11,6 +11,9 @@ variable {n}
 def arrow (input : Typ n) (output : Typ (n + 1)) : Typ n :=
   .TFn input (.mk (λ _ => output))
 
+def selectInput (input : Typ n) : Typ n :=
+  .TFn input (.mk (λ x => arrow (.TOnlySelection (.ref x .same)) .TLit))
+
 def tFalse : Typ := .TLit
 
 def idFn : Typ n := arrow .TLit .TLit
@@ -46,8 +49,7 @@ def capturedId : Typ n :=
       (.TFn (.TOnlySelection (.ref x (.lower .same))) (.mk (λ _ =>
         .TOnlySelection (.ref x (.lower (.lower .same))))))))
 
-def boundedDependentId : Typ n :=
-  .TFn boundedMember (.mk (λ x => arrow (.TOnlySelection (.ref x .same)) .TLit))
+def boundedDependentId : Typ n := selectInput boundedMember
 
 def selectedBool : Typ n := .TOnlySelection (.val (.onlyTypeDef .TLit))
 
@@ -102,8 +104,7 @@ def depOr : Typ n := .TOr depCov (arrow m2 b2)
 
 def depWide : Typ n := selectResult mOr
 
-def depContra : Typ n :=
-  .TFn m1 (.mk (λ x => arrow (.TOnlySelection (.ref x .same)) .TLit))
+def depContra : Typ n := selectInput m1
 
 def depInv : Typ n :=
   .TFn m1 (.mk (λ x =>
@@ -129,7 +130,7 @@ def badBound : Typ n := .TOnlyMember InDSub.boolType InDSub.fnType
 
 def depBadUpper : Typ n := arrow badBound (arrow InDSub.fnType .TLit)
 
-def depBadMid : Typ n := .TFn badBound (.mk (λ x => arrow (.TOnlySelection (.ref x .same)) .TLit))
+def depBadMid : Typ n := selectInput badBound
 
 def depBadLower : Typ n := arrow badBound (arrow InDSub.boolType .TLit)
 
