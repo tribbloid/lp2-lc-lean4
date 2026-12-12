@@ -116,28 +116,33 @@ private def viaBounds {T : Type 2} (context bounds : NatBindings CompilerTyp) (e
   | .set previous index entry =>
     let remaining := without bounds index
     let typ : CompilerTyp := (context index).getD entry
-    let useful (lower upper : CompilerTyp) :=
-      match lower.value, upper.value with
-      | .TBot, _
-      | _, .TTop => false
-      | _, _ => true
+    let rec emit (lower upper : CompilerTyp) (depth : Nat) : Rec.Outcome T :=
+      match depth with
+      | 0 => .outOfFuel
+      | depth + 1 =>
+        match lower.value, upper.value with
+        | .TBot, _
+        | _, .TTop => .yield empty
+        | _, _ =>
+          let direct := use lower upper remaining
+          if declared then direct else merge direct <| λ _ =>
+            withResult (lower.memberBounds context .empty depth) empty <| λ (l₁, u₁) =>
+            withResult (upper.memberBounds context .empty depth) empty <| λ (l₂, u₂) =>
+            -- An interval already ordered by declared bounds contributes no new inverted bounds.
+            (lower.subtypeWith upper context .empty .empty depth).flatMap <| λ good =>
+              if good.down then .yield empty else
+                (l₁.subtypeWith u₁ context remaining remaining depth).flatMap <| λ consistent =>
+                  if !consistent.down then .yield empty else
+                    -- Projection tightens a declared member. Other shapes require an inhabitance check.
+                    let invert (source target witness : CompilerTyp) :=
+                      let inhabits : Rec.Outcome Subtyping := match lower.value with
+                        | .TOnlyMember _ _ => .yield ⟨true⟩
+                        | _ => witness.exactMember.subtypeWith lower context remaining remaining depth
+                      inhabits.flatMap (λ accepted => if accepted.down then emit source target depth else .yield empty)
+                    merge (invert u₁ u₂ u₁) (λ _ => invert l₂ l₁ l₁)
+    termination_by (depth, 2)
     let available := if declared then .empty else remaining
-    let contribution := withResult (typ.memberBounds context available fuel) empty <| λ (lower, upper) =>
-      if !useful lower upper then .yield empty else
-        let direct := use lower upper remaining
-        if declared then direct else merge direct <| λ _ =>
-          withResult (lower.memberBounds context remaining fuel) empty <| λ (l₁, u₁) =>
-          withResult (upper.memberBounds context remaining fuel) empty <| λ (l₂, u₂) =>
-          (l₁.subtypeWith u₁ context remaining remaining fuel).flatMap <| λ consistent =>
-            if !consistent.down then .yield empty else
-              -- Projection tightens a declared member. Other shapes require an inhabitance check.
-              let invert (source target witness : CompilerTyp) :=
-                if !useful source target then .yield empty else
-                  let inhabits : Rec.Outcome Subtyping := match lower.value with
-                    | .TOnlyMember _ _ => .yield ⟨true⟩
-                    | _ => witness.exactMember.subtypeWith lower context remaining remaining fuel
-                  inhabits.flatMap (λ accepted => if accepted.down then use source target remaining else .yield empty)
-              merge (invert u₁ u₂ u₁) (λ _ => invert l₂ l₁ l₁)
+    let contribution := withResult (typ.memberBounds context available fuel) empty (λ (lower, upper) => emit lower upper fuel)
     merge contribution (λ _ => viaBounds context bounds empty merge use fuel declared previous)
 termination_by (fuel, sizeOf candidates + 2)
 
@@ -343,6 +348,14 @@ def subtype (upper : CompilerTyp) (context : NatBindings CompilerTyp := .empty) 
   for attempt in [1:fuel + 1] do
     if let .yield accepted := self.subtypeWith upper context context context attempt then
       return .yield accepted.down
+    -- Equivalent declared endpoints cannot add an ordering to a lexical comparison.
+    if let .set _ _ _ := context then
+      if let .yield ⟨false⟩ := self.subtypeWith upper context .empty .empty attempt then
+        let equivalent := viaBounds context context ⟨true⟩ (combine ⟨false⟩) (λ lower bound _ =>
+          let compare (left right : CompilerTyp) := left.subtypeWith right context .empty .empty attempt
+          combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower)) attempt (declared := true)
+        if let .yield ⟨true⟩ := equivalent then
+          return .yield false
   return .outOfFuel
 
 end CompilerTyp
@@ -438,8 +451,10 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
             | none => .yield none
           | none =>
             match context index with
-            | some typ => andThen (typ.memberBounds context context fuel) (λ _ =>
-                .yield ((reference target (names index)).map .TOnlySelection))
+            | some typ =>
+              let selected := .yield ((reference target (names index)).map .TOnlySelection)
+              if typ.declaredMember.isSome then selected
+              else andThen (typ.memberBounds context context fuel) (λ _ => selected)
             | none => .yield none
       | _ => .yield none
     visit self.value (λ _ => .only) rfl self.captured context target names targetCaptures true
