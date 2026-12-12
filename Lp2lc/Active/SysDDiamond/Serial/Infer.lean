@@ -126,11 +126,11 @@ private def viaBounds {T : Type 2} (context bounds : NatBindings CompilerTyp) (e
         | _, _ =>
           let direct := use lower upper remaining
           if declared then direct else merge direct <| λ _ =>
-            withResult (lower.memberBounds context .empty depth) empty <| λ (l₁, u₁) =>
-            withResult (upper.memberBounds context .empty depth) empty <| λ (l₂, u₂) =>
             -- An interval already ordered by declared bounds contributes no new inverted bounds.
             (lower.subtypeWith upper context .empty .empty depth).flatMap <| λ good =>
               if good.down then .yield empty else
+                withResult (lower.memberBounds context remaining depth) empty <| λ (l₁, u₁) =>
+                withResult (upper.memberBounds context remaining depth) empty <| λ (l₂, u₂) =>
                 (l₁.subtypeWith u₁ context remaining remaining depth).flatMap <| λ consistent =>
                   if !consistent.down then .yield empty else
                     -- Projection tightens a declared member. Other shapes require an inhabitance check.
