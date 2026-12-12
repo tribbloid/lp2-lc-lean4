@@ -35,13 +35,14 @@ Rules (for `SysDDiamond` type inference and subtyping):
   binders and inconsistent member bounds. Scala 3 violates transitivity in
   [Counterexample.scala](../../../Tests/Example/__VacuousBound/Counterexample.scala).
   A binding `x : { type Type >: L <: U }` implies `L <: x.Type <: U` and hence `L <: U`
-  (`Case0`–`Case2`). Member selection and application use subsumption (`has_sub` in `Ddia.v`).
+  (`Case0`–`Case2`). Member selection uses member subsumption (`has_sub` in `Ddia.v`), and
+  application uses typing subsumption (`typing_sub`), including under vacuous `TBot` binders.
   For example, under `x : { type Type >: Lower <: Upper }` and `y : Lower`, `y` also inhabits
   `Upper`, so `y.Type` inherits `Upper`'s bounds. In particular, dependent function subtypings
   `DepA <: DepB <: DepC` entail `DepA <: DepC`.
-- **Dependent-application avoidance on impure arguments:** When `apply f a` passes a computed/impure
-  argument `a` to a dependent `TFn` `(x: S) => T(x)`, eliminate `x` from `T(x)` using the inferred
-  most specific type/bounds of `a` according to variance (matching Scala 3 avoidance): replace
+- **Dependent-application avoidance:** Applies when `apply f a` passes a computed term, inline value,
+  or runtime import to `(x: S) => T(x)`. Eliminate `x` from `T(x)` using the inferred
+  type and member bounds of `a` according to variance (matching Scala 3 avoidance). Replace
   `x.Type` with its inferred upper bound `U` in covariant positions (e.g. `TFn` output,
   `TOnlyMember` upper bound, `TAnd`/`TOr` operands) and with its inferred lower bound `L` in
   contravariant positions (e.g. `TFn` input, `TOnlyMember` lower bound). For example, given
