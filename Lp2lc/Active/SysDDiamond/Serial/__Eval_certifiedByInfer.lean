@@ -6,7 +6,14 @@ namespace Lp2lc.Active.SysDDiamond.AST
 
 open Lp2lc.Active.Util
 
-open private CompilerTyp.scopeIndex CompilerTyp.memberAlias CompilerTyp.instantiate resolveType withResult
+open private withResult andThen lattice mergeResults
+  CompilerTyp.scopeIndex CompilerTyp.freshIndex CompilerTyp.memberAlias CompilerTyp.instantiate CompilerTyp.combine
+  CompilerTyp.isBottomInterval CompilerTyp.declaredMember CompilerTyp.mergeTypes CompilerTyp.without
+  CompilerTyp.exactMember CompilerTyp.Subtyping CompilerTyp.MemberInterval
+  CompilerTyp.viaBounds CompilerTyp.viaBounds.emit CompilerTyp.project CompilerTyp.memberBounds
+  CompilerTyp.withSelection CompilerTyp.applyFnType CompilerTyp.splitLattice CompilerTyp.subtypeWith
+  CompilerTyp.noBottomBounds CompilerTyp.noBottom CompilerTyp.noBottom.visit
+  quoteType quoteType.visit resolveType
   from Lp2lc.Active.SysDDiamond.Serial.Infer
 
 namespace CertifiedByInfer
@@ -511,6 +518,2739 @@ private theorem evalValueErases {validationFuel} {self : Trm n} (typed : hasSome
                 dsimp only
                 split <;> simp only [*, Rec.Outcome.map] <;> rfl
 
+/-- `more` preserves any yielded outcome of `less`. -/
+private def refines {T : Type u} (less more : Rec.Outcome T) : Prop :=
+  ∀ (value : T) (_yielded : less = .yield value), more = .yield value
+
+/-- Every outcome refines itself. -/
+private theorem refinesRefl {T : Type u} {outcome} : refines (T := T) outcome outcome :=
+  λ _ yielded => yielded
+
+/-- A binary outcome combiner preserves refinement in both operands. -/
+private def monotoneMerge {T : Type u}
+    (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T) : Prop :=
+  ∀ {left₁ left₂ right₁ right₂}
+    (_left : refines left₁ left₂) (_right : refines (right₁ ()) (right₂ ())),
+    refines (merge left₁ right₁) (merge left₂ right₂)
+
+/-- `Rec.Outcome.map` preserves refinement. -/
+private theorem refinesMap {T : Type u} {R : Type v} {left right} {fn : (value : T) → R}
+    (step : refines left right) : refines (left.map fn) (right.map fn) := by
+  intro value yielded
+  cases left with
+  | outOfFuel => cases yielded
+  | yield result =>
+    rw [step result rfl]
+    exact yielded
+
+/-- `Rec.Outcome.flatMap` preserves refinement when both outer and inner computations do. -/
+private theorem refinesFlatMap {T : Type u} {R : Type v} {left right}
+    {next₁ next₂ : (value : T) → Rec.Outcome R}
+    (outer : refines left right) (inner : ∀ (value : T), refines (next₁ value) (next₂ value)) :
+    refines (left.flatMap next₁) (right.flatMap next₂) := by
+  intro value yielded
+  cases left with
+  | outOfFuel => cases yielded
+  | yield result =>
+    rw [outer result rfl]
+    exact inner result value yielded
+
+/-- `withResult` preserves refinement through its optional continuation. -/
+private theorem refinesWithResult {T R : Type 2} {left right absent}
+    {next₁ next₂ : (value : T) → Rec.Outcome R}
+    (outer : refines left right) (inner : ∀ (value : T), refines (next₁ value) (next₂ value)) :
+    refines (withResult left absent next₁) (withResult right absent next₂) := by
+  unfold withResult
+  exact refinesFlatMap outer (λ value => by
+    cases value with
+    | none => exact refinesRefl
+    | some result => exact inner result)
+
+/-- `CompilerTyp.combine` preserves refinement whenever `BEq` implies propositional equality. -/
+private theorem refinesCombine {T : Type u} [BEq T] (eqOfBeq : ∀ {a b : T} (_eq : (a == b) = true), a = b)
+    (shortCircuit : T) : monotoneMerge (CompilerTyp.combine shortCircuit) := by
+  intro left₁ left₂ right₁ right₂ leftRef rightRef value yielded
+  dsimp only [CompilerTyp.combine] at yielded ⊢
+  cases left₁ with
+  | yield a =>
+    rw [leftRef a rfl]
+    by_cases hEq : (a == shortCircuit) = true
+    · simp only [hEq, ↓reduceIte] at yielded ⊢
+      exact yielded
+    · simp only [hEq, Bool.false_eq_true, ↓reduceIte] at yielded ⊢
+      exact rightRef value yielded
+  | outOfFuel =>
+    cases hR : right₁ () with
+    | outOfFuel => rw [hR] at yielded; cases yielded
+    | yield a =>
+      rw [hR] at yielded
+      by_cases hEq : (a == shortCircuit) = true
+      · simp only [hEq, ↓reduceIte] at yielded
+        cases Rec.Outcome.yield.inj yielded
+        have hR2 := rightRef value hR
+        cases left₂ with
+        | outOfFuel => simp only [hR2, hEq, ↓reduceIte]
+        | yield b =>
+          by_cases hEqB : (b == shortCircuit) = true
+          · simp only [hEqB, ↓reduceIte]
+            rw [eqOfBeq hEqB, eqOfBeq hEq]
+          · simp only [hEqB, Bool.false_eq_true, ↓reduceIte, hR2]
+      · simp only [hEq, Bool.false_eq_true, ↓reduceIte] at yielded
+        cases yielded
+
+/-- `mergeResults` preserves refinement in both union and intersection modes. -/
+private theorem refinesMergeResults {T : Type 2} (union : Bool) (merge : (left right : T) → T) :
+    monotoneMerge (mergeResults union merge) := by
+  intro left₁ left₂ right₁ right₂ leftRef rightRef value yielded
+  dsimp only [mergeResults] at yielded ⊢
+  cases left₁ with
+  | yield a =>
+    rw [leftRef a rfl]
+    cases a with
+    | none =>
+      cases union
+      · exact rightRef value yielded
+      · exact yielded
+    | some a =>
+      cases hR : right₁ () with
+      | outOfFuel => rw [hR] at yielded; cases yielded
+      | yield b =>
+        rw [hR] at yielded
+        rw [rightRef b hR]
+        exact yielded
+  | outOfFuel =>
+    cases hR : right₁ () with
+    | outOfFuel => rw [hR] at yielded; cases yielded
+    | yield b =>
+      rw [hR] at yielded
+      cases b with
+      | some _ => cases yielded
+      | none =>
+        cases union with
+        | false => cases yielded
+        | true =>
+          rw [rightRef none hR]
+          cases left₂ with
+          | outOfFuel => exact yielded
+          | yield a =>
+            cases a with
+            | none => exact yielded
+            | some _ => exact yielded
+
+/-- `BEq` on `ULift Bool` implies propositional equality. -/
+private theorem subtypingEqOfBeq {a b : CompilerTyp.Subtyping} (eq : (a == b) = true) : a = b := by
+  cases a with
+  | up a =>
+    cases b with
+    | up b =>
+      cases a <;> cases b <;> first | rfl | cases eq
+
+/-- Bundled fuel-monotonicity invariants for the mutually recursive search helpers in `Infer.lean`. -/
+private structure SearchMonoAt (less : Nat) : Prop where
+  project : ∀ {more} (_le : less ≤ more) {T : Type 2} (self : CompilerTyp) (context bounds : NatBindings CompilerTyp)
+    (head₁ head₂ : (typ : CompilerTyp) → Rec.Outcome (Option T))
+    (_headRef : ∀ (typ : CompilerTyp), refines (head₁ typ) (head₂ typ))
+    (merge : (union : Bool) → (left right : T) → T) (members : Bool),
+    refines (CompilerTyp.project self context bounds head₁ merge members less)
+      (CompilerTyp.project self context bounds head₂ merge members more)
+  memberBounds : ∀ {more} (_le : less ≤ more) (self : CompilerTyp) (context bounds : NatBindings CompilerTyp),
+    refines (CompilerTyp.memberBounds self context bounds less) (CompilerTyp.memberBounds self context bounds more)
+  applyFnType : ∀ {more} (_le : less ≤ more) {T : Type 2} (self : CompilerTyp) (context bounds : NatBindings CompilerTyp)
+    (apply₁ apply₂ : (input output : CompilerTyp) → Rec.Outcome (Option T))
+    (_applyRef : ∀ (input output : CompilerTyp), refines (apply₁ input output) (apply₂ input output))
+    (merge : (union : Bool) → (left right : T) → T) (bottom : T),
+    refines (CompilerTyp.applyFnType self context bounds apply₁ merge bottom less)
+      (CompilerTyp.applyFnType self context bounds apply₂ merge bottom more)
+  withSelection : ∀ {more} (_le : less ≤ more) {k} {T : Type 2} (value : Pure k)
+    (captured context bounds : NatBindings CompilerTyp) (absent : T)
+    (use₁ use₂ : (interval : CompilerTyp.MemberInterval) → Rec.Outcome T)
+    (_useRef : ∀ (interval : CompilerTyp.MemberInterval), refines (use₁ interval) (use₂ interval))
+    (alternatives : Option ((first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T))
+    (_altMono : ∀ (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+      (_some : alternatives = some merge), monotoneMerge merge),
+    refines (CompilerTyp.withSelection value captured context bounds absent use₁ less alternatives)
+      (CompilerTyp.withSelection value captured context bounds absent use₂ more alternatives)
+  splitLattice : ∀ {more} (_le : less ≤ more) (self : CompilerTyp) (context bounds : NatBindings CompilerTyp) (union : Bool)
+    (check₁ check₂ : (left right : CompilerTyp) → Rec.Outcome CompilerTyp.Subtyping)
+    (_checkRef : ∀ (left right : CompilerTyp), refines (check₁ left right) (check₂ left right)),
+    refines (CompilerTyp.splitLattice self context bounds union check₁ less)
+      (CompilerTyp.splitLattice self context bounds union check₂ more)
+  subtypeWith : ∀ {more} (_le : less ≤ more) (self upper : CompilerTyp) (context scope bounds : NatBindings CompilerTyp),
+    refines (CompilerTyp.subtypeWith self upper context scope bounds less)
+      (CompilerTyp.subtypeWith self upper context scope bounds more)
+  emit : ∀ {more} (_le : less ≤ more) {T : Type 2} (context remaining : NatBindings CompilerTyp) (empty : T)
+    (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+    (_mergeMono : monotoneMerge merge)
+    (use₁ use₂ : (lower upper : CompilerTyp) → (rem : NatBindings CompilerTyp) → Rec.Outcome T)
+    (_useRef : ∀ (lower upper : CompilerTyp) (rem : NatBindings CompilerTyp),
+      refines (use₁ lower upper rem) (use₂ lower upper rem))
+    (declared : Bool) (lower upper : CompilerTyp),
+    refines (CompilerTyp.viaBounds.emit context empty merge use₁ declared remaining lower upper less)
+      (CompilerTyp.viaBounds.emit context empty merge use₂ declared remaining lower upper more)
+  viaBounds : ∀ {more} (_le : less ≤ more) {T : Type 2} (context bounds : NatBindings CompilerTyp) (empty : T)
+    (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+    (_mergeMono : monotoneMerge merge)
+    (use₁ use₂ : (lower upper : CompilerTyp) → (rem : NatBindings CompilerTyp) → Rec.Outcome T)
+    (_useRef : ∀ (lower upper : CompilerTyp) (rem : NatBindings CompilerTyp),
+      refines (use₁ lower upper rem) (use₂ lower upper rem))
+    (declared : Bool) (candidates : NatBindings CompilerTyp),
+    refines (CompilerTyp.viaBounds context bounds empty merge use₁ less declared candidates)
+      (CompilerTyp.viaBounds context bounds empty merge use₂ more declared candidates)
+
+/-- Derive the wrapper fields (`memberBounds`, `applyFnType`, `viaBounds`) from the core five at any fuel level. -/
+private theorem SearchMonoAt.build {less}
+    (project : ∀ {more} (_le : less ≤ more) {T : Type 2} (self : CompilerTyp) (context bounds : NatBindings CompilerTyp)
+      (head₁ head₂ : (typ : CompilerTyp) → Rec.Outcome (Option T))
+      (_headRef : ∀ (typ : CompilerTyp), refines (head₁ typ) (head₂ typ))
+      (merge : (union : Bool) → (left right : T) → T) (members : Bool),
+      refines (CompilerTyp.project self context bounds head₁ merge members less)
+        (CompilerTyp.project self context bounds head₂ merge members more))
+    (withSelection : ∀ {more} (_le : less ≤ more) {k} {T : Type 2} (value : Pure k)
+      (captured context bounds : NatBindings CompilerTyp) (absent : T)
+      (use₁ use₂ : (interval : CompilerTyp.MemberInterval) → Rec.Outcome T)
+      (_useRef : ∀ (interval : CompilerTyp.MemberInterval), refines (use₁ interval) (use₂ interval))
+      (alternatives : Option ((first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T))
+      (_altMono : ∀ (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+        (_some : alternatives = some merge), monotoneMerge merge),
+      refines (CompilerTyp.withSelection value captured context bounds absent use₁ less alternatives)
+        (CompilerTyp.withSelection value captured context bounds absent use₂ more alternatives))
+    (splitLattice : ∀ {more} (_le : less ≤ more) (self : CompilerTyp) (context bounds : NatBindings CompilerTyp) (union : Bool)
+      (check₁ check₂ : (left right : CompilerTyp) → Rec.Outcome CompilerTyp.Subtyping)
+      (_checkRef : ∀ (left right : CompilerTyp), refines (check₁ left right) (check₂ left right)),
+      refines (CompilerTyp.splitLattice self context bounds union check₁ less)
+        (CompilerTyp.splitLattice self context bounds union check₂ more))
+    (subtypeWith : ∀ {more} (_le : less ≤ more) (self upper : CompilerTyp) (context scope bounds : NatBindings CompilerTyp),
+      refines (CompilerTyp.subtypeWith self upper context scope bounds less)
+        (CompilerTyp.subtypeWith self upper context scope bounds more))
+    (emit : ∀ {more} (_le : less ≤ more) {T : Type 2} (context remaining : NatBindings CompilerTyp) (empty : T)
+      (merge : (first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)
+      (_mergeMono : monotoneMerge merge)
+      (use₁ use₂ : (lower upper : CompilerTyp) → (rem : NatBindings CompilerTyp) → Rec.Outcome T)
+      (_useRef : ∀ (lower upper : CompilerTyp) (rem : NatBindings CompilerTyp),
+        refines (use₁ lower upper rem) (use₂ lower upper rem))
+      (declared : Bool) (lower upper : CompilerTyp),
+      refines (CompilerTyp.viaBounds.emit context empty merge use₁ declared remaining lower upper less)
+        (CompilerTyp.viaBounds.emit context empty merge use₂ declared remaining lower upper more)) :
+    SearchMonoAt less := by
+  have mb : ∀ {more} (_le : less ≤ more) (self : CompilerTyp) (context bounds : NatBindings CompilerTyp),
+      refines (CompilerTyp.memberBounds self context bounds less) (CompilerTyp.memberBounds self context bounds more) := by
+    intro more hLe self context bounds
+    unfold CompilerTyp.memberBounds
+    exact project hLe _ _ _ _ _ (λ _ => refinesRefl) _ true
+  refine ⟨project, mb, ?_, withSelection, splitLattice, subtypeWith, emit, ?_⟩
+  · intro more hLe T self context bounds apply₁ apply₂ applyRef merge bottom
+    unfold CompilerTyp.applyFnType
+    exact project hLe _ _ _ _ _ (λ typ => by
+      dsimp only
+      cases typ.value with
+      | TFn input output => exact applyRef _ _
+      | _ => exact refinesRefl) merge false
+  · intro more hLe T context bounds empty merge mergeMono use₁ use₂ useRef declared candidates
+    induction candidates with
+    | empty =>
+      intro value yielded
+      unfold CompilerTyp.viaBounds at yielded ⊢
+      exact yielded
+    | set previous index entry ih =>
+      unfold CompilerTyp.viaBounds
+      exact mergeMono
+        (refinesWithResult (mb hLe _ _ _) (λ iv => emit hLe context _ empty merge mergeMono use₁ use₂ useRef declared iv.1 iv.2))
+        ih
+
+/-- All mutually recursive search helpers in `Infer.lean` are monotone in their fuel budget. -/
+private theorem mutualSearchMonotone (less : Nat) : SearchMonoAt less := by
+  induction less with
+  | zero =>
+    apply SearchMonoAt.build
+    · intro _ _ _ _ _ _ _ _ _ _ _ _ yielded; unfold CompilerTyp.project at yielded; cases yielded
+    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ yielded; unfold CompilerTyp.withSelection at yielded; cases yielded
+    · intro _ _ _ _ _ _ _ _ _ _ yielded; unfold CompilerTyp.splitLattice at yielded; cases yielded
+    · intro _ _ _ _ _ _ _ _ yielded; unfold CompilerTyp.subtypeWith at yielded; cases yielded
+    · intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ yielded; unfold CompilerTyp.viaBounds.emit at yielded; cases yielded
+  | succ k ih =>
+    have combT : monotoneMerge (CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)) :=
+      refinesCombine subtypingEqOfBeq ⟨true⟩
+    have combF : monotoneMerge (CompilerTyp.combine (⟨false⟩ : CompilerTyp.Subtyping)) :=
+      refinesCombine subtypingEqOfBeq ⟨false⟩
+    apply SearchMonoAt.build
+    · intro more hLe T self context bounds head₁ head₂ headRef merge members
+      cases more with
+      | zero => cases hLe
+      | succ more =>
+        have hLe' : k ≤ more := Nat.le_of_succ_le_succ hLe
+        unfold CompilerTyp.project
+        dsimp only
+        have hDirect : refines
+            (match self.value with
+              | .TOnlySelection value =>
+                CompilerTyp.withSelection value self.captured context bounds none
+                  (λ (_, upper) => CompilerTyp.project upper context bounds head₁ merge members k) k
+              | .TAnd left right =>
+                mergeResults false (merge false) (CompilerTyp.project { self with value := left } context bounds head₁ merge members k)
+                  (λ _ => CompilerTyp.project { self with value := right } context bounds head₁ merge members k)
+              | .TOr left right =>
+                mergeResults true (merge true) (CompilerTyp.project { self with value := left } context bounds head₁ merge members k)
+                  (λ _ => CompilerTyp.project { self with value := right } context bounds head₁ merge members k)
+              | _ => head₁ self)
+            (match self.value with
+              | .TOnlySelection value =>
+                CompilerTyp.withSelection value self.captured context bounds none
+                  (λ (_, upper) => CompilerTyp.project upper context bounds head₂ merge members more) more
+              | .TAnd left right =>
+                mergeResults false (merge false) (CompilerTyp.project { self with value := left } context bounds head₂ merge members more)
+                  (λ _ => CompilerTyp.project { self with value := right } context bounds head₂ merge members more)
+              | .TOr left right =>
+                mergeResults true (merge true) (CompilerTyp.project { self with value := left } context bounds head₂ merge members more)
+                  (λ _ => CompilerTyp.project { self with value := right } context bounds head₂ merge members more)
+              | _ => head₂ self) := by
+          rcases self with ⟨selfN, selfVal, selfCap⟩
+          cases selfVal with
+          | TOnlySelection value =>
+            exact ih.withSelection hLe' value selfCap context bounds none _ _
+              (λ iv => ih.project hLe' iv.2 context bounds head₁ head₂ headRef merge members) none (λ _ h => by cases h)
+          | TAnd left right =>
+            exact refinesMergeResults false (merge false)
+              (ih.project hLe' _ context bounds head₁ head₂ headRef merge members)
+              (ih.project hLe' _ context bounds head₁ head₂ headRef merge members)
+          | TOr left right =>
+            exact refinesMergeResults true (merge true)
+              (ih.project hLe' _ context bounds head₁ head₂ headRef merge members)
+              (ih.project hLe' _ context bounds head₁ head₂ headRef merge members)
+          | _ => exact headRef _
+        apply refinesFlatMap
+        · cases members with
+          | false =>
+            simp only [Bool.not_false, ↓reduceIte]
+            exact refinesRefl
+          | true =>
+            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            exact ih.viaBounds hLe' context bounds ⟨false⟩ _ combT _ _
+              (λ _ upper _ => refinesMap (ih.project hLe' upper context .empty head₁ head₂ headRef merge true)) true bounds
+        · intro mayInherit
+          cases mayInherit.down with
+          | false =>
+            simp only [Bool.not_false, ↓reduceIte]
+            exact hDirect
+          | true =>
+            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            exact refinesMergeResults false (merge false) hDirect
+              (ih.viaBounds hLe' context bounds none _ (refinesMergeResults false (merge false)) _ _
+                (λ lower upper remaining => by
+                  unfold andThen
+                  exact refinesWithResult (ih.project hLe' upper context remaining head₁ head₂ headRef merge members)
+                    (λ _ => refinesMap (ih.subtypeWith hLe' self lower context remaining remaining)))
+                false bounds)
+    · intro more hLe m' T value captured context bounds absent use₁ use₂ useRef alternatives altMono
+      cases more with
+      | zero => cases hLe
+      | succ more =>
+        have hLe' : k ≤ more := Nat.le_of_succ_le_succ hLe
+        unfold CompilerTyp.withSelection
+        dsimp only
+        have hRead (owner : CompilerTyp) (candidates : NatBindings CompilerTyp) :
+            refines (withResult (CompilerTyp.memberBounds owner context candidates k) absent use₁)
+              (withResult (CompilerTyp.memberBounds owner context candidates more) absent use₂) :=
+          refinesWithResult (ih.memberBounds hLe' owner context candidates) useRef
+        have hInherit (owner : CompilerTyp) :
+            refines
+              (match (generalizing := false) bounds, alternatives with
+                | .set _ _ _, some merge =>
+                  merge (withResult (CompilerTyp.memberBounds owner context .empty k) absent use₁)
+                    (λ _ => withResult (CompilerTyp.memberBounds owner context bounds k) absent use₁)
+                | _, _ => withResult (CompilerTyp.memberBounds owner context bounds k) absent use₁)
+              (match (generalizing := false) bounds, alternatives with
+                | .set _ _ _, some merge =>
+                  merge (withResult (CompilerTyp.memberBounds owner context .empty more) absent use₂)
+                    (λ _ => withResult (CompilerTyp.memberBounds owner context bounds more) absent use₂)
+                | _, _ => withResult (CompilerTyp.memberBounds owner context bounds more) absent use₂) := by
+          cases bounds with
+          | empty => exact hRead owner .empty
+          | set _ _ _ =>
+            cases alternatives with
+            | none => exact hRead owner _
+            | some merge => exact altMono merge rfl (hRead owner .empty) (hRead owner _)
+        cases value with
+        | val val =>
+          cases val with
+          | onlyTypeDef typ => dsimp only; exact hInherit _
+          | _ => dsimp only; exact refinesRefl
+        | ref _ under =>
+          dsimp only
+          cases captured under.sourceIndex.down with
+          | some typ => dsimp only; exact hRead typ .empty
+          | none =>
+            dsimp only
+            cases context under.sourceIndex.down with
+            | some typ => dsimp only; exact hInherit typ
+            | none => dsimp only; exact refinesRefl
+    · intro more hLe self context bounds union check₁ check₂ checkRef
+      cases more with
+      | zero => cases hLe
+      | succ more =>
+        have hLe' : k ≤ more := Nat.le_of_succ_le_succ hLe
+        unfold CompilerTyp.splitLattice
+        dsimp only
+        have hSplit (headUnion : Bool) (left right : Typ self.n) :
+            refines
+              (if union == headUnion then check₁ { self with value := left } { self with value := right }
+                else CompilerTyp.combine ⟨true⟩
+                  (CompilerTyp.splitLattice { self with value := left } context bounds union
+                    (λ first second => check₁ (CompilerTyp.mergeTypes headUnion first { self with value := right })
+                      (CompilerTyp.mergeTypes headUnion second { self with value := right })) k)
+                  (λ _ => CompilerTyp.splitLattice { self with value := right } context bounds union
+                    (λ first second => check₁ (CompilerTyp.mergeTypes headUnion first { self with value := left })
+                      (CompilerTyp.mergeTypes headUnion second { self with value := left })) k))
+              (if union == headUnion then check₂ { self with value := left } { self with value := right }
+                else CompilerTyp.combine ⟨true⟩
+                  (CompilerTyp.splitLattice { self with value := left } context bounds union
+                    (λ first second => check₂ (CompilerTyp.mergeTypes headUnion first { self with value := right })
+                      (CompilerTyp.mergeTypes headUnion second { self with value := right })) more)
+                  (λ _ => CompilerTyp.splitLattice { self with value := right } context bounds union
+                    (λ first second => check₂ (CompilerTyp.mergeTypes headUnion first { self with value := left })
+                      (CompilerTyp.mergeTypes headUnion second { self with value := left })) more)) := by
+          cases union == headUnion with
+          | true =>
+            simp only [↓reduceIte]
+            exact checkRef _ _
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            exact combT
+              (ih.splitLattice hLe' _ context bounds union _ _ (λ first second => checkRef _ _))
+              (ih.splitLattice hLe' _ context bounds union _ _ (λ first second => checkRef _ _))
+        rcases self with ⟨selfN, selfVal, selfCap⟩
+        cases selfVal with
+        | TOr left right => dsimp only; exact hSplit true left right
+        | TAnd left right => dsimp only; exact hSplit false left right
+        | TOnlySelection value =>
+          dsimp only
+          exact ih.withSelection hLe' value selfCap context bounds ⟨false⟩ _ _
+            (λ iv => ih.splitLattice hLe' (if union then iv.2 else iv.1) context bounds union check₁ check₂ checkRef)
+            (some (CompilerTyp.combine ⟨true⟩)) (λ _ h => by cases Option.some.inj h; exact combT)
+        | _ => dsimp only; exact refinesRefl
+    · intro more hLe self upper context scope bounds
+      cases more with
+      | zero => cases hLe
+      | succ more =>
+        have hLe' : k ≤ more := Nat.le_of_succ_le_succ hLe
+        unfold CompilerTyp.subtypeWith
+        dsimp only
+        have hBoth (check₁ check₂ : (typ : CompilerTyp) → Rec.Outcome CompilerTyp.Subtyping)
+            (checkRef : ∀ (typ : CompilerTyp), refines (check₁ typ) (check₂ typ)) (left right : CompilerTyp) :
+            refines (CompilerTyp.combine ⟨false⟩ (check₁ left) (λ _ => check₁ right))
+              (CompilerTyp.combine ⟨false⟩ (check₂ left) (λ _ => check₂ right)) :=
+          combF (checkRef left) (checkRef right)
+        have hMember (lower upperBound : Typ upper.n) :
+            refines
+              (withResult (CompilerTyp.memberBounds self context .empty k) ⟨false⟩ (λ (sourceLower, sourceUpper) =>
+                CompilerTyp.combine ⟨false⟩
+                  (CompilerTyp.subtypeWith { upper with value := lower } sourceLower context scope scope k)
+                  (λ _ => CompilerTyp.subtypeWith sourceUpper { upper with value := upperBound } context scope scope k)))
+              (withResult (CompilerTyp.memberBounds self context .empty more) ⟨false⟩ (λ (sourceLower, sourceUpper) =>
+                CompilerTyp.combine ⟨false⟩
+                  (CompilerTyp.subtypeWith { upper with value := lower } sourceLower context scope scope more)
+                  (λ _ => CompilerTyp.subtypeWith sourceUpper { upper with value := upperBound } context scope scope more))) :=
+          refinesWithResult (ih.memberBounds hLe' self context .empty) (λ iv =>
+            combF (ih.subtypeWith hLe' _ iv.1 context scope scope) (ih.subtypeWith hLe' iv.2 _ context scope scope))
+        have hFn (input : Typ upper.n) (output : Binder upper.n .typ) :
+            let inputTyp := { upper with value := input }
+            let fresh := CompilerTyp.freshIndex self.n self.captured context (CompilerTyp.scopeIndex upper)
+            let alias := CompilerTyp.memberAlias fresh
+            let target : CompilerTyp := ⟨upper.n + 1, output.apply .only, upper.captured⟩
+            let scope' := scope.set fresh inputTyp
+            refines
+              (withResult (CompilerTyp.applyFnType self context .empty (λ domain body =>
+                (CompilerTyp.subtypeWith inputTyp domain context scope scope k).map
+                  (λ accepted => if accepted.down then some (CompilerTyp.instantiate body alias) else none))
+                CompilerTyp.mergeTypes ⟨0, .TBot, .empty⟩ k) ⟨false⟩ (λ body =>
+                  CompilerTyp.subtypeWith body (CompilerTyp.instantiate target alias) (context.set fresh inputTyp) scope' scope' k))
+              (withResult (CompilerTyp.applyFnType self context .empty (λ domain body =>
+                (CompilerTyp.subtypeWith inputTyp domain context scope scope more).map
+                  (λ accepted => if accepted.down then some (CompilerTyp.instantiate body alias) else none))
+                CompilerTyp.mergeTypes ⟨0, .TBot, .empty⟩ more) ⟨false⟩ (λ body =>
+                  CompilerTyp.subtypeWith body (CompilerTyp.instantiate target alias) (context.set fresh inputTyp) scope' scope' more)) :=
+          refinesWithResult
+            (ih.applyFnType hLe' self context .empty _ _ (λ domain _ => refinesMap (ih.subtypeWith hLe' _ domain context scope scope)) _ _)
+            (λ body => ih.subtypeWith hLe' body _ _ _ _)
+        have hSide (typ : CompilerTyp) (source : Bool)
+            (check₁ check₂ : (part : CompilerTyp) → Rec.Outcome CompilerTyp.Subtyping)
+            (checkRef : ∀ (part : CompilerTyp), refines (check₁ part) (check₂ part)) :
+            refines
+              (match typ.value, source with
+                | .TAnd left right, true
+                | .TOr left right, false =>
+                  CompilerTyp.combine ⟨true⟩ (check₁ { typ with value := left }) (λ _ =>
+                    CompilerTyp.combine ⟨true⟩ (check₁ { typ with value := right }) (λ _ =>
+                      CompilerTyp.splitLattice typ context bounds source (λ l r => CompilerTyp.combine ⟨false⟩ (check₁ l) (λ _ => check₁ r)) k))
+                | .TOnlySelection value, _ =>
+                  CompilerTyp.withSelection value typ.captured context bounds ⟨false⟩
+                    (λ (lower, bound) => check₁ (if source then bound else lower)) k (some (CompilerTyp.combine ⟨true⟩))
+                | _, _ => .yield ⟨false⟩)
+              (match typ.value, source with
+                | .TAnd left right, true
+                | .TOr left right, false =>
+                  CompilerTyp.combine ⟨true⟩ (check₂ { typ with value := left }) (λ _ =>
+                    CompilerTyp.combine ⟨true⟩ (check₂ { typ with value := right }) (λ _ =>
+                      CompilerTyp.splitLattice typ context bounds source (λ l r => CompilerTyp.combine ⟨false⟩ (check₂ l) (λ _ => check₂ r)) more))
+                | .TOnlySelection value, _ =>
+                  CompilerTyp.withSelection value typ.captured context bounds ⟨false⟩
+                    (λ (lower, bound) => check₂ (if source then bound else lower)) more (some (CompilerTyp.combine ⟨true⟩))
+                | _, _ => .yield ⟨false⟩) := by
+          rcases typ with ⟨typN, typVal, typCap⟩
+          cases typVal with
+          | TAnd left right =>
+            cases source with
+            | true =>
+              dsimp only
+              exact combT (checkRef _) (combT (checkRef _)
+                (ih.splitLattice hLe' _ context bounds true _ _ (λ l r => hBoth check₁ check₂ checkRef l r)))
+            | false => exact refinesRefl
+          | TOr left right =>
+            cases source with
+            | false =>
+              dsimp only
+              exact combT (checkRef _) (combT (checkRef _)
+                (ih.splitLattice hLe' _ context bounds false _ _ (λ l r => hBoth check₁ check₂ checkRef l r)))
+            | true => exact refinesRefl
+          | TOnlySelection value =>
+            dsimp only
+            exact ih.withSelection hLe' value typCap context bounds ⟨false⟩ _ _
+              (λ iv => checkRef (if source then iv.2 else iv.1))
+              (some (CompilerTyp.combine ⟨true⟩)) (λ _ h => by cases Option.some.inj h; exact combT)
+          | _ => exact refinesRefl
+        have hSides := combT (right₁ := λ _ => _) (right₂ := λ _ => _)
+          (hSide self true _ _ (λ part => ih.subtypeWith hLe' part upper context scope bounds))
+          (hSide upper false _ _ (λ part => ih.subtypeWith hLe' self part context scope bounds))
+        apply combT
+        · rcases self with ⟨selfN, selfVal, selfCap⟩
+          rcases upper with ⟨upperN, upperVal, upperCap⟩
+          cases selfVal with
+          | TBot => dsimp only; exact refinesRefl
+          | TOr left right =>
+            cases upperVal with
+            | TTop => dsimp only; exact refinesRefl
+            | _ => dsimp only; exact hBoth _ _ (λ part => ih.subtypeWith hLe' part _ context scope bounds) _ _
+          | TOnlySelection lhs =>
+            cases upperVal with
+            | TTop => dsimp only; exact refinesRefl
+            | TAnd left right => dsimp only; exact hBoth _ _ (λ part => ih.subtypeWith hLe' _ part context scope bounds) _ _
+            | TOnlySelection rhs =>
+              cases lhs with
+              | ref _ left =>
+                cases rhs with
+                | ref _ right =>
+                  dsimp only
+                  split
+                  · exact refinesRefl
+                  · exact hSides
+                | _ => dsimp only; exact hSides
+              | _ => cases rhs <;> dsimp only <;> exact hSides
+            | _ => dsimp only; exact hSides
+          | _ =>
+            cases upperVal with
+            | TTop => dsimp only; exact refinesRefl
+            | TAnd left right => dsimp only; exact hBoth _ _ (λ part => ih.subtypeWith hLe' _ part context scope bounds) _ _
+            | TOnlyMember lower bound =>
+              dsimp only
+              first
+              | exact hMember lower bound
+              | exact combT (hMember lower bound) hSides
+              | exact hSides
+            | TFn input output =>
+              dsimp only
+              first
+              | exact hFn input output
+              | exact combT (hFn input output) hSides
+              | exact hSides
+            | TLit =>
+              dsimp only
+              first
+              | exact refinesRefl
+              | exact hSides
+            | _ => dsimp only; exact hSides
+        · exact ih.viaBounds hLe' context bounds ⟨false⟩ _ combT _ _
+            (λ lower bound remaining => combF (right₁ := λ _ => _) (right₂ := λ _ => _)
+              (ih.subtypeWith hLe' self lower context scope remaining)
+              (ih.subtypeWith hLe' (CompilerTyp.mergeTypes false self bound) upper context scope remaining))
+            false bounds
+    · intro more hLe T context remaining empty merge mergeMono use₁ use₂ useRef declared lower upper
+      cases more with
+      | zero => cases hLe
+      | succ more =>
+        have hLe' : k ≤ more := Nat.le_of_succ_le_succ hLe
+        unfold CompilerTyp.viaBounds.emit
+        dsimp only
+        have hBody :
+            refines
+              (if declared then use₁ lower upper remaining
+                else merge (use₁ lower upper remaining) (λ _ =>
+                  (CompilerTyp.subtypeWith lower upper context .empty .empty k).flatMap (λ good =>
+                    if good.down then .yield empty else
+                      withResult (CompilerTyp.memberBounds lower context remaining k) empty (λ (l₁, u₁) =>
+                        withResult (CompilerTyp.memberBounds upper context remaining k) empty (λ (l₂, u₂) =>
+                          (CompilerTyp.subtypeWith l₁ u₁ context remaining remaining k).flatMap (λ consistent =>
+                            if !consistent.down then .yield empty else
+                              let invert (source target witness : CompilerTyp) :=
+                                (match lower.value with
+                                  | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                                  | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining k).flatMap
+                                  (λ accepted => if accepted.down then
+                                    CompilerTyp.viaBounds.emit context empty merge use₁ declared remaining source target k
+                                    else .yield empty)
+                              merge (invert u₁ u₂ u₁) (λ _ => invert l₂ l₁ l₁)))))))
+              (if declared then use₂ lower upper remaining
+                else merge (use₂ lower upper remaining) (λ _ =>
+                  (CompilerTyp.subtypeWith lower upper context .empty .empty more).flatMap (λ good =>
+                    if good.down then .yield empty else
+                      withResult (CompilerTyp.memberBounds lower context remaining more) empty (λ (l₁, u₁) =>
+                        withResult (CompilerTyp.memberBounds upper context remaining more) empty (λ (l₂, u₂) =>
+                          (CompilerTyp.subtypeWith l₁ u₁ context remaining remaining more).flatMap (λ consistent =>
+                            if !consistent.down then .yield empty else
+                              let invert (source target witness : CompilerTyp) :=
+                                (match lower.value with
+                                  | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                                  | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining more).flatMap
+                                  (λ accepted => if accepted.down then
+                                    CompilerTyp.viaBounds.emit context empty merge use₂ declared remaining source target more
+                                    else .yield empty)
+                              merge (invert u₁ u₂ u₁) (λ _ => invert l₂ l₁ l₁))))))) := by
+          cases declared with
+          | true =>
+            simp only [↓reduceIte]
+            exact useRef lower upper remaining
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            apply mergeMono (useRef lower upper remaining)
+            apply refinesFlatMap (ih.subtypeWith hLe' lower upper context .empty .empty)
+            intro good
+            cases good.down with
+            | true => simp only [↓reduceIte]; exact refinesRefl
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              apply refinesWithResult (ih.memberBounds hLe' lower context remaining)
+              intro iv₁
+              apply refinesWithResult (ih.memberBounds hLe' upper context remaining)
+              intro iv₂
+              apply refinesFlatMap (ih.subtypeWith hLe' iv₁.1 iv₁.2 context remaining remaining)
+              intro consistent
+              cases consistent.down with
+              | false => simp only [Bool.not_false, ↓reduceIte]; exact refinesRefl
+              | true =>
+                simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+                have hInvert (source target witness : CompilerTyp) :
+                    refines
+                      ((match lower.value with
+                        | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                        | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining k).flatMap
+                        (λ accepted => if accepted.down then
+                          CompilerTyp.viaBounds.emit context empty merge use₁ false remaining source target k
+                          else .yield empty))
+                      ((match lower.value with
+                        | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                        | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining more).flatMap
+                        (λ accepted => if accepted.down then
+                          CompilerTyp.viaBounds.emit context empty merge use₂ false remaining source target more
+                          else .yield empty)) := by
+                  apply refinesFlatMap
+                  · rcases lower with ⟨_, lowerVal, _⟩
+                    cases lowerVal <;> dsimp only <;> first
+                      | exact refinesRefl
+                      | exact ih.subtypeWith hLe' (CompilerTyp.exactMember witness) _ context remaining remaining
+                  · intro accepted
+                    cases accepted.down with
+                    | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact refinesRefl
+                    | true => simp only [↓reduceIte]; exact ih.emit hLe' context remaining empty merge mergeMono use₁ use₂ useRef false source target
+                exact mergeMono (hInvert iv₁.2 iv₂.2 iv₁.2) (hInvert iv₂.1 iv₁.1 iv₁.1)
+        rcases lower with ⟨_, lowerVal, _⟩
+        rcases upper with ⟨_, upperVal, _⟩
+        cases lowerVal <;> cases upperVal <;> dsimp only <;> first | exact refinesRefl | exact hBody
+
+/-- Any binding looked up in `NatBindings CompilerTyp` is strictly smaller than the map itself. -/
+private theorem bindingsGetSizeOf {entries index value}
+    (found : (entries : NatBindings CompilerTyp) index = some value) : sizeOf value < sizeOf entries := by
+  induction entries with
+  | empty => cases found
+  | set previous key entry ih =>
+    change (if key = index then some entry else previous.get index) = some value at found
+    split at found
+    · cases Option.some.inj found
+      simp only [NatBindings.set.sizeOf_spec]
+      omega
+    · have hLt := ih found
+      simp only [NatBindings.set.sizeOf_spec]
+      omega
+
+/-- An exact member's upper bound retrieved from `NatBindings CompilerTyp` is strictly smaller than the map. -/
+private theorem bindingsMemberUpperSizeOf {entries index m' lower upper cap}
+    (found : (entries : NatBindings CompilerTyp) index = some ⟨m', .TOnlyMember lower upper, cap⟩) :
+    sizeOf (⟨m', upper, cap⟩ : CompilerTyp) < sizeOf entries := by
+  have hLt := bindingsGetSizeOf found
+  have hSub : sizeOf (⟨m', upper, cap⟩ : CompilerTyp) < sizeOf (⟨m', .TOnlyMember lower upper, cap⟩ : CompilerTyp) := by
+    simp only [Closure.mk.sizeOf_spec]
+    have hAst : sizeOf upper < sizeOf (Pre.AST.TOnlyMember lower upper) := by simp; omega
+    omega
+  exact Nat.lt_trans hSub hLt
+
+/-- Every stored entry in `entries` satisfies `P`. -/
+private def allEntries (P : (typ : CompilerTyp) → Prop) (entries : NatBindings CompilerTyp) : Prop :=
+  match entries with
+  | .empty => True
+  | .set previous _ entry => P entry ∧ allEntries P previous
+
+/-- Lookup in an `allEntries`-validated map yields an entry satisfying `P`. -/
+private theorem allEntriesGet {P entries index entry}
+    (all : allEntries P entries) (found : entries index = some entry) : P entry := by
+  induction entries with
+  | empty => cases found
+  | set previous key value ih =>
+    change (if key = index then some value else previous.get index) = some entry at found
+    split at found
+    · cases Option.some.inj found
+      exact all.1
+    · exact ih all.2 found
+
+/-- Removing a key preserves `allEntries`. -/
+private theorem allEntriesWithout {P entries}
+    (all : allEntries P entries) (target : Nat) : allEntries P (CompilerTyp.without entries target) := by
+  induction entries with
+  | empty => trivial
+  | set previous index entry ih =>
+    unfold CompilerTyp.without
+    dsimp only
+    split
+    · exact ih all.2
+    · exact ⟨all.1, ih all.2⟩
+
+/-- `noBottomBounds` is monotone in its element predicate. -/
+private theorem noBottomBoundsMono {entries check₁ check₂}
+    (step : ∀ (typ : CompilerTyp) (_ok : check₁ typ = true), check₂ typ = true)
+    (ok : CompilerTyp.noBottomBounds entries check₁ = true) :
+    CompilerTyp.noBottomBounds entries check₂ = true := by
+  induction entries with
+  | empty => rfl
+  | set previous index entry ih =>
+    unfold CompilerTyp.noBottomBounds at ok ⊢
+    rw [Bool.and_eq_true] at ok ⊢
+    exact ⟨step entry ok.1, ih ok.2⟩
+
+/-- `CompilerTyp.noBottom` stays `true` at larger fuel budgets. -/
+private theorem noBottomMonotone {self less more}
+    (le : less ≤ more) (ok : CompilerTyp.noBottom self less = true) :
+    CompilerTyp.noBottom self more = true := by
+  induction less generalizing self more with
+  | zero =>
+    unfold CompilerTyp.noBottom at ok
+    cases ok
+  | succ k ih =>
+    cases more with
+    | zero => cases le
+    | succ more =>
+      unfold CompilerTyp.noBottom at ok ⊢
+      rw [Bool.and_eq_true] at ok ⊢
+      exact ⟨ok.1, noBottomBoundsMono (λ typ hTyp => ih (Nat.le_of_succ_le_succ le) hTyp) ok.2⟩
+
+/-- Whether a compiled type is syntactically non-bottom after unfolding captured exact-member aliases. -/
+private def nonBot (self : CompilerTyp) : Bool :=
+  match self with
+  | ⟨m, value, captured⟩ =>
+    match value with
+    | .TBot => false
+    | .TAnd left right => nonBot ⟨m, left, captured⟩ && nonBot ⟨m, right, captured⟩
+    | .TOr left right => nonBot ⟨m, left, captured⟩ || nonBot ⟨m, right, captured⟩
+    | .TOnlySelection (.val (.onlyTypeDef body)) => nonBot ⟨m, body, captured⟩
+    | .TOnlySelection (.ref _ under) =>
+      match _hCap : captured under.sourceIndex.down with
+      | some ⟨m', .TOnlyMember _ upper, cap⟩ => nonBot ⟨m', upper, cap⟩
+      | _ => true
+    | _ => true
+termination_by sizeOf self
+decreasing_by
+  all_goals
+    first
+    | (simp_wf; omega)
+    | (have hLt := bindingsMemberUpperSizeOf _hCap; simp only [Closure.mk.sizeOf_spec, sizeOf_nat] at hLt; simp_wf; omega)
+
+mutual
+
+/-- Structural invariant preserved from `noBottom`: non-bottom types carry no reachable bottom upper bounds,
+and when `nested = true` no reachable bottom lower bounds either. -/
+private def safe (nested : Bool) (self : CompilerTyp) : Prop :=
+  match self with
+  | ⟨m, value, captured⟩ =>
+    (match value with
+      | .TBot => nested = false
+      | .TAnd left right => safe nested ⟨m, left, captured⟩ ∧ safe nested ⟨m, right, captured⟩
+      | .TOr left right =>
+        if nested then
+          (nonBot ⟨m, left, captured⟩ = true ∨ nonBot ⟨m, right, captured⟩ = true) ∧
+            (nonBot ⟨m, left, captured⟩ = true → safe true ⟨m, left, captured⟩) ∧
+            (nonBot ⟨m, right, captured⟩ = true → safe true ⟨m, right, captured⟩) ∧
+            safe false ⟨m, left, captured⟩ ∧ safe false ⟨m, right, captured⟩
+        else
+          safe false ⟨m, left, captured⟩ ∧ safe false ⟨m, right, captured⟩
+      | .TOnlyMember lower upper =>
+        (if nested then safe true ⟨m, lower, captured⟩
+          else (nonBot ⟨m, lower, captured⟩ = true → safe true ⟨m, lower, captured⟩) ∧
+            safe false ⟨m, lower, captured⟩) ∧
+        safe true ⟨m, upper, captured⟩
+      | .TOnlySelection (.val (.onlyTypeDef body)) => safe true ⟨m, body, captured⟩
+      | .TOnlySelection (.ref _ under) =>
+        match _hCap : captured under.sourceIndex.down with
+        | some ⟨m', .TOnlyMember _ upper, cap⟩ => safe nested ⟨m', upper, cap⟩
+        | _ => True
+      | _ => True) ∧
+    safeCaps captured
+termination_by (sizeOf self, 0)
+decreasing_by
+  all_goals
+    first
+    | (simp_wf; omega)
+    | (have hLt := bindingsMemberUpperSizeOf _hCap; simp only [Closure.mk.sizeOf_spec, sizeOf_nat] at hLt; simp_wf; omega)
+
+/-- Every captured binding in `entries` is either `noBottom`-safe or an exact-member wrapper of a `safe false` type. -/
+private def safeCapEntry (cap : CompilerTyp) : Prop :=
+  (safe false cap ∧ nonBot cap = true) ∨
+    match cap with
+    | ⟨m', .TOnlyMember lower upper, c⟩ => lower = upper ∧ safe false ⟨m', upper, c⟩
+    | _ => False
+termination_by (sizeOf cap, 1)
+decreasing_by
+  all_goals simp_wf; omega
+
+/-- Structural invariant on a captured-binding map. -/
+private def safeCaps (entries : NatBindings CompilerTyp) : Prop :=
+  match entries with
+  | .empty => True
+  | .set previous _ cap => safeCapEntry cap ∧ safeCaps previous
+termination_by (sizeOf entries, 2)
+decreasing_by
+  all_goals simp_wf; omega
+
+end
+
+/-- Lookup in a `safeCaps`-validated map recovers the entry's capture invariant. -/
+private theorem safeCapsGet {entries index cap}
+    (all : safeCaps entries) (found : entries index = some cap) : safeCapEntry cap := by
+  induction entries with
+  | empty => cases found
+  | set previous key entry ih =>
+    rw [safeCaps] at all
+    change (if key = index then some entry else previous.get index) = some cap at found
+    split at found
+    · cases Option.some.inj found
+      exact all.1
+    · exact ih all.2 found
+
+/-- Every `safe true` type is non-bottom. -/
+private theorem safeTrueNonBot : (self : CompilerTyp) → (ok : safe true self) → nonBot self = true
+  | ⟨m, .TBot, captured⟩, ok => by rw [safe] at ok; cases ok.1
+  | ⟨m, .TAnd left right, captured⟩, ok => by
+    rw [safe] at ok
+    rw [nonBot, Bool.and_eq_true]
+    exact ⟨safeTrueNonBot ⟨m, left, captured⟩ ok.1.1, safeTrueNonBot ⟨m, right, captured⟩ ok.1.2⟩
+  | ⟨m, .TOr left right, captured⟩, ok => by
+    rw [safe] at ok
+    rw [nonBot, Bool.or_eq_true]
+    exact ok.1.1
+  | ⟨m, .TOnlySelection (.val (.onlyTypeDef body)), captured⟩, ok => by
+    rw [safe] at ok
+    rw [nonBot]
+    exact safeTrueNonBot ⟨m, body, captured⟩ ok.1
+  | ⟨m, .TOnlySelection (.ref carrier under), captured⟩, ok => by
+    rw [safe] at ok
+    rw [nonBot]
+    have hOk := ok.1
+    split at hOk
+    · next m' lower upper capC hCap =>
+      have hLt := bindingsMemberUpperSizeOf hCap
+      exact safeTrueNonBot ⟨m', upper, capC⟩ hOk
+    · next hNe =>
+      cases hCap : captured under.sourceIndex.down with
+      | none => rfl
+      | some cap =>
+        rcases cap with ⟨m', cVal, capC⟩
+        cases cVal with
+        | TOnlyMember l' u' => exact (hNe m' l' u' capC hCap).elim
+        | _ => rfl
+  | ⟨m, .TTop, captured⟩, _
+  | ⟨m, .TLit, captured⟩, _
+  | ⟨m, .TFn _ _, captured⟩, _
+  | ⟨m, .TOnlyMember _ _, captured⟩, _
+  | ⟨m, .TOnlySelection (.val (.lit _)), captured⟩, _
+  | ⟨m, .TOnlySelection (.val (.fn _ _)), captured⟩, _
+  | ⟨m, .TOnlySelection (.val (.fnPrimitive _ _)), captured⟩, _ => by simp [nonBot]
+termination_by self => sizeOf self
+decreasing_by
+  all_goals
+    try simp only [Closure.mk.sizeOf_spec, sizeOf_nat] at hLt
+    simp_wf; omega
+
+/-- `safe true` implies `safe false`. -/
+private theorem safeTrueFalse : (self : CompilerTyp) → (ok : safe true self) → safe false self
+  | ⟨m, .TBot, captured⟩, ok => by rw [safe] at ok; cases ok.1
+  | ⟨m, .TAnd left right, captured⟩, ok => by
+    rw [safe] at ok ⊢
+    exact ⟨⟨safeTrueFalse ⟨m, left, captured⟩ ok.1.1, safeTrueFalse ⟨m, right, captured⟩ ok.1.2⟩, ok.2⟩
+  | ⟨m, .TOr left right, captured⟩, ok => by
+    rw [safe] at ok ⊢
+    exact ⟨⟨ok.1.2.2.2.1, ok.1.2.2.2.2⟩, ok.2⟩
+  | ⟨m, .TOnlyMember lower upper, captured⟩, ok => by
+    rw [safe] at ok ⊢
+    exact ⟨⟨⟨λ _ => ok.1.1, safeTrueFalse ⟨m, lower, captured⟩ ok.1.1⟩, ok.1.2⟩, ok.2⟩
+  | ⟨m, .TOnlySelection (.val (.onlyTypeDef body)), captured⟩, ok => by
+    rw [safe] at ok ⊢; exact ok
+  | ⟨m, .TOnlySelection (.ref carrier under), captured⟩, ok => by
+    rw [safe] at ok ⊢
+    refine ⟨?_, ok.2⟩
+    have hOk := ok.1
+    split at hOk
+    · next m' lower upper capC hCap =>
+      have hLt := bindingsMemberUpperSizeOf hCap
+      exact safeTrueFalse ⟨m', upper, capC⟩ hOk
+    · next hNe =>
+      cases hCap : captured under.sourceIndex.down with
+      | none => trivial
+      | some cap =>
+        rcases cap with ⟨m', cVal, capC⟩
+        cases cVal with
+        | TOnlyMember l' u' => exact (hNe m' l' u' capC hCap).elim
+        | _ => trivial
+  | ⟨m, .TTop, captured⟩, ok
+  | ⟨m, .TLit, captured⟩, ok
+  | ⟨m, .TFn _ _, captured⟩, ok
+  | ⟨m, .TOnlySelection (.val (.lit _)), captured⟩, ok
+  | ⟨m, .TOnlySelection (.val (.fn _ _)), captured⟩, ok
+  | ⟨m, .TOnlySelection (.val (.fnPrimitive _ _)), captured⟩, ok => by
+    simp only [safe] at ok ⊢; exact ⟨trivial, ok.2⟩
+termination_by self => sizeOf self
+decreasing_by
+  all_goals
+    try simp only [Closure.mk.sizeOf_spec, sizeOf_nat] at hLt
+    simp_wf; omega
+
+/-- `noBottom.visit` combined with safe captures establishes `safe` and `nonBot`. -/
+private theorem noBottomVisitSafe {m captured}
+    (capsOk : allEntries (λ typ => safe false typ ∧ nonBot typ = true) captured)
+    (capsSafe : safeCaps captured)
+    (value : Typ m) (nested : Bool) (ok : CompilerTyp.noBottom.visit value nested = true) :
+    safe nested ⟨m, value, captured⟩ ∧ nonBot ⟨m, value, captured⟩ = true := by
+  cases value with
+  | TBot => unfold CompilerTyp.noBottom.visit at ok; cases ok
+  | TAnd left right =>
+    unfold CompilerTyp.noBottom.visit at ok
+    rw [Bool.and_eq_true] at ok
+    have hL := noBottomVisitSafe capsOk capsSafe left nested ok.1
+    have hR := noBottomVisitSafe capsOk capsSafe right nested ok.2
+    rw [safe, nonBot]
+    exact ⟨⟨⟨hL.1, hR.1⟩, capsSafe⟩, by rw [Bool.and_eq_true]; exact ⟨hL.2, hR.2⟩⟩
+  | TOr left right =>
+    unfold CompilerTyp.noBottom.visit at ok
+    rw [Bool.and_eq_true] at ok
+    have hL := noBottomVisitSafe capsOk capsSafe left nested ok.1
+    have hR := noBottomVisitSafe capsOk capsSafe right nested ok.2
+    rw [safe, nonBot]
+    refine ⟨⟨?_, capsSafe⟩, by rw [Bool.or_eq_true]; exact .inl hL.2⟩
+    cases nested with
+    | false => exact ⟨hL.1, hR.1⟩
+    | true => exact ⟨.inl hL.2, λ _ => hL.1, λ _ => hR.1, safeTrueFalse _ hL.1, safeTrueFalse _ hR.1⟩
+  | TOnlyMember lower upper =>
+    unfold CompilerTyp.noBottom.visit at ok
+    rw [Bool.and_eq_true] at ok
+    have hU := noBottomVisitSafe capsOk capsSafe upper true ok.2
+    rw [safe]
+    refine ⟨⟨⟨?_, hU.1⟩, capsSafe⟩, by simp [nonBot]⟩
+    cases lower with
+    | TBot =>
+      cases nested with
+      | true => dsimp only at ok; cases ok.1
+      | false =>
+        refine ⟨λ hBot => ?_, ?_⟩
+        · simp [nonBot] at hBot
+        · rw [safe]; exact ⟨rfl, capsSafe⟩
+    | _ =>
+      have hL := noBottomVisitSafe capsOk capsSafe _ true ok.1
+      cases nested with
+      | true => exact hL.1
+      | false => exact ⟨λ _ => hL.1, safeTrueFalse _ hL.1⟩
+  | TOnlySelection pure =>
+    cases pure with
+    | val val =>
+      cases val with
+      | onlyTypeDef body =>
+        unfold CompilerTyp.noBottom.visit at ok
+        have hB := noBottomVisitSafe capsOk capsSafe body true ok
+        rw [safe, nonBot]
+        exact ⟨⟨hB.1, capsSafe⟩, hB.2⟩
+      | _ =>
+        refine ⟨by simp only [safe]; exact ⟨trivial, capsSafe⟩, by simp [nonBot]⟩
+    | ref _ under =>
+      rw [safe, nonBot]
+      refine ⟨⟨?_, capsSafe⟩, ?_⟩
+      · split
+        · next m' lower upper capC hCap =>
+          have hCapOk := allEntriesGet capsOk hCap
+          rw [safe] at hCapOk
+          cases nested with
+          | true => exact hCapOk.1.1.2
+          | false => exact safeTrueFalse _ hCapOk.1.1.2
+        · trivial
+      · split
+        · next m' lower upper capC hCap =>
+          have hCapOk := allEntriesGet capsOk hCap
+          rw [safe] at hCapOk
+          exact safeTrueNonBot _ hCapOk.1.1.2
+        · rfl
+  | _ =>
+    refine ⟨by simp only [safe]; exact ⟨trivial, capsSafe⟩, by simp [nonBot]⟩
+
+/-- `noBottom` guarantees both `safe false` and `nonBot = true`. -/
+private theorem noBottomSafe {self budget}
+    (ok : CompilerTyp.noBottom self budget = true) : safe false self ∧ nonBot self = true := by
+  induction budget generalizing self with
+  | zero => unfold CompilerTyp.noBottom at ok; cases ok
+  | succ k ih =>
+    rcases self with ⟨m, value, captured⟩
+    unfold CompilerTyp.noBottom at ok
+    rw [Bool.and_eq_true] at ok
+    have hCaps (entries : NatBindings CompilerTyp)
+        (hB : CompilerTyp.noBottomBounds entries (λ typ => CompilerTyp.noBottom typ k) = true) :
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) entries ∧ safeCaps entries := by
+      induction entries with
+      | empty => exact ⟨trivial, by rw [safeCaps]; trivial⟩
+      | set previous index entry ihB =>
+        unfold CompilerTyp.noBottomBounds at hB
+        rw [Bool.and_eq_true] at hB
+        have hEntry := ih hB.1
+        have hPrev := ihB hB.2
+        exact ⟨⟨hEntry, hPrev.1⟩, by rw [safeCaps]; exact ⟨by unfold safeCapEntry; exact .inl hEntry, hPrev.2⟩⟩
+    have hC := hCaps captured ok.2
+    exact noBottomVisitSafe hC.1 hC.2 value false ok.1
+
+/-- `noBottomBounds` yields `allEntries` of `safe false ∧ nonBot = true`. -/
+private theorem noBottomBoundsSafe {entries budget}
+    (ok : CompilerTyp.noBottomBounds entries (λ typ => CompilerTyp.noBottom typ budget) = true) :
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) entries := by
+  induction entries with
+  | empty => trivial
+  | set previous index entry ih =>
+    unfold CompilerTyp.noBottomBounds at ok
+    rw [Bool.and_eq_true] at ok
+    exact ⟨noBottomSafe ok.1, ih ok.2⟩
+
+/-- `nonBot` commutes with `mergeTypes` as Boolean conjunction/disjunction. -/
+private theorem nonBotMergeTypes (union : Bool) (left right : CompilerTyp) :
+    nonBot (CompilerTyp.mergeTypes union left right) =
+      if union then nonBot left || nonBot right else nonBot left && nonBot right := by
+  rcases left with ⟨lm, lval, lcap⟩
+  rcases right with ⟨rm, rval, rcap⟩
+  cases union with
+  | false =>
+    change nonBot ⟨1, .TAnd (.TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)))
+      (.TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)), _⟩ = _
+    rw [nonBot]; rw [nonBot, nonBot]; rfl
+  | true =>
+    change nonBot ⟨1, .TOr (.TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)))
+      (.TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)), _⟩ = _
+    rw [nonBot]; rw [nonBot, nonBot]; rfl
+
+/-- `mergeTypes` preserves `safe false`, and preserves `safe true` under matching branch guarantees. -/
+private theorem safeMergeTypes {union left right}
+    (leftSafe : safe false left) (rightSafe : safe false right) :
+    safe false (CompilerTyp.mergeTypes union left right) ∧
+      (union = false → safe true left → safe true right → safe true (CompilerTyp.mergeTypes false left right)) ∧
+      (union = true → (nonBot left = true ∨ nonBot right = true) →
+        (nonBot left = true → safe true left) → (nonBot right = true → safe true right) →
+        safe true (CompilerTyp.mergeTypes true left right)) := by
+  rcases left with ⟨lm, lval, lcap⟩
+  rcases right with ⟨rm, rval, rcap⟩
+  let capMap := (NatBindings.empty.set 0 (CompilerTyp.exactMember ⟨lm, lval, lcap⟩)).set 1
+    (CompilerTyp.exactMember ⟨rm, rval, rcap⟩)
+  have hCaps : safeCaps capMap := by
+    dsimp only [capMap, CompilerTyp.exactMember]
+    rw [safeCaps, safeCaps, safeCaps, safeCapEntry, safeCapEntry]
+    exact ⟨.inr ⟨rfl, rightSafe⟩, .inr ⟨rfl, leftSafe⟩, trivial⟩
+  have hSel0 (nested : Bool) (hL : safe nested ⟨lm, lval, lcap⟩) :
+      safe nested ⟨1, .TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)), capMap⟩ := by
+    rw [safe]
+    exact ⟨hL, hCaps⟩
+  have hSel1 (nested : Bool) (hR : safe nested ⟨rm, rval, rcap⟩) :
+      safe nested ⟨1, .TOnlySelection (.ref IndexEncoding.SerialProxy.only .same), capMap⟩ := by
+    rw [safe]
+    exact ⟨hR, hCaps⟩
+  have hEqF : CompilerTyp.mergeTypes false ⟨lm, lval, lcap⟩ ⟨rm, rval, rcap⟩ =
+      ⟨1, .TAnd (.TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)))
+        (.TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)), capMap⟩ := rfl
+  have hEqT : CompilerTyp.mergeTypes true ⟨lm, lval, lcap⟩ ⟨rm, rval, rcap⟩ =
+      ⟨1, .TOr (.TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)))
+        (.TOnlySelection (.ref IndexEncoding.SerialProxy.only .same)), capMap⟩ := rfl
+  refine ⟨?_, ?_, ?_⟩
+  · cases union with
+    | false => rw [hEqF, safe]; exact ⟨⟨hSel0 false leftSafe, hSel1 false rightSafe⟩, hCaps⟩
+    | true => rw [hEqT, safe]; exact ⟨⟨hSel0 false leftSafe, hSel1 false rightSafe⟩, hCaps⟩
+  · intro _ hL hR
+    rw [hEqF, safe]
+    exact ⟨⟨hSel0 true hL, hSel1 true hR⟩, hCaps⟩
+  · intro _ hOr hL hR
+    rw [hEqT, safe]
+    have hNonL : nonBot ⟨1, .TOnlySelection (.ref (P' := { B := String, I := .Serial, index := ⟨0⟩ }) .only (.lower .same)), capMap⟩ =
+        nonBot ⟨lm, lval, lcap⟩ := by rw [nonBot]; rfl
+    have hNonR : nonBot ⟨1, .TOnlySelection (.ref IndexEncoding.SerialProxy.only .same), capMap⟩ =
+        nonBot ⟨rm, rval, rcap⟩ := by rw [nonBot]; rfl
+    refine ⟨⟨?_, ?_, ?_, hSel0 false leftSafe, hSel1 false rightSafe⟩, hCaps⟩
+    · rw [hNonL, hNonR]; exact hOr
+    · intro h; rw [hNonL] at h; exact hSel0 true (hL h)
+    · intro h; rw [hNonR] at h; exact hSel1 true (hR h)
+
+/-- Reading an exact member without contextual bounds yields its declared interval directly. -/
+private theorem memberBoundsExactEmpty {m val c context budget res}
+    (found : CompilerTyp.memberBounds ⟨m, .TOnlyMember val val, c⟩ context .empty budget = .yield res) :
+    res = some (⟨m, val, c⟩, ⟨m, val, c⟩) := by
+  cases budget with
+  | zero => unfold CompilerTyp.memberBounds CompilerTyp.project at found; cases found
+  | succ budget =>
+    unfold CompilerTyp.memberBounds CompilerTyp.project CompilerTyp.viaBounds at found
+    exact (Rec.Outcome.yield.inj found).symm
+
+/-- Safe-interval postcondition for `memberBounds` under safe contexts. -/
+private def goodInterval (nested : Bool) (self : CompilerTyp) (iv : CompilerTyp.MemberInterval) : Prop :=
+  if nested then safe true iv.1 ∧ safe true iv.2
+  else if nonBot self then (nonBot iv.1 = true → safe true iv.1) ∧ safe false iv.1 ∧ safe true iv.2
+  else CompilerTyp.isBottomInterval iv = true ∧ safe false iv.1
+
+/-- Bundled soundness invariants proving `subtypeWith` cannot reach bottom from `noBottom` inputs. -/
+private structure NoBotSoundAt (budget : Nat) : Prop where
+  memberBounds : ∀ {self context bounds nested},
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+    safe nested self →
+    (∀ {iv}, CompilerTyp.memberBounds self context bounds budget = .yield (some iv) → goodInterval nested self iv) ∧
+    (nonBot self = false → CompilerTyp.memberBounds self context bounds budget ≠ .yield none)
+  splitLattice : ∀ {self context bounds union check},
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+    safe false self → nonBot self = union →
+    (∀ {left right}, safe false left → safe false right →
+      (nonBot left = union ∨ nonBot right = union) → check left right ≠ .yield ⟨true⟩) →
+    CompilerTyp.splitLattice self context bounds union check budget ≠ .yield ⟨true⟩
+  subtypeWith : ∀ {left right context scope bounds},
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+    safe false left → nonBot left = true →
+    (right.value = .TBot ∨ safe false right) → nonBot right = false →
+    CompilerTyp.subtypeWith left right context scope bounds budget ≠ .yield ⟨true⟩
+  emit : ∀ {T : Type 2} {context remaining empty merge use declared lower upper}
+    (P : (outcome : Rec.Outcome T) → Prop),
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) remaining →
+    P .outOfFuel → P (.yield empty) →
+    (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+    (∀ {l u}, (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u remaining)) →
+    (nonBot lower = true → safe true lower) → safe false lower → safe true upper →
+    P (CompilerTyp.viaBounds.emit context empty merge use declared remaining lower upper budget)
+  viaBounds : ∀ {T : Type 2} {context bounds empty merge use declared candidates}
+    (P : (outcome : Rec.Outcome T) → Prop),
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+    allEntries (λ typ => safe false typ ∧ nonBot typ = true) candidates →
+    P .outOfFuel → P (.yield empty) →
+    (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+    (∀ {l u rem}, allEntries (λ typ => safe false typ ∧ nonBot typ = true) rem →
+      (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u rem)) →
+    P (CompilerTyp.viaBounds context bounds empty merge use budget declared candidates)
+
+/-- `noBottom` inputs can never satisfy `subtypeWith` into a bottom target. -/
+private theorem noBotSound (budget : Nat) : NoBotSoundAt budget := by
+  have viaFrom {k}
+      (mb : ∀ {self context bounds nested},
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        safe nested self →
+        (∀ {iv}, CompilerTyp.memberBounds self context bounds k = .yield (some iv) → goodInterval nested self iv) ∧
+        (nonBot self = false → CompilerTyp.memberBounds self context bounds k ≠ .yield none))
+      (em : ∀ {T : Type 2} {context remaining empty merge use declared lower upper}
+        (P : (outcome : Rec.Outcome T) → Prop),
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) remaining →
+        P .outOfFuel → P (.yield empty) →
+        (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+        (∀ {l u}, (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u remaining)) →
+        (nonBot lower = true → safe true lower) → safe false lower → safe true upper →
+        P (CompilerTyp.viaBounds.emit context empty merge use declared remaining lower upper k)) :
+      ∀ {T : Type 2} {context bounds empty merge use declared candidates}
+        (P : (outcome : Rec.Outcome T) → Prop),
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) candidates →
+        P .outOfFuel → P (.yield empty) →
+        (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+        (∀ {l u rem}, allEntries (λ typ => safe false typ ∧ nonBot typ = true) rem →
+          (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u rem)) →
+        P (CompilerTyp.viaBounds context bounds empty merge use k declared candidates) := by
+    intro T context bounds empty merge use declared candidates P hCtx hBnd hCand hOut hEmp hMerge hUse
+    induction candidates with
+    | empty =>
+      unfold CompilerTyp.viaBounds
+      exact hEmp
+    | set previous index entry ih =>
+      unfold CompilerTyp.viaBounds
+      dsimp only
+      apply hMerge _ (ih hCand.2)
+      have hRem := allEntriesWithout hBnd index
+      have hAvail : allEntries (λ typ => safe false typ ∧ nonBot typ = true) (if declared then .empty else CompilerTyp.without bounds index) := by
+        cases declared <;> first | trivial | exact hRem
+      have hTyp : safe false ((context index).getD entry) ∧ nonBot ((context index).getD entry) = true := by
+        cases hGet : context index with
+        | none => exact hCand.1
+        | some found => exact allEntriesGet hCtx hGet
+      unfold withResult
+      cases hMb : CompilerTyp.memberBounds ((context index).getD entry) context _ k with
+      | outOfFuel => exact hOut
+      | yield res =>
+        cases res with
+        | none => exact hEmp
+        | some iv =>
+          have hGood := (mb hCtx hAvail hTyp.1).1 hMb
+          unfold goodInterval at hGood
+          simp only [hTyp.2, ↓reduceIte] at hGood
+          exact em P hCtx hRem hOut hEmp hMerge (λ h1 h2 h3 => hUse hRem h1 h2 h3) hGood.1 hGood.2.1 hGood.2.2
+  have combineNotTrue {first : Rec.Outcome CompilerTyp.Subtyping} {rest : Unit → Rec.Outcome CompilerTyp.Subtyping}
+      (hFirst : first ≠ .yield ⟨true⟩) (hRest : rest () ≠ .yield ⟨true⟩) :
+      CompilerTyp.combine ⟨true⟩ first rest ≠ .yield ⟨true⟩ := by
+    unfold CompilerTyp.combine
+    cases first with
+    | outOfFuel =>
+      cases hR : rest () with
+      | outOfFuel => intro h; cases h
+      | yield v =>
+        cases v with
+        | up b =>
+          cases b with
+          | true => exact (hRest hR).elim
+          | false => intro h; cases h
+    | yield v =>
+      cases v with
+      | up b =>
+        cases b with
+        | true => exact (hFirst rfl).elim
+        | false => exact hRest
+  have combineNotTrueFalse {first : Rec.Outcome CompilerTyp.Subtyping} {rest : Unit → Rec.Outcome CompilerTyp.Subtyping}
+      (hEither : first ≠ .yield ⟨true⟩ ∨ rest () ≠ .yield ⟨true⟩) :
+      CompilerTyp.combine ⟨false⟩ first rest ≠ .yield ⟨true⟩ := by
+    unfold CompilerTyp.combine
+    cases first with
+    | outOfFuel =>
+      cases hR : rest () with
+      | outOfFuel => intro h; cases h
+      | yield v =>
+        cases v with
+        | up b => cases b <;> (intro h; cases h)
+    | yield v =>
+      cases v with
+      | up b =>
+        cases b with
+        | false => intro h; cases h
+        | true =>
+          rcases hEither with hF | hR
+          · exact (hF rfl).elim
+          · exact hR
+  refine Nat.strongRecOn budget (λ budget ihAll => ?_)
+  cases budget with
+  | zero =>
+    have mb0 : ∀ {self context bounds nested},
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        safe nested self →
+        (∀ {iv}, CompilerTyp.memberBounds self context bounds 0 = .yield (some iv) → goodInterval nested self iv) ∧
+        (nonBot self = false → CompilerTyp.memberBounds self context bounds 0 ≠ .yield none) := by
+      intro _ _ _ _ _ _ _
+      exact ⟨λ {_} h => (by unfold CompilerTyp.memberBounds CompilerTyp.project at h; cases h),
+        λ _ h => (by unfold CompilerTyp.memberBounds CompilerTyp.project at h; cases h)⟩
+    have em0 : ∀ {T : Type 2} {context remaining empty merge use declared lower upper}
+        (P : (outcome : Rec.Outcome T) → Prop),
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) remaining →
+        P .outOfFuel → P (.yield empty) →
+        (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+        (∀ {l u}, (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u remaining)) →
+        (nonBot lower = true → safe true lower) → safe false lower → safe true upper →
+        P (CompilerTyp.viaBounds.emit context empty merge use declared remaining lower upper 0) := by
+      intro _ _ _ _ _ _ _ _ _ _ _ _ hOut _ _ _ _ _ _
+      unfold CompilerTyp.viaBounds.emit
+      exact hOut
+    refine ⟨mb0, ?_, ?_, em0, viaFrom mb0 em0⟩
+    · intro _ _ _ _ _ _ _ _ _ _ h; unfold CompilerTyp.splitLattice at h; cases h
+    · intro _ _ _ _ _ _ _ _ _ _ _ h; unfold CompilerTyp.subtypeWith at h; cases h
+  | succ k =>
+    have ih : NoBotSoundAt k := ihAll k (Nat.lt_succ_self k)
+    have notBotIv {iv : CompilerTyp.MemberInterval} (hHi : safe true iv.2) : CompilerTyp.isBottomInterval iv = false := by
+      rcases iv with ⟨⟨_, lVal, _⟩, ⟨_, uVal, _⟩⟩
+      unfold CompilerTyp.isBottomInterval
+      cases lVal <;> cases uVal <;> try rfl
+      have hNb := safeTrueNonBot _ hHi
+      unfold nonBot at hNb
+      cases hNb
+    let mergeIv (u : Bool) (left right : CompilerTyp.MemberInterval) :=
+      if CompilerTyp.isBottomInterval left then (if u then right else left)
+      else if CompilerTyp.isBottomInterval right then (if u then left else right)
+      else (CompilerTyp.mergeTypes (!u) left.1 right.1, CompilerTyp.mergeTypes u left.2 right.2)
+    have hMergeIv (union : Bool) {iv₁ iv₂ : CompilerTyp.MemberInterval} :
+        ((safe true iv₁.1 ∧ safe true iv₁.2) → (safe true iv₂.1 ∧ safe true iv₂.2) →
+          safe true (mergeIv union iv₁ iv₂).1 ∧ safe true (mergeIv union iv₁ iv₂).2) ∧
+        (((nonBot iv₁.1 = true → safe true iv₁.1) ∧ safe false iv₁.1 ∧ safe true iv₁.2) →
+          ((nonBot iv₂.1 = true → safe true iv₂.1) ∧ safe false iv₂.1 ∧ safe true iv₂.2) →
+          (nonBot (mergeIv union iv₁ iv₂).1 = true → safe true (mergeIv union iv₁ iv₂).1) ∧
+            safe false (mergeIv union iv₁ iv₂).1 ∧ safe true (mergeIv union iv₁ iv₂).2) := by
+      refine ⟨λ h1 h2 => ?_, λ h1 h2 => ?_⟩
+      · dsimp only [mergeIv]
+        rw [notBotIv h1.2, notBotIv h2.2]
+        cases union with
+        | false =>
+          have hLo := safeMergeTypes (union := true) (safeTrueFalse _ h1.1) (safeTrueFalse _ h2.1)
+          have hHi := safeMergeTypes (union := false) (safeTrueFalse _ h1.2) (safeTrueFalse _ h2.2)
+          exact ⟨hLo.2.2 rfl (.inl (safeTrueNonBot _ h1.1)) (λ _ => h1.1) (λ _ => h2.1), hHi.2.1 rfl h1.2 h2.2⟩
+        | true =>
+          have hLo := safeMergeTypes (union := false) (safeTrueFalse _ h1.1) (safeTrueFalse _ h2.1)
+          have hHi := safeMergeTypes (union := true) (safeTrueFalse _ h1.2) (safeTrueFalse _ h2.2)
+          exact ⟨hLo.2.1 rfl h1.1 h2.1, hHi.2.2 rfl (.inl (safeTrueNonBot _ h1.2)) (λ _ => h1.2) (λ _ => h2.2)⟩
+      · dsimp only [mergeIv]
+        rw [notBotIv h1.2.2, notBotIv h2.2.2]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        cases union with
+        | false =>
+          have hLo := safeMergeTypes (union := true) h1.2.1 h2.2.1
+          have hHi := safeMergeTypes (union := false) (safeTrueFalse _ h1.2.2) (safeTrueFalse _ h2.2.2)
+          refine ⟨λ hNb => ?_, hLo.1, hHi.2.1 rfl h1.2.2 h2.2.2⟩
+          simp only [Bool.not_false, nonBotMergeTypes, ↓reduceIte, Bool.or_eq_true] at hNb
+          exact hLo.2.2 rfl hNb h1.1 h2.1
+        | true =>
+          have hLo := safeMergeTypes (union := false) h1.2.1 h2.2.1
+          have hHi := safeMergeTypes (union := true) (safeTrueFalse _ h1.2.2) (safeTrueFalse _ h2.2.2)
+          refine ⟨λ hNb => ?_, hLo.1, hHi.2.2 rfl (.inl (safeTrueNonBot _ h1.2.2)) (λ _ => h1.2.2) (λ _ => h2.2.2)⟩
+          simp only [Bool.not_true, nonBotMergeTypes, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hNb
+          exact hLo.2.1 rfl (h1.1 hNb.1) (h2.1 hNb.2)
+    have hSelBound {T : Type 2} {m' : Nat} {value : Pure m'} {captured context bounds : NatBindings CompilerTyp}
+        {absent : T} {use : (iv : CompilerTyp.MemberInterval) → Rec.Outcome T}
+        {alternatives : Option ((first : Rec.Outcome T) → (rest : Unit → Rec.Outcome T) → Rec.Outcome T)}
+        (P : (outcome : Rec.Outcome T) → Prop)
+        (hCtx : allEntries (λ typ => safe false typ ∧ nonBot typ = true) context)
+        (hBnd : allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds)
+        (hSelfSafe : safe false ⟨m', .TOnlySelection value, captured⟩)
+        (hOut : P .outOfFuel) (hAbs : nonBot ⟨m', .TOnlySelection value, captured⟩ = true → P (.yield absent))
+        (hAlt : ∀ {merge}, alternatives = some merge → ∀ {a b}, P a → P (b ()) → P (merge a b))
+        (hUseTrue : ∀ {iv}, nonBot ⟨m', .TOnlySelection value, captured⟩ = true →
+          safe false iv.2 → nonBot iv.2 = true → (safe true ⟨m', .TOnlySelection value, captured⟩ → safe true iv.2) →
+          P (use iv))
+        (hUseFalse : ∀ {iv}, nonBot ⟨m', .TOnlySelection value, captured⟩ = false →
+          safe false iv.1 → nonBot iv.1 = false → safe false iv.2 → nonBot iv.2 = false →
+          P (use iv)) :
+        P (CompilerTyp.withSelection value captured context bounds absent use k alternatives) := by
+      cases hK : k with
+      | zero => unfold CompilerTyp.withSelection; exact hOut
+      | succ k' =>
+        have ih' : NoBotSoundAt k' := ihAll k' (by omega)
+        unfold CompilerTyp.withSelection
+        dsimp only
+        have hReadSafe {owner : CompilerTyp} {cands : NatBindings CompilerTyp}
+            (hCands : allEntries (λ typ => safe false typ ∧ nonBot typ = true) cands)
+            (hOwnerS : safe false owner) (hOwnerNb : nonBot owner = true)
+            (hSelNb : nonBot ⟨m', .TOnlySelection value, captured⟩ = true) :
+            P (withResult (CompilerTyp.memberBounds owner context cands k') absent use) := by
+          unfold withResult
+          cases hMb : CompilerTyp.memberBounds owner context cands k' with
+          | outOfFuel => exact hOut
+          | yield res =>
+            cases res with
+            | none => exact hAbs hSelNb
+            | some iv =>
+              have hGood := (ih'.memberBounds hCtx hCands hOwnerS).1 hMb
+              unfold goodInterval at hGood; simp only [hOwnerNb, ↓reduceIte] at hGood
+              exact hUseTrue hSelNb (safeTrueFalse _ hGood.2.2) (safeTrueNonBot _ hGood.2.2) (λ _ => hGood.2.2)
+        have hInheritSafe {owner : CompilerTyp}
+            (hOwnerS : safe false owner) (hOwnerNb : nonBot owner = true)
+            (hSelNb : nonBot ⟨m', .TOnlySelection value, captured⟩ = true) :
+            P (match (generalizing := false) bounds, alternatives with
+              | .set _ _ _, some merge =>
+                merge (withResult (CompilerTyp.memberBounds owner context .empty k') absent use)
+                  (λ _ => withResult (CompilerTyp.memberBounds owner context bounds k') absent use)
+              | _, _ => withResult (CompilerTyp.memberBounds owner context bounds k') absent use) := by
+          cases bounds with
+          | empty => exact hReadSafe trivial hOwnerS hOwnerNb hSelNb
+          | set _ _ _ =>
+            cases alternatives with
+            | none => exact hReadSafe hBnd hOwnerS hOwnerNb hSelNb
+            | some merge => exact hAlt rfl (hReadSafe trivial hOwnerS hOwnerNb hSelNb) (hReadSafe hBnd hOwnerS hOwnerNb hSelNb)
+        cases value with
+        | val val =>
+          cases val with
+          | onlyTypeDef body =>
+            rw [safe] at hSelfSafe
+            have hBodyTrue : safe true ⟨m', body, captured⟩ := hSelfSafe.1
+            have hMemTrue : safe true ⟨m', .TOnlyMember body body, captured⟩ := by
+              rw [safe]; exact ⟨⟨hBodyTrue, hBodyTrue⟩, hSelfSafe.2⟩
+            have hSelNb : nonBot ⟨m', .TOnlySelection (.val (.onlyTypeDef body)), captured⟩ = true := by
+              rw [nonBot]; exact safeTrueNonBot _ hBodyTrue
+            exact hInheritSafe (safeTrueFalse _ hMemTrue) (by simp [nonBot]) hSelNb
+          | _ => exact hAbs (by simp [nonBot])
+        | ref carrier under =>
+          dsimp only
+          cases hCap : captured under.sourceIndex.down with
+          | none =>
+            have hSelNb : nonBot ⟨m', .TOnlySelection (.ref carrier under), captured⟩ = true := by
+              rw [nonBot]; split
+              · next _ _ _ _ hCap2 => rw [hCap] at hCap2; cases hCap2
+              · rfl
+            cases hGet : context under.sourceIndex.down with
+            | none => exact hAbs hSelNb
+            | some typ =>
+              have hTyp := allEntriesGet hCtx hGet
+              exact hInheritSafe hTyp.1 hTyp.2 hSelNb
+          | some cap =>
+            rw [safe] at hSelfSafe
+            have hCapCase := safeCapsGet hSelfSafe.2 hCap
+            unfold safeCapEntry at hCapCase
+            rcases hCapCase with ⟨hCapS, hCapNb⟩ | hExact
+            · have hSelNb : nonBot ⟨m', .TOnlySelection (.ref carrier under), captured⟩ = true := by
+                rw [nonBot]
+                split
+                · next m'' _ upper cCap hCap2 =>
+                  cases Option.some.inj (hCap.symm.trans hCap2)
+                  rw [safe] at hCapS
+                  exact safeTrueNonBot _ hCapS.1.2
+                · rfl
+              exact hReadSafe trivial hCapS hCapNb hSelNb
+            · rcases cap with ⟨m'', cVal, cCap⟩
+              cases cVal with
+              | TOnlyMember lower upper =>
+                dsimp only at hExact
+                rcases hExact with ⟨hEqVal, hUpS⟩
+                cases hEqVal
+                dsimp only
+                unfold withResult
+                cases hMb : CompilerTyp.memberBounds ⟨m'', .TOnlyMember lower lower, cCap⟩ context .empty k' with
+                | outOfFuel => exact hOut
+                | yield res =>
+                  have hEq := memberBoundsExactEmpty hMb
+                  subst res
+                  cases hNb : nonBot ⟨m'', lower, cCap⟩ with
+                    | true =>
+                      have hSelNb : nonBot ⟨m', .TOnlySelection (.ref carrier under), captured⟩ = true := by
+                        rw [nonBot]
+                        split
+                        · next _ _ _ _ hCap2 => cases Option.some.inj (hCap.symm.trans hCap2); exact hNb
+                        · next hNe => exact (hNe _ _ _ _ hCap).elim
+                      exact hUseTrue hSelNb hUpS hNb (λ hTrue => by
+                        rw [safe] at hTrue; have hT := hTrue.1
+                        split at hT
+                        · next _ _ _ _ hCap2 => cases Option.some.inj (hCap.symm.trans hCap2); exact hT
+                        · next hNe => exact (hNe _ _ _ _ hCap).elim)
+                    | false =>
+                      have hSelNb : nonBot ⟨m', .TOnlySelection (.ref carrier under), captured⟩ = false := by
+                        rw [nonBot]
+                        split
+                        · next _ _ _ _ hCap2 => cases Option.some.inj (hCap.symm.trans hCap2); exact hNb
+                        · next hNe => exact (hNe _ _ _ _ hCap).elim
+                      exact hUseFalse hSelNb hUpS hNb hUpS hNb
+              | _ => cases hExact
+    have mbS : ∀ {self context bounds nested},
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        safe nested self →
+        (∀ {iv}, CompilerTyp.memberBounds self context bounds (k + 1) = .yield (some iv) → goodInterval nested self iv) ∧
+        (nonBot self = false → CompilerTyp.memberBounds self context bounds (k + 1) ≠ .yield none) := by
+      intro self context bounds nested hCtx hBnd hSafe
+      have hSafeF : safe false self := by
+        cases nested with
+        | false => exact hSafe
+        | true => exact safeTrueFalse _ hSafe
+      let direct :=
+        match self.value with
+        | .TOnlySelection value =>
+          CompilerTyp.withSelection value self.captured context bounds none
+            (λ iv => CompilerTyp.memberBounds iv.2 context bounds k) k
+        | .TAnd left right =>
+          mergeResults false (mergeIv false) (CompilerTyp.memberBounds { self with value := left } context bounds k)
+            (λ _ => CompilerTyp.memberBounds { self with value := right } context bounds k)
+        | .TOr left right =>
+          mergeResults true (mergeIv true) (CompilerTyp.memberBounds { self with value := left } context bounds k)
+            (λ _ => CompilerTyp.memberBounds { self with value := right } context bounds k)
+        | _ => .yield (CompilerTyp.declaredMember self)
+      have hDirect :
+          (∀ {iv}, direct = .yield (some iv) → goodInterval nested self iv) ∧
+          (nonBot self = false → direct ≠ .yield none) := by
+        dsimp only [direct]
+        rcases self with ⟨m', val, cap⟩
+        cases val with
+        | TBot =>
+          constructor
+          · intro iv h
+            cases Option.some.inj (Rec.Outcome.yield.inj h)
+            rw [safe] at hSafe
+            cases nested with
+            | true => cases hSafe.1
+            | false =>
+              unfold goodInterval
+              simp only [nonBot, Bool.false_eq_true, ↓reduceIte]
+              exact ⟨rfl, by simp only [safe]; exact ⟨trivial, hSafe.2⟩⟩
+          · intro _ h; cases Rec.Outcome.yield.inj h
+        | TOnlyMember lower upper =>
+          constructor
+          · intro iv h
+            cases Option.some.inj (Rec.Outcome.yield.inj h)
+            rw [safe] at hSafe
+            unfold goodInterval
+            cases nested with
+            | true => exact hSafe.1
+            | false =>
+              have hNb : nonBot ⟨m', .TOnlyMember lower upper, cap⟩ = true := by simp [nonBot]
+              simp only [hNb, ↓reduceIte]
+              exact ⟨hSafe.1.1.1, hSafe.1.1.2, hSafe.1.2⟩
+          · intro hNb; simp [nonBot] at hNb
+        | TAnd left right =>
+          rw [safe] at hSafe
+          have hL := ih.memberBounds hCtx hBnd hSafe.1.1
+          have hR := ih.memberBounds hCtx hBnd hSafe.1.2
+          constructor
+          · intro iv h
+            dsimp only at h
+            unfold mergeResults at h
+            cases hML : CompilerTyp.memberBounds ⟨m', left, cap⟩ context bounds k with
+            | outOfFuel =>
+              rw [hML] at h
+              cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+              | outOfFuel => rw [hMR] at h; cases h
+              | yield r => rw [hMR] at h; cases r <;> cases h
+            | yield l =>
+              rw [hML] at h
+              cases l with
+              | none =>
+                have hGr := hR.1 h
+                unfold goodInterval at hGr ⊢
+                cases nested with
+                | true => exact hGr
+                | false =>
+                  have hNbL : nonBot ⟨m', left, cap⟩ = true := by
+                    cases hN : nonBot ⟨m', left, cap⟩ with
+                    | true => rfl
+                    | false => exact (hL.2 hN hML).elim
+                  have hEq : nonBot ⟨m', .TAnd left right, cap⟩ = nonBot ⟨m', right, cap⟩ := by
+                    rw [nonBot, hNbL, Bool.true_and]
+                  simpa only [hEq] using hGr
+              | some ivL =>
+                cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+                | outOfFuel => rw [hMR] at h; cases h
+                | yield r =>
+                  rw [hMR] at h
+                  cases r with
+                  | none =>
+                    cases Option.some.inj (Rec.Outcome.yield.inj h)
+                    have hGl := hL.1 hML
+                    unfold goodInterval at hGl ⊢
+                    cases nested with
+                    | true => exact hGl
+                    | false =>
+                      have hNbR : nonBot ⟨m', right, cap⟩ = true := by
+                        cases hN : nonBot ⟨m', right, cap⟩ with
+                        | true => rfl
+                        | false => exact (hR.2 hN hMR).elim
+                      have hEq : nonBot ⟨m', .TAnd left right, cap⟩ = nonBot ⟨m', left, cap⟩ := by
+                        rw [nonBot, hNbR, Bool.and_true]
+                      simpa only [hEq] using hGl
+                  | some ivR =>
+                    cases Option.some.inj (Rec.Outcome.yield.inj h)
+                    have hGl := hL.1 hML
+                    have hGr := hR.1 hMR
+                    unfold goodInterval at hGl hGr ⊢
+                    cases nested with
+                    | true => exact (hMergeIv false).1 hGl hGr
+                    | false =>
+                      cases hNbL : nonBot ⟨m', left, cap⟩ with
+                      | false =>
+                        simp only [hNbL, Bool.false_eq_true, ↓reduceIte] at hGl
+                        have hNb : nonBot ⟨m', .TAnd left right, cap⟩ = false := by
+                          rw [nonBot, hNbL, Bool.false_and]
+                        simp only [hNb, Bool.false_eq_true, ↓reduceIte, mergeIv, hGl.1]
+                        exact ⟨trivial, hGl.2⟩
+                      | true =>
+                        simp only [hNbL, ↓reduceIte] at hGl
+                        cases hNbR : nonBot ⟨m', right, cap⟩ with
+                        | false =>
+                          simp only [hNbR, Bool.false_eq_true, ↓reduceIte] at hGr
+                          have hNb : nonBot ⟨m', .TAnd left right, cap⟩ = false := by
+                            rw [nonBot, hNbR, Bool.and_false]
+                          simp only [hNb, Bool.false_eq_true, ↓reduceIte, mergeIv, notBotIv hGl.2.2, hGr.1]
+                          exact ⟨trivial, hGr.2⟩
+                        | true =>
+                          simp only [hNbR, ↓reduceIte] at hGr
+                          have hNb : nonBot ⟨m', .TAnd left right, cap⟩ = true := by
+                            rw [nonBot, hNbL, hNbR]; rfl
+                          simp only [hNb, ↓reduceIte]
+                          exact (hMergeIv false).2 hGl hGr
+          · intro hNb hNone
+            rw [nonBot, Bool.and_eq_false_iff] at hNb
+            dsimp only at hNone
+            unfold mergeResults at hNone
+            cases hML : CompilerTyp.memberBounds ⟨m', left, cap⟩ context bounds k with
+            | outOfFuel =>
+              rw [hML] at hNone
+              cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+              | outOfFuel => rw [hMR] at hNone; cases hNone
+              | yield r => rw [hMR] at hNone; cases r <;> cases hNone
+            | yield l =>
+              rw [hML] at hNone
+              cases l with
+              | none =>
+                rcases hNb with hL0 | hR0
+                · exact hL.2 hL0 hML
+                · exact hR.2 hR0 hNone
+              | some _ =>
+                cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+                | outOfFuel => rw [hMR] at hNone; cases hNone
+                | yield r => rw [hMR] at hNone; cases r <;> cases hNone
+        | TOr left right =>
+          rw [safe] at hSafe hSafeF
+          have hL := ih.memberBounds hCtx hBnd hSafeF.1.1
+          have hR := ih.memberBounds hCtx hBnd hSafeF.1.2
+          constructor
+          · intro iv h
+            dsimp only at h
+            unfold mergeResults at h
+            cases hML : CompilerTyp.memberBounds ⟨m', left, cap⟩ context bounds k with
+            | outOfFuel =>
+              rw [hML] at h
+              cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+              | outOfFuel => rw [hMR] at h; cases h
+              | yield r => rw [hMR] at h; cases r <;> cases h
+            | yield l =>
+              rw [hML] at h
+              cases l with
+              | none => cases h
+              | some ivL =>
+                cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+                | outOfFuel => rw [hMR] at h; cases h
+                | yield r =>
+                  rw [hMR] at h
+                  cases r with
+                  | none => cases h
+                  | some ivR =>
+                    cases Option.some.inj (Rec.Outcome.yield.inj h)
+                    cases nested with
+                    | false =>
+                      have hGl := hL.1 hML
+                      have hGr := hR.1 hMR
+                      unfold goodInterval at hGl hGr ⊢
+                      cases hNbL : nonBot ⟨m', left, cap⟩ with
+                      | false =>
+                        simp only [hNbL, Bool.false_eq_true, ↓reduceIte] at hGl
+                        have hEq : nonBot ⟨m', .TOr left right, cap⟩ = nonBot ⟨m', right, cap⟩ := by
+                          rw [nonBot, hNbL, Bool.false_or]
+                        simp only [hEq, mergeIv, hGl.1, ↓reduceIte]
+                        exact hGr
+                      | true =>
+                        simp only [hNbL, ↓reduceIte] at hGl
+                        have hNb : nonBot ⟨m', .TOr left right, cap⟩ = true := by
+                          rw [nonBot, hNbL, Bool.true_or]
+                        simp only [hNb, ↓reduceIte]
+                        cases hNbR : nonBot ⟨m', right, cap⟩ with
+                        | false =>
+                          simp only [hNbR, Bool.false_eq_true, ↓reduceIte] at hGr
+                          simp only [mergeIv, notBotIv hGl.2.2, Bool.false_eq_true, ↓reduceIte, hGr.1]
+                          exact hGl
+                        | true =>
+                          simp only [hNbR, ↓reduceIte] at hGr
+                          exact (hMergeIv true).2 hGl hGr
+                    | true =>
+                      rcases hSafe.1 with ⟨hOrNb, hLT, hRT, _, _⟩
+                      cases hNbL : nonBot ⟨m', left, cap⟩ with
+                      | true =>
+                        have hGl := (ih.memberBounds hCtx hBnd (hLT hNbL)).1 hML
+                        cases hNbR : nonBot ⟨m', right, cap⟩ with
+                        | true =>
+                          have hGr := (ih.memberBounds hCtx hBnd (hRT hNbR)).1 hMR
+                          exact (hMergeIv true).1 hGl hGr
+                        | false =>
+                          have hGr := hR.1 hMR
+                          unfold goodInterval at hGl hGr ⊢
+                          simp only [hNbR, Bool.false_eq_true, ↓reduceIte] at hGr
+                          simp only [mergeIv, notBotIv hGl.2, Bool.false_eq_true, ↓reduceIte, hGr.1]
+                          exact hGl
+                      | false =>
+                        have hNbR : nonBot ⟨m', right, cap⟩ = true := by
+                          rcases hOrNb with h1 | h2
+                          · rw [hNbL] at h1; cases h1
+                          · exact h2
+                        have hGr := (ih.memberBounds hCtx hBnd (hRT hNbR)).1 hMR
+                        have hGl := hL.1 hML
+                        unfold goodInterval at hGl hGr ⊢
+                        simp only [hNbL, Bool.false_eq_true, ↓reduceIte] at hGl
+                        simp only [mergeIv, hGl.1, ↓reduceIte]
+                        exact hGr
+          · intro hNb hNone
+            rw [nonBot, Bool.or_eq_false_iff] at hNb
+            dsimp only at hNone
+            unfold mergeResults at hNone
+            cases hML : CompilerTyp.memberBounds ⟨m', left, cap⟩ context bounds k with
+            | outOfFuel =>
+              rw [hML] at hNone
+              cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+              | outOfFuel => rw [hMR] at hNone; cases hNone
+              | yield r =>
+                rw [hMR] at hNone
+                cases r with
+                | some _ => cases hNone
+                | none => exact hR.2 hNb.2 hMR
+            | yield l =>
+              rw [hML] at hNone
+              cases l with
+              | none => exact hL.2 hNb.1 hML
+              | some _ =>
+                cases hMR : CompilerTyp.memberBounds ⟨m', right, cap⟩ context bounds k with
+                | outOfFuel => rw [hMR] at hNone; cases hNone
+                | yield r =>
+                  rw [hMR] at hNone
+                  cases r with
+                  | none => exact hR.2 hNb.2 hMR
+                  | some _ => cases hNone
+        | TOnlySelection pure =>
+          refine hSelBound
+            (λ res => (∀ {iv}, res = .yield (some iv) → goodInterval nested ⟨m', .TOnlySelection pure, cap⟩ iv) ∧
+              (nonBot ⟨m', .TOnlySelection pure, cap⟩ = false → res ≠ .yield none))
+            hCtx hBnd hSafeF
+            ⟨λ {_} h => (by cases h), λ _ h => (by cases h)⟩
+            (λ hNb => ⟨λ {_} h => (by cases Rec.Outcome.yield.inj h), λ hF _ => by rw [hNb] at hF; cases hF⟩)
+            (λ h => by cases h)
+            (λ hNb hUpS hUpNb hUpT =>
+              ⟨λ {_} hRes => by
+                cases nested with
+                | true => exact (ih.memberBounds hCtx hBnd (hUpT hSafe)).1 hRes
+                | false =>
+                  have hG := (ih.memberBounds hCtx hBnd hUpS).1 hRes
+                  unfold goodInterval at hG ⊢
+                  simp only [hNb, hUpNb, ↓reduceIte] at hG ⊢
+                  exact hG,
+                λ hF _ => by rw [hNb] at hF; cases hF⟩)
+            (λ hNb _ _ hUpS hUpNb =>
+              ⟨λ {_} hRes => by
+                cases nested with
+                | true => have := safeTrueNonBot _ hSafe; rw [hNb] at this; cases this
+                | false =>
+                  have hG := (ih.memberBounds hCtx hBnd hUpS).1 hRes
+                  unfold goodInterval at hG ⊢
+                  simp only [hNb, hUpNb, Bool.false_eq_true, ↓reduceIte] at hG ⊢
+                  exact hG,
+                λ _ => (ih.memberBounds hCtx hBnd hUpS).2 hUpNb⟩)
+        | _ =>
+          constructor
+          · intro iv h; cases Rec.Outcome.yield.inj h
+          · intro hNb; simp [nonBot] at hNb
+      let via := CompilerTyp.viaBounds context bounds none (mergeResults false (mergeIv false))
+        (λ lower upper remaining =>
+          andThen (CompilerTyp.memberBounds upper context remaining k) (λ value =>
+            (CompilerTyp.subtypeWith self lower context remaining remaining k).map (λ accepted =>
+              if accepted.down then some value else none))) k false bounds
+      have hViaRes : ∀ {iv}, via = .yield (some iv) → safe true iv.1 ∧ safe true iv.2 := by
+        refine ih.viaBounds
+          (λ (res : Rec.Outcome (Option CompilerTyp.MemberInterval)) =>
+            ∀ {iv}, res = .yield (some iv) → safe true iv.1 ∧ safe true iv.2)
+          hCtx hBnd hBnd (λ {_} h => by cases h) (λ {_} h => by cases Rec.Outcome.yield.inj h)
+          (λ {first rest} hF hR {_} hM => by
+            unfold mergeResults at hM
+            cases h1 : first with
+            | outOfFuel =>
+              rw [h1] at hM
+              cases h2 : rest () with
+              | outOfFuel => rw [h2] at hM; cases hM
+              | yield r => rw [h2] at hM; cases r <;> cases hM
+            | yield l =>
+              rw [h1] at hM
+              cases l with
+              | none => exact hR hM
+              | some ivL =>
+                cases h2 : rest () with
+                | outOfFuel => rw [h2] at hM; cases hM
+                | yield r =>
+                  rw [h2] at hM
+                  cases r with
+                  | none => cases Option.some.inj (Rec.Outcome.yield.inj hM); exact hF h1
+                  | some ivR => cases Option.some.inj (Rec.Outcome.yield.inj hM); exact (hMergeIv false).1 (hF h1) (hR h2))
+          (λ {lo hi rem} hRem _ _ hUpT {_} hUse => by
+            unfold andThen withResult at hUse
+            cases hMb : CompilerTyp.memberBounds hi context rem k with
+            | outOfFuel => rw [hMb] at hUse; cases hUse
+            | yield res =>
+              rw [hMb] at hUse
+              cases res with
+              | none => cases Rec.Outcome.yield.inj hUse
+              | some ivU =>
+                dsimp only [Rec.Outcome.flatMap, Option.elim] at hUse
+                cases hSub : CompilerTyp.subtypeWith self lo context rem rem k with
+                | outOfFuel => rw [hSub] at hUse; cases hUse
+                | yield acc =>
+                  rw [hSub] at hUse
+                  dsimp only [Rec.Outcome.map] at hUse
+                  cases hAcc : acc.down with
+                  | false =>
+                    simp only [hAcc, Bool.false_eq_true, ↓reduceIte] at hUse
+                    cases Rec.Outcome.yield.inj hUse
+                  | true =>
+                    simp only [hAcc, ↓reduceIte] at hUse
+                    cases Option.some.inj (Rec.Outcome.yield.inj hUse)
+                    exact (ih.memberBounds hCtx hRem hUpT).1 hMb)
+      have hMbSucc : CompilerTyp.memberBounds self context bounds (k + 1) =
+          (CompilerTyp.viaBounds context bounds (⟨false⟩ : CompilerTyp.Subtyping) (CompilerTyp.combine ⟨true⟩)
+            (λ _ upper _ => (CompilerTyp.memberBounds upper context .empty k).map (λ result => ⟨result.isSome⟩))
+            k (declared := true)).flatMap (λ mayInherit =>
+            if !mayInherit.down then direct else mergeResults false (mergeIv false) direct (λ _ => via)) := by
+        dsimp only [direct, via, mergeIv]
+        unfold CompilerTyp.memberBounds
+        conv => lhs; unfold CompilerTyp.project
+        simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+        rfl
+      rw [hMbSucc]
+      dsimp only [Rec.Outcome.flatMap]
+      split
+      · next mayInherit _ =>
+        cases mayInherit.down with
+        | false =>
+          simp only [Bool.not_false, ↓reduceIte]
+          exact hDirect
+        | true =>
+          simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          constructor
+          · intro iv h
+            unfold mergeResults at h
+            cases hD : direct with
+            | outOfFuel =>
+              rw [hD] at h
+              cases hV : via with
+              | outOfFuel => rw [hV] at h; cases h
+              | yield r => rw [hV] at h; cases r <;> cases h
+            | yield d =>
+              rw [hD] at h
+              cases d with
+              | none =>
+                have hV := hViaRes h
+                unfold goodInterval
+                cases nested with
+                | true => exact hV
+                | false =>
+                  have hNb : nonBot self = true := by
+                    cases hN : nonBot self with
+                    | true => rfl
+                    | false => exact (hDirect.2 hN hD).elim
+                  simp only [hNb, ↓reduceIte]
+                  exact ⟨λ _ => hV.1, safeTrueFalse _ hV.1, hV.2⟩
+              | some ivD =>
+                cases hV : via with
+                | outOfFuel => rw [hV] at h; cases h
+                | yield v =>
+                  rw [hV] at h
+                  cases v with
+                  | none => cases Option.some.inj (Rec.Outcome.yield.inj h); exact hDirect.1 hD
+                  | some ivV =>
+                    cases Option.some.inj (Rec.Outcome.yield.inj h)
+                    have hGD := hDirect.1 hD
+                    have hGV := hViaRes hV
+                    unfold goodInterval at hGD ⊢
+                    cases nested with
+                    | true => exact (hMergeIv false).1 hGD hGV
+                    | false =>
+                      cases hNb : nonBot self with
+                      | false =>
+                        simp only [hNb, Bool.false_eq_true, ↓reduceIte] at hGD ⊢
+                        simp only [mergeIv, hGD.1, Bool.false_eq_true, ↓reduceIte]
+                        exact ⟨trivial, hGD.2⟩
+                      | true =>
+                        simp only [hNb, ↓reduceIte] at hGD ⊢
+                        exact (hMergeIv false).2 hGD ⟨λ _ => hGV.1, safeTrueFalse _ hGV.1, hGV.2⟩
+          · intro hNb hNone
+            unfold mergeResults at hNone
+            cases hD : direct with
+            | outOfFuel =>
+              rw [hD] at hNone
+              cases hV : via with
+              | outOfFuel => rw [hV] at hNone; cases hNone
+              | yield r => rw [hV] at hNone; cases r <;> cases hNone
+            | yield d =>
+              rw [hD] at hNone
+              cases d with
+              | none => exact hDirect.2 hNb hD
+              | some _ =>
+                cases hV : via with
+                | outOfFuel => rw [hV] at hNone; cases hNone
+                | yield r => rw [hV] at hNone; cases r <;> cases hNone
+      · exact ⟨λ {_} h => (by cases h), λ _ h => (by cases h)⟩
+    have splitS : ∀ {self context bounds union check},
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        safe false self → nonBot self = union →
+        (∀ {left right}, safe false left → safe false right →
+          (nonBot left = union ∨ nonBot right = union) → check left right ≠ .yield ⟨true⟩) →
+        CompilerTyp.splitLattice self context bounds union check (k + 1) ≠ .yield ⟨true⟩ := by
+      intro self context bounds union check hCtx hBnd hSafe hNb hCheck
+      rcases self with ⟨m', val, cap⟩
+      unfold CompilerTyp.splitLattice
+      dsimp only
+      have hSplit (headUnion : Bool) (left right : Typ m')
+          (hL : safe false ⟨m', left, cap⟩) (hR : safe false ⟨m', right, cap⟩)
+          (hEq : (if headUnion then nonBot ⟨m', left, cap⟩ || nonBot ⟨m', right, cap⟩
+            else nonBot ⟨m', left, cap⟩ && nonBot ⟨m', right, cap⟩) = union) :
+          (if union == headUnion then check ⟨m', left, cap⟩ ⟨m', right, cap⟩
+            else CompilerTyp.combine ⟨true⟩
+              (CompilerTyp.splitLattice ⟨m', left, cap⟩ context bounds union
+                (λ first second => check (CompilerTyp.mergeTypes headUnion first ⟨m', right, cap⟩)
+                  (CompilerTyp.mergeTypes headUnion second ⟨m', right, cap⟩)) k)
+              (λ _ => CompilerTyp.splitLattice ⟨m', right, cap⟩ context bounds union
+                (λ first second => check (CompilerTyp.mergeTypes headUnion first ⟨m', left, cap⟩)
+                  (CompilerTyp.mergeTypes headUnion second ⟨m', left, cap⟩)) k)) ≠ .yield ⟨true⟩ := by
+        cases headUnion <;> cases union <;> simp only [↓reduceIte, Bool.false_eq_true] at hEq ⊢
+        · rw [Bool.and_eq_false_iff] at hEq
+          exact hCheck hL hR hEq
+        · rw [Bool.and_eq_true] at hEq
+          refine combineNotTrue (rest := λ _ => _)
+            (ih.splitLattice hCtx hBnd hL hEq.1 (λ hF hS hOr => hCheck (safeMergeTypes (union := false) hF hR).1 (safeMergeTypes (union := false) hS hR).1 ?_))
+            (ih.splitLattice hCtx hBnd hR hEq.2 (λ hF hS hOr => hCheck (safeMergeTypes (union := false) hF hL).1 (safeMergeTypes (union := false) hS hL).1 ?_))
+          · rcases hOr with h1 | h2
+            · exact .inl (by rw [nonBotMergeTypes, h1, hEq.2]; rfl)
+            · exact .inr (by rw [nonBotMergeTypes, h2, hEq.2]; rfl)
+          · rcases hOr with h1 | h2
+            · exact .inl (by rw [nonBotMergeTypes, h1, hEq.1]; rfl)
+            · exact .inr (by rw [nonBotMergeTypes, h2, hEq.1]; rfl)
+        · rw [Bool.or_eq_false_iff] at hEq
+          refine combineNotTrue (rest := λ _ => _)
+            (ih.splitLattice hCtx hBnd hL hEq.1 (λ hF hS hOr => hCheck (safeMergeTypes (union := true) hF hR).1 (safeMergeTypes (union := true) hS hR).1 ?_))
+            (ih.splitLattice hCtx hBnd hR hEq.2 (λ hF hS hOr => hCheck (safeMergeTypes (union := true) hF hL).1 (safeMergeTypes (union := true) hS hL).1 ?_))
+          · rcases hOr with h1 | h2
+            · exact .inl (by rw [nonBotMergeTypes, h1, hEq.2]; rfl)
+            · exact .inr (by rw [nonBotMergeTypes, h2, hEq.2]; rfl)
+          · rcases hOr with h1 | h2
+            · exact .inl (by rw [nonBotMergeTypes, h1, hEq.1]; rfl)
+            · exact .inr (by rw [nonBotMergeTypes, h2, hEq.1]; rfl)
+        · rw [Bool.or_eq_true] at hEq
+          exact hCheck hL hR hEq
+      cases val with
+      | TOr left right =>
+        rw [safe] at hSafe
+        rw [nonBot] at hNb
+        exact hSplit true left right hSafe.1.1 hSafe.1.2 hNb
+      | TAnd left right =>
+        rw [safe] at hSafe
+        rw [nonBot] at hNb
+        exact hSplit false left right hSafe.1.1 hSafe.1.2 hNb
+      | TOnlySelection pure =>
+        exact hSelBound (λ res => res ≠ .yield (⟨true⟩ : CompilerTyp.Subtyping)) hCtx hBnd hSafe
+          (λ h => by cases h) (λ _ h => by cases h)
+          (λ {_} hEq {_ _} hA hB => by cases Option.some.inj hEq; exact combineNotTrue hA hB)
+          (λ hT hUpS hUpNb _ => by
+            cases union with
+            | false => rw [hT] at hNb; cases hNb
+            | true => exact ih.splitLattice hCtx hBnd hUpS hUpNb hCheck)
+          (λ hF hLoS hLoNb _ _ => by
+            cases union with
+            | true => rw [hF] at hNb; cases hNb
+            | false => exact ih.splitLattice hCtx hBnd hLoS hLoNb hCheck)
+      | _ => intro h; cases h
+    have subS : ∀ {left right context scope bounds},
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) bounds →
+        safe false left → nonBot left = true →
+        (right.value = .TBot ∨ safe false right) → nonBot right = false →
+        CompilerTyp.subtypeWith left right context scope bounds (k + 1) ≠ .yield ⟨true⟩ := by
+      intro left right context scope bounds hCtx hBnd hLS hLNb hRS hRNb
+      unfold CompilerTyp.subtypeWith
+      dsimp only
+      have hLeftSide :
+          (match left.value, true with
+            | .TAnd l r, true
+            | .TOr l r, false =>
+              CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)
+                (CompilerTyp.subtypeWith { left with value := l } right context scope bounds k) (λ _ =>
+                CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)
+                  (CompilerTyp.subtypeWith { left with value := r } right context scope bounds k) (λ _ =>
+                  CompilerTyp.splitLattice left context bounds true
+                    (λ a b => CompilerTyp.combine (⟨false⟩ : CompilerTyp.Subtyping)
+                      (CompilerTyp.subtypeWith a right context scope bounds k)
+                      (λ _ => CompilerTyp.subtypeWith b right context scope bounds k)) k))
+            | .TOnlySelection value, _ =>
+              CompilerTyp.withSelection value left.captured context bounds (⟨false⟩ : CompilerTyp.Subtyping)
+                (λ (_, bound) => CompilerTyp.subtypeWith bound right context scope bounds k) k
+                (some (CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)))
+            | _, _ => .yield (⟨false⟩ : CompilerTyp.Subtyping)) ≠ .yield ⟨true⟩ := by
+        rcases left with ⟨lm, lval, lcap⟩
+        cases lval with
+        | TAnd l r =>
+          have hLS' := hLS
+          rw [safe] at hLS'
+          have hLNb' := hLNb
+          rw [nonBot, Bool.and_eq_true] at hLNb'
+          exact combineNotTrue (ih.subtypeWith hCtx hBnd hLS'.1.1 hLNb'.1 hRS hRNb)
+            (combineNotTrue (ih.subtypeWith hCtx hBnd hLS'.1.2 hLNb'.2 hRS hRNb)
+              (ih.splitLattice hCtx hBnd hLS hLNb
+                (λ hA hB hOr => combineNotTrueFalse (by
+                  rcases hOr with h1 | h2
+                  · exact .inl (ih.subtypeWith hCtx hBnd hA h1 hRS hRNb)
+                  · exact .inr (ih.subtypeWith hCtx hBnd hB h2 hRS hRNb)))))
+        | TOnlySelection pure =>
+          exact hSelBound (λ res => res ≠ .yield (⟨true⟩ : CompilerTyp.Subtyping)) hCtx hBnd hLS
+            (λ h => by cases h) (λ _ h => by cases h)
+            (λ {_} hEq {_ _} hA hB => by cases Option.some.inj hEq; exact combineNotTrue hA hB)
+            (λ _ hUpS hUpNb _ => ih.subtypeWith hCtx hBnd hUpS hUpNb hRS hRNb)
+            (λ hF _ _ _ _ => by rw [hF] at hLNb; cases hLNb)
+        | _ => intro h; cases h
+      have hRightSide :
+          (match right.value, false with
+            | .TAnd l r, true
+            | .TOr l r, false =>
+              CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)
+                (CompilerTyp.subtypeWith left { right with value := l } context scope bounds k) (λ _ =>
+                CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)
+                  (CompilerTyp.subtypeWith left { right with value := r } context scope bounds k) (λ _ =>
+                  CompilerTyp.splitLattice right context bounds false
+                    (λ a b => CompilerTyp.combine (⟨false⟩ : CompilerTyp.Subtyping)
+                      (CompilerTyp.subtypeWith left a context scope bounds k)
+                      (λ _ => CompilerTyp.subtypeWith left b context scope bounds k)) k))
+            | .TOnlySelection value, _ =>
+              CompilerTyp.withSelection value right.captured context bounds (⟨false⟩ : CompilerTyp.Subtyping)
+                (λ (lower, _) => CompilerTyp.subtypeWith left lower context scope bounds k) k
+                (some (CompilerTyp.combine (⟨true⟩ : CompilerTyp.Subtyping)))
+            | _, _ => .yield (⟨false⟩ : CompilerTyp.Subtyping)) ≠ .yield ⟨true⟩ := by
+        rcases right with ⟨rm, rval, rcap⟩
+        cases rval with
+        | TOr l r =>
+          rcases hRS with hBot | hRS'
+          · cases hBot
+          · have hRS'' := hRS'
+            rw [safe] at hRS''
+            have hRNb' := hRNb
+            rw [nonBot, Bool.or_eq_false_iff] at hRNb'
+            exact combineNotTrue (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS''.1.1) hRNb'.1)
+              (combineNotTrue (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS''.1.2) hRNb'.2)
+                (ih.splitLattice hCtx hBnd hRS' hRNb
+                  (λ hA hB hOr => combineNotTrueFalse (by
+                    rcases hOr with h1 | h2
+                    · exact .inl (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hA) h1)
+                    · exact .inr (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hB) h2)))))
+        | TOnlySelection pure =>
+          rcases hRS with hBot | hRS'
+          · cases hBot
+          · exact hSelBound (λ res => res ≠ .yield (⟨true⟩ : CompilerTyp.Subtyping)) hCtx hBnd hRS'
+              (λ h => by cases h) (λ _ h => by cases h)
+              (λ {_} hEq {_ _} hA hB => by cases Option.some.inj hEq; exact combineNotTrue hA hB)
+              (λ hT _ _ _ => by rw [hT] at hRNb; cases hRNb)
+              (λ _ hLoS hLoNb _ _ => ih.subtypeWith hCtx hBnd hLS hLNb (.inr hLoS) hLoNb)
+        | _ => intro h; cases h
+      have hSides := combineNotTrue (rest := λ _ => _) hLeftSide hRightSide
+      refine combineNotTrue ?_ ?_
+      · rcases left with ⟨lm, lval, lcap⟩
+        rcases right with ⟨rm, rval, rcap⟩
+        cases lval with
+        | TBot => simp [nonBot] at hLNb
+        | TOr l r =>
+          cases rval with
+          | TTop => simp [nonBot] at hRNb
+          | _ =>
+            rw [safe] at hLS
+            rw [nonBot, Bool.or_eq_true] at hLNb
+            dsimp only
+            exact combineNotTrueFalse (by
+              rcases hLNb with h1 | h2
+              · exact .inl (ih.subtypeWith hCtx hBnd hLS.1.1 h1 hRS hRNb)
+              · exact .inr (ih.subtypeWith hCtx hBnd hLS.1.2 h2 hRS hRNb))
+        | TOnlySelection lhs =>
+          cases rval with
+          | TTop
+          | TLit
+          | TOnlyMember _ _
+          | TFn _ _ => simp [nonBot] at hRNb
+          | TAnd l r =>
+            rcases hRS with hBot | hRS'
+            · cases hBot
+            · rw [safe] at hRS'
+              rw [nonBot, Bool.and_eq_false_iff] at hRNb
+              dsimp only
+              exact combineNotTrueFalse (by
+                rcases hRNb with h1 | h2
+                · exact .inl (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS'.1.1) h1)
+                · exact .inr (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS'.1.2) h2))
+          | TOnlySelection rhs =>
+            cases lhs with
+            | ref _ l =>
+              cases rhs with
+              | ref _ r =>
+                have hCapNotNone : (rcap r.sourceIndex.down).isNone = false := by
+                  rw [nonBot] at hRNb
+                  split at hRNb
+                  · next _ _ _ _ hC => rw [hC]; rfl
+                  · cases hRNb
+                dsimp only
+                split
+                · next hCond =>
+                  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCond
+                  have hEq := eq_of_beq hCond.1.1.1
+                  rw [hEq, hCapNotNone] at hCond
+                  cases hCond.1.2
+                · exact hSides
+              | _ => exact hSides
+            | _ => cases rhs <;> exact hSides
+          | _ => exact hSides
+        | _ =>
+          cases rval with
+          | TTop
+          | TLit
+          | TOnlyMember _ _
+          | TFn _ _ => simp [nonBot] at hRNb
+          | TAnd l r =>
+            rcases hRS with hBot | hRS'
+            · cases hBot
+            · rw [safe] at hRS'
+              rw [nonBot, Bool.and_eq_false_iff] at hRNb
+              dsimp only
+              exact combineNotTrueFalse (by
+                rcases hRNb with h1 | h2
+                · exact .inl (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS'.1.1) h1)
+                · exact .inr (ih.subtypeWith hCtx hBnd hLS hLNb (.inr hRS'.1.2) h2))
+          | _ => exact hSides
+      · exact ih.viaBounds (λ res => res ≠ .yield (⟨true⟩ : CompilerTyp.Subtyping)) hCtx hBnd hBnd
+          (λ h => by cases h) (λ h => by cases h) (λ {_ _} hA hB => combineNotTrue hA hB)
+          (λ {lo hi _} hRem _ hLoF hHiT =>
+            combineNotTrueFalse (by
+              cases hNb : nonBot lo with
+              | false => exact .inl (ih.subtypeWith hCtx hRem hLS hLNb (.inr hLoF) hNb)
+              | true =>
+                have hMerge := safeMergeTypes (union := false) hLS (safeTrueFalse _ hHiT)
+                have hMergeNb : nonBot (CompilerTyp.mergeTypes false left hi) = true := by
+                  rw [nonBotMergeTypes, hLNb, safeTrueNonBot _ hHiT]; rfl
+                exact .inr (ih.subtypeWith hCtx hRem hMerge.1 hMergeNb hRS hRNb)))
+    have emS : ∀ {T : Type 2} {context remaining empty merge use declared lower upper}
+        (P : (outcome : Rec.Outcome T) → Prop),
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) context →
+        allEntries (λ typ => safe false typ ∧ nonBot typ = true) remaining →
+        P .outOfFuel → P (.yield empty) →
+        (∀ {first} {rest : Unit → Rec.Outcome T}, P first → P (rest ()) → P (merge first rest)) →
+        (∀ {l u}, (nonBot l = true → safe true l) → safe false l → safe true u → P (use l u remaining)) →
+        (nonBot lower = true → safe true lower) → safe false lower → safe true upper →
+        P (CompilerTyp.viaBounds.emit context empty merge use declared remaining lower upper (k + 1)) := by
+      intro T context remaining empty merge use declared lower upper P hCtx hRem hOut hEmp hMerge hUse hLoT hLoF hHiT
+      unfold CompilerTyp.viaBounds.emit
+      dsimp only
+      have hBody :
+          P (if declared then use lower upper remaining
+            else merge (use lower upper remaining) (λ _ =>
+              (CompilerTyp.subtypeWith lower upper context .empty .empty k).flatMap (λ good =>
+                if good.down then .yield empty else
+                  withResult (CompilerTyp.memberBounds lower context remaining k) empty (λ (l₁, u₁) =>
+                    withResult (CompilerTyp.memberBounds upper context remaining k) empty (λ (l₂, u₂) =>
+                      (CompilerTyp.subtypeWith l₁ u₁ context remaining remaining k).flatMap (λ consistent =>
+                        if !consistent.down then .yield empty else
+                          let invert (source target witness : CompilerTyp) :=
+                            (match lower.value with
+                              | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                              | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining k).flatMap
+                              (λ accepted => if accepted.down then
+                                CompilerTyp.viaBounds.emit context empty merge use declared remaining source target k
+                                else .yield empty)
+                          merge (invert u₁ u₂ u₁) (λ _ => invert l₂ l₁ l₁))))))) := by
+        cases declared with
+        | true => simp only [↓reduceIte]; exact hUse hLoT hLoF hHiT
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          apply hMerge (hUse hLoT hLoF hHiT)
+          cases CompilerTyp.subtypeWith lower upper context .empty .empty k with
+          | outOfFuel => exact hOut
+          | yield good =>
+            dsimp only [Rec.Outcome.flatMap]
+            cases good.down with
+            | true => simp only [↓reduceIte]; exact hEmp
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte]
+              unfold withResult
+              cases hMb₁ : CompilerTyp.memberBounds lower context remaining k with
+              | outOfFuel => exact hOut
+              | yield r₁ =>
+                cases r₁ with
+                | none => exact hEmp
+                | some iv₁ =>
+                  cases hMb₂ : CompilerTyp.memberBounds upper context remaining k with
+                  | outOfFuel => exact hOut
+                  | yield r₂ =>
+                    cases r₂ with
+                    | none => exact hEmp
+                    | some iv₂ =>
+                      dsimp only [Rec.Outcome.flatMap, Option.elim]
+                      have hGood₂ := (ih.memberBounds hCtx hRem hHiT).1 hMb₂
+                      unfold goodInterval at hGood₂
+                      cases hNbLo : nonBot lower with
+                      | false =>
+                        have hGood₁ := (ih.memberBounds hCtx hRem hLoF).1 hMb₁
+                        unfold goodInterval at hGood₁
+                        simp only [hNbLo, Bool.false_eq_true, ↓reduceIte] at hGood₁
+                        rcases iv₁ with ⟨⟨m₁, lv, lcap⟩, ⟨m₂, uv, ucap⟩⟩
+                        rcases hGood₁ with ⟨hBotIv, hL₁Safe⟩
+                        unfold CompilerTyp.isBottomInterval at hBotIv
+                        cases lv with
+                        | TTop =>
+                          cases uv with
+                          | TBot =>
+                            dsimp only at hL₁Safe ⊢
+                            cases hCon : CompilerTyp.subtypeWith ⟨m₁, .TTop, lcap⟩ ⟨m₂, .TBot, ucap⟩ context remaining remaining k with
+                            | outOfFuel => exact hOut
+                            | yield con =>
+                              rcases con with ⟨con⟩
+                              dsimp only
+                              cases con with
+                              | false => simp only [Bool.not_false, ↓reduceIte]; exact hEmp
+                              | true =>
+                                exact (ih.subtypeWith hCtx hRem hL₁Safe (by simp [nonBot]) (.inl rfl) (by simp [nonBot]) hCon).elim
+                          | _ => cases hBotIv
+                        | _ => cases hBotIv
+                      | true =>
+                        have hGood₁ := (ih.memberBounds hCtx hRem (hLoT hNbLo)).1 hMb₁
+                        unfold goodInterval at hGood₁
+                        cases CompilerTyp.subtypeWith iv₁.1 iv₁.2 context remaining remaining k with
+                        | outOfFuel => exact hOut
+                        | yield con =>
+                          dsimp only
+                          cases con.down with
+                          | false => simp only [Bool.not_false, ↓reduceIte]; exact hEmp
+                          | true =>
+                            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+                            have hInv {source target witness : CompilerTyp}
+                                (hS : safe true source) (hT : safe true target) :
+                                P ((match lower.value with
+                                  | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                                  | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining k).flatMap
+                                  (λ accepted => if accepted.down then
+                                    CompilerTyp.viaBounds.emit context empty merge use false remaining source target k
+                                    else .yield empty)) := by
+                              cases (match lower.value with
+                                | .TOnlyMember _ _ => Rec.Outcome.yield (⟨true⟩ : CompilerTyp.Subtyping)
+                                | _ => CompilerTyp.subtypeWith (CompilerTyp.exactMember witness) lower context remaining remaining k) with
+                              | outOfFuel => exact hOut
+                              | yield acc =>
+                                dsimp only [Rec.Outcome.flatMap]
+                                cases acc.down with
+                                | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact hEmp
+                                | true =>
+                                  simp only [↓reduceIte]
+                                  exact ih.emit P hCtx hRem hOut hEmp hMerge hUse
+                                    (λ _ => hS) (safeTrueFalse _ hS) hT
+                            exact hMerge (rest := λ _ => _) (hInv (witness := iv₁.2) hGood₁.2 hGood₂.2)
+                              (hInv (witness := iv₁.1) hGood₂.1 hGood₁.1)
+      rcases lower with ⟨_, lowerVal, _⟩
+      rcases upper with ⟨_, upperVal, _⟩
+      cases lowerVal <;> cases upperVal <;> dsimp only <;> first | exact hEmp | exact hBody
+    exact ⟨mbS, splitS, subS, emS, viaFrom mbS emS⟩
+
+/-- Early-exit `forIn` over `List` preserves a yielded outcome when extended and exposes its witness. -/
+private theorem forInEarlyExit {α β : Type}
+    (step : (item : α) → (state : Option β × Unit) → Id (ForInStep (Option β × Unit)))
+    (valid : ∀ (item : α) (state : Option β × Unit),
+      (∃ r, step item state = pure (.done (some r, ()))) ∨ step item state = pure (.yield (none, ())))
+    (items : List α) :
+    (∀ (suffix : List α) {r : β} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
+      (forIn (items ++ suffix) ((none : Option β), ()) step).run.1 = some r) ∧
+    (∀ {r : β} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
+      ∃ item ∈ items, step item (none, ()) = pure (.done (some r, ()))) := by
+  induction items with
+  | nil =>
+    constructor
+    · intro _ _ hit; cases hit
+    · intro _ hit; cases hit
+  | cons head tail ih =>
+    constructor
+    · intro suffix r hit
+      simp only [List.cons_append, List.forIn_cons] at hit ⊢
+      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
+      · rw [hDone] at hit ⊢; exact hit
+      · rw [hYield] at hit ⊢; exact ih.1 suffix hit
+    · intro r hit
+      simp only [List.forIn_cons] at hit
+      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
+      · rw [hDone] at hit
+        cases Option.some.inj hit
+        exact ⟨head, .head _, hDone⟩
+      · rw [hYield] at hit
+        obtain ⟨item, hMem, hItem⟩ := ih.2 hit
+        exact ⟨item, .tail _ hMem, hItem⟩
+
+/-- Fuel monotonicity of `CompilerTyp.subtype`. -/
+private theorem subtypeMonotone {less more} (le : less ≤ more) (self upper : CompilerTyp)
+    (context : NatBindings CompilerTyp) :
+    refines (self.subtype upper context less) (self.subtype upper context more) := by
+  let step (attempt : Nat) (_state : Option (Rec.Outcome Bool) × Unit) :
+      Id (ForInStep (Option (Rec.Outcome Bool) × Unit)) :=
+    match CompilerTyp.subtypeWith self upper context context context attempt with
+    | .yield accepted => pure (.done (some (.yield accepted.down), ()))
+    | _ =>
+      match context with
+      | .set _ _ _ =>
+        match CompilerTyp.subtypeWith self upper context .empty .empty attempt with
+        | .yield ⟨false⟩ =>
+          let equivalent := CompilerTyp.viaBounds context context ⟨true⟩ (CompilerTyp.combine ⟨false⟩)
+            (λ lower bound _ =>
+              let compare (left right : CompilerTyp) :=
+                CompilerTyp.subtypeWith left right context .empty .empty attempt
+              CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
+            attempt true
+          match equivalent with
+          | .yield ⟨true⟩ => pure (.done (some (.yield false), ()))
+          | _ => pure (.yield (none, ()))
+        | _ => pure (.yield (none, ()))
+      | _ => pure (.yield (none, ()))
+  have hStepValid : ∀ (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit),
+      (∃ r, step attempt state = pure (.done (some r, ()))) ∨ step attempt state = pure (.yield (none, ())) := by
+    intro attempt state
+    dsimp only [step]
+    cases CompilerTyp.subtypeWith self upper context context context attempt with
+    | yield accepted => exact .inl ⟨.yield accepted.down, rfl⟩
+    | outOfFuel =>
+      cases hC : context with
+      | empty => exact .inr rfl
+      | set prev idx val =>
+        cases CompilerTyp.subtypeWith self upper (prev.set idx val) .empty .empty attempt with
+        | outOfFuel => exact .inr rfl
+        | yield acc =>
+          cases acc with
+          | up b =>
+            cases b with
+            | true => exact .inr rfl
+            | false =>
+              dsimp only
+              split
+              · exact .inl ⟨.yield false, rfl⟩
+              · exact .inr rfl
+  let loop (budget : Nat) : Rec.Outcome Bool :=
+    match (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
+    | some r => r
+    | none => .outOfFuel
+  have hSubtypeEq (budget : Nat) :
+      self.subtype upper context budget =
+        match upper.value with
+        | .TBot =>
+          if CompilerTyp.noBottom self budget &&
+              CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ budget) then
+            .yield false
+          else loop budget
+        | _ => loop budget := by
+    unfold CompilerTyp.subtype
+    cases upper.value <;> dsimp only
+    all_goals try (split; · rfl)
+    all_goals
+      rw [Std.Legacy.Range.forIn_eq_forIn_range']
+      simp only [Std.Legacy.Range.size, Nat.add_sub_cancel, Nat.div_one]
+      have hFun : ∀ (f : (attempt : Nat) → (state : Option (Rec.Outcome Bool) × Unit) →
+          Id (ForInStep (Option (Rec.Outcome Bool) × Unit))),
+          (∀ attempt state, f attempt state = step attempt state) →
+          forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) f =
+            forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step := by
+        intro f hEq
+        have h : f = step := funext (λ a => funext (λ s => hEq a s))
+        rw [h]
+      rw [hFun _ (λ attempt _ => by
+        dsimp only [step]
+        cases CompilerTyp.subtypeWith self upper context context context attempt with
+        | yield _ => rfl
+        | outOfFuel =>
+          cases hC : context with
+          | empty => rfl
+          | set prev idx val =>
+            cases CompilerTyp.subtypeWith self upper (prev.set idx val) .empty .empty attempt with
+            | outOfFuel => rfl
+            | yield acc =>
+              cases acc with
+              | up b =>
+                cases b with
+                | true => rfl
+                | false =>
+                  dsimp only
+                  cases CompilerTyp.viaBounds (prev.set idx val) (prev.set idx val) ⟨true⟩
+                    (CompilerTyp.combine ⟨false⟩)
+                    (λ lower bound _ =>
+                      let compare (left right : CompilerTyp) :=
+                        CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt
+                      CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
+                    attempt true with
+                  | outOfFuel => rfl
+                  | yield eqv =>
+                    cases eqv with
+                    | up b => cases b <;> rfl)]
+      dsimp only [loop, Bind.bind, Pure.pure, Id.run]
+      cases (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step).1 <;> rfl
+  have hLoopMono : refines (loop less) (loop more) := by
+    intro value hit
+    dsimp only [loop] at hit ⊢
+    cases hFor : (forIn (List.range' 1 less 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
+    | none => rw [hFor] at hit; cases hit
+    | some r =>
+      rw [hFor] at hit
+      have hList : List.range' 1 more 1 = List.range' 1 less 1 ++ List.range' (1 + 1 * less) (more - less) 1 := by
+        rw [List.range'_append, Nat.add_sub_cancel' le]
+      rw [hList, (forInEarlyExit step hStepValid _).1 _ hFor]
+      exact hit
+  intro result yielded
+  rw [hSubtypeEq less] at yielded
+  rw [hSubtypeEq more]
+  cases hUpper : upper.value with
+  | TBot =>
+    rw [hUpper] at yielded
+    dsimp only at yielded ⊢
+    cases hLessNb : CompilerTyp.noBottom self less &&
+        CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ less) with
+    | true =>
+      rw [hLessNb] at yielded
+      simp only [↓reduceIte] at yielded
+      rw [Bool.and_eq_true] at hLessNb
+      have hMoreNb : (CompilerTyp.noBottom self more &&
+          CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ more)) = true := by
+        rw [Bool.and_eq_true]
+        exact ⟨noBottomMonotone le hLessNb.1, noBottomBoundsMono (λ _ h => noBottomMonotone le h) hLessNb.2⟩
+      rw [hMoreNb]
+      exact yielded
+    | false =>
+      rw [hLessNb] at yielded
+      simp only [Bool.false_eq_true, ↓reduceIte] at yielded
+      cases hMoreNb : CompilerTyp.noBottom self more &&
+          CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ more) with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        exact hLoopMono result yielded
+      | true =>
+        simp only [↓reduceIte]
+        cases result with
+        | false => rfl
+        | true =>
+          dsimp only [loop] at yielded
+          cases hFor : (forIn (List.range' 1 less 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
+          | none => rw [hFor] at yielded; cases yielded
+          | some r =>
+            rw [hFor] at yielded
+            dsimp only at yielded
+            subst r
+            obtain ⟨attempt, _, hHit⟩ := (forInEarlyExit step hStepValid _).2 hFor
+            dsimp only [step] at hHit
+            cases hSub : CompilerTyp.subtypeWith self upper context context context attempt with
+            | yield accepted =>
+              rw [hSub] at hHit
+              have hDone := ForInStep.done.inj hHit
+              have hAcc : accepted.down = true := Rec.Outcome.yield.inj (Option.some.inj (Prod.mk.inj hDone).1)
+              cases accepted with
+              | up acc =>
+                dsimp only at hAcc
+                subst hAcc
+                rw [Bool.and_eq_true] at hMoreNb
+                have hSelfSafe := noBottomSafe hMoreNb.1
+                have hCtxSafe := noBottomBoundsSafe hMoreNb.2
+                have hUpperNb : nonBot upper = false := by
+                  rcases upper with ⟨_, val, _⟩
+                  dsimp only at hUpper
+                  rw [hUpper]
+                  simp [nonBot]
+                exact ((noBotSound attempt).subtypeWith hCtxSafe hCtxSafe hSelfSafe.1 hSelfSafe.2
+                  (.inl hUpper) hUpperNb hSub).elim
+            | outOfFuel =>
+              rw [hSub] at hHit
+              cases hC : context with
+              | empty => rw [hC] at hHit; cases hHit
+              | set prev idx val =>
+                rw [hC] at hHit
+                cases hSub0 : CompilerTyp.subtypeWith self upper (prev.set idx val) .empty .empty attempt with
+                | outOfFuel => rw [hSub0] at hHit; cases hHit
+                | yield acc =>
+                  rw [hSub0] at hHit
+                  cases acc with
+                  | up b =>
+                    cases b with
+                    | true => cases hHit
+                    | false =>
+                      dsimp only at hHit
+                      split at hHit
+                      · have hEq := Rec.Outcome.yield.inj (Option.some.inj (Prod.mk.inj (ForInStep.done.inj hHit)).1)
+                        cases hEq
+                      · cases hHit
+  | _ =>
+    rw [hUpper] at yielded
+    exact hLoopMono result yielded
+
+/-- Structural monotonicity of `quoteType.visit` given monotone `follow` and `validate` callbacks. -/
+private theorem quoteTypeVisitMonotone {less more} (le : less ≤ more)
+    {imports avoiding follow₁ follow₂ validate₁ validate₂ P l}
+    (followRef : ∀ (self : CompilerTyp) (imports : Option ExeBindings) (context : NatBindings CompilerTyp)
+      (target : Nat) (names : Nat → Nat) (targetCaptures : NatBindings CompilerTyp),
+      refines (follow₁ self imports context target names targetCaptures)
+        (follow₂ self imports context target names targetCaptures))
+    (validateRef : ∀ {target : Nat} (value : Typ target) (context targetCaptures : NatBindings CompilerTyp)
+      (covariant : Bool),
+      refines (validate₁ value context targetCaptures covariant)
+        (validate₂ value context targetCaptures covariant)) :
+    (node : Pre.AST P l) → (get : ∀ (index : P.I.Index), P.I.getTRef index) → (encoding : P.I = .Serial) →
+    (captured context : NatBindings CompilerTyp) → (target : Nat) → (names : Nat → Nat) →
+    (targetCaptures : NatBindings CompilerTyp) → (covariant : Bool) →
+    refines
+      (quoteType.visit imports avoiding less follow₁ validate₁ node get encoding captured context target names
+        targetCaptures covariant)
+      (quoteType.visit imports avoiding more follow₂ validate₂ node get encoding captured context target names
+        targetCaptures covariant)
+  | .TTop, _, _, _, _, _, _, _, _
+  | .TBot, _, _, _, _, _, _, _, _
+  | .TLit, _, _, _, _, _, _, _, _ => refinesRefl
+  | .TAnd left right, get, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    exact refinesWithResult
+      (quoteTypeVisitMonotone le followRef validateRef left get encoding captured context target names
+        targetCaptures covariant)
+      (λ _ =>
+        refinesWithResult
+          (quoteTypeVisitMonotone le followRef validateRef right get encoding captured context target names
+            targetCaptures covariant)
+          (λ _ => validateRef _ context targetCaptures covariant))
+  | .TOr left right, get, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    exact refinesWithResult
+      (quoteTypeVisitMonotone le followRef validateRef left get encoding captured context target names
+        targetCaptures covariant)
+      (λ _ =>
+        refinesMap
+          (quoteTypeVisitMonotone le followRef validateRef right get encoding captured context target names
+            targetCaptures covariant))
+  | .TOnlyMember lower upper, get, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    exact refinesWithResult
+      (quoteTypeVisitMonotone le followRef validateRef lower get encoding captured context target names
+        targetCaptures (!covariant))
+      (λ _ =>
+        refinesWithResult
+          (quoteTypeVisitMonotone le followRef validateRef upper get encoding captured context target names
+            targetCaptures covariant)
+          (λ _ => validateRef _ context targetCaptures covariant))
+  | .TFn input (.mk body), get, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    exact refinesWithResult
+      (quoteTypeVisitMonotone le followRef validateRef input get encoding captured context target names
+        targetCaptures (!covariant))
+      (λ _ =>
+        refinesMap
+          (quoteTypeVisitMonotone le followRef validateRef (body (get _)) get encoding _ _ (target + 1) _ _ covariant))
+  | .TOnlySelection (.val (.onlyTypeDef typ)), get, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    exact quoteTypeVisitMonotone le followRef validateRef typ get encoding captured context target names
+      targetCaptures covariant
+  | .TOnlySelection (.ref _ under), _, encoding, captured, context, target, names, targetCaptures, covariant => by
+    unfold quoteType.visit
+    dsimp only
+    cases captured (encoding ▸ under.sourceIndex).down with
+    | some typ =>
+      dsimp only
+      have hQuoteBounds (interval : CompilerTyp.MemberInterval) :
+          refines
+            (if (avoiding == some (encoding ▸ under.sourceIndex).down) then
+              follow₁ (if covariant then interval.2 else interval.1) none context target names targetCaptures
+            else
+              (CompilerTyp.combine false (interval.1.subtype interval.2 context less)
+                (λ _ => interval.2.subtype interval.1 context less)).flatMap (λ accepted =>
+                  if accepted then follow₁ interval.2 none context target names targetCaptures else .yield none))
+            (if (avoiding == some (encoding ▸ under.sourceIndex).down) then
+              follow₂ (if covariant then interval.2 else interval.1) none context target names targetCaptures
+            else
+              (CompilerTyp.combine false (interval.1.subtype interval.2 context more)
+                (λ _ => interval.2.subtype interval.1 context more)).flatMap (λ accepted =>
+                  if accepted then follow₂ interval.2 none context target names targetCaptures else .yield none)) := by
+        split
+        · exact followRef _ none context target names targetCaptures
+        · exact refinesFlatMap
+            (refinesCombine eq_of_beq false (subtypeMonotone le interval.1 interval.2 context)
+              (subtypeMonotone le interval.2 interval.1 context))
+            (λ accepted => by
+              cases accepted with
+              | false => exact refinesRefl
+              | true => exact followRef interval.2 none context target names targetCaptures)
+      cases (if (avoiding == some (encoding ▸ under.sourceIndex).down) then none else CompilerTyp.declaredMember typ) with
+      | some interval => exact hQuoteBounds interval
+      | none =>
+        exact refinesWithResult ((mutualSearchMonotone less).memberBounds le typ context context) hQuoteBounds
+    | none =>
+      dsimp only
+      cases imports with
+      | some bindings =>
+        dsimp only
+        cases bindings (encoding ▸ under.sourceIndex).down with
+        | none => exact refinesRefl
+        | some value => exact followRef _ (some value.captured) context target names targetCaptures
+      | none =>
+        dsimp only
+        cases context (encoding ▸ under.sourceIndex).down with
+        | none => exact refinesRefl
+        | some typ =>
+          dsimp only
+          cases (CompilerTyp.declaredMember typ).isSome with
+          | true => exact refinesRefl
+          | false =>
+            exact refinesWithResult ((mutualSearchMonotone less).memberBounds le typ context context) (λ _ => refinesRefl)
+  | .TOnlySelection (.val (.lit _)), _, _, _, _, _, _, _, _
+  | .TOnlySelection (.val (.fn _ _)), _, _, _, _, _, _, _, _
+  | .TOnlySelection (.val (.fnPrimitive _ _)), _, _, _, _, _, _, _, _
+  | .lit _, _, _, _, _, _, _, _, _
+  | .onlyTypeDef _, _, _, _, _, _, _, _, _
+  | .fn _ _, _, _, _, _, _, _, _, _
+  | .fnPrimitive _ _, _, _, _, _, _, _, _, _
+  | .val _, _, _, _, _, _, _, _, _
+  | .ref _ _, _, _, _, _, _, _, _, _
+  | .pure _, _, _, _, _, _, _, _, _
+  | .apply _ _, _, _, _, _, _, _, _, _ => refinesRefl
+
+/-- Fuel monotonicity of `AST.quoteType`. -/
+private theorem quoteTypeMonotone {less more} (le : less ≤ more) (self : CompilerTyp)
+    (imports : Option ExeBindings) (context : NatBindings CompilerTyp) (target : Nat) (names : Nat → Nat)
+    (targetCaptures : NatBindings CompilerTyp) (avoiding : Option Nat := none) :
+    refines (quoteType self imports context target names targetCaptures less avoiding)
+      (quoteType self imports context target names targetCaptures more avoiding) := by
+  induction less generalizing self imports context target names targetCaptures more avoiding with
+  | zero => intro _ yielded; cases yielded
+  | succ less ih =>
+    cases more with
+    | zero => omega
+    | succ more =>
+      have hLe : less ≤ more := Nat.le_of_succ_le_succ le
+      unfold quoteType
+      exact quoteTypeVisitMonotone hLe
+        (λ s imp ctx tgt nms tcap => ih hLe s imp ctx tgt nms tcap none)
+        (λ val ctx tcap cov => by
+          dsimp only
+          cases (avoiding.isNone || cov) with
+          | true => exact refinesRefl
+          | false =>
+            exact refinesWithResult ((mutualSearchMonotone less).memberBounds hLe ⟨_, val, tcap⟩ ctx ctx)
+              (λ (lower, upper) => refinesMap (subtypeMonotone hLe lower upper ctx)))
+        self.value (λ _ => .only) rfl self.captured context target names targetCaptures true
+
+/-- Fuel monotonicity of `AST.resolveType`. -/
+private theorem resolveTypeMonotone {less more} (le : less ≤ more) (self : Typ n) (bindings : CompilerBindings) :
+    refines (resolveType self bindings less) (resolveType self bindings more) :=
+  quoteTypeMonotone le _ (some bindings.runtime) bindings.types n id .empty
+
+/-- Fuel monotonicity of `AST.infer`. -/
+private theorem inferMonotone {less more} (le : less ≤ more) {m} (self : Trm m) (bindings : CompilerBindings) :
+    refines (self.infer bindings less) (self.infer bindings more) := by
+  induction less generalizing m self bindings more with
+  | zero => intro _ yielded; cases yielded
+  | succ less ih =>
+    cases more with
+    | zero => omega
+    | succ more =>
+      have hLe : less ≤ more := Nat.le_of_succ_le_succ le
+      unfold AST.infer
+      cases self with
+      | pure source =>
+        cases source with
+        | val value =>
+          cases value with
+          | lit _ => exact refinesRefl
+          | onlyTypeDef typ => exact refinesMap (resolveTypeMonotone le typ bindings)
+          | fn input body =>
+            exact refinesWithResult (resolveTypeMonotone le input bindings) (λ _ =>
+              refinesWithResult (ih hLe (body.apply .only) _) (λ output =>
+                refinesMap (quoteTypeMonotone le output none _ (m + 1) id .empty)))
+          | fnPrimitive output _ => exact refinesMap (resolveTypeMonotone le (output.apply .only) _)
+        | ref _ under =>
+          dsimp only
+          refine refinesWithResult ?_ (λ typ => refinesMap (quoteTypeMonotone le typ none bindings.types m id .empty))
+          cases bindings under.sourceIndex.down with
+          | none => exact refinesRefl
+          | some entry =>
+            cases entry with
+            | inl _ => exact refinesRefl
+            | inr value => exact ih hLe value.value.asTrm value.captured
+      | apply fn arg =>
+        exact refinesWithResult (ih hLe fn bindings) (λ fnType =>
+          refinesWithResult (ih hLe arg bindings) (λ argType =>
+            refinesMap ((mutualSearchMonotone less).applyFnType hLe fnType bindings.types bindings.types
+              _ _ (λ input output =>
+                refinesFlatMap (subtypeMonotone hLe argType input bindings.types) (λ accepted => by
+                  cases accepted with
+                  | false => exact refinesRefl
+                  | true =>
+                    exact refinesFlatMap (subtypeMonotone hLe argType ⟨m, .TBot, .empty⟩ bindings.types)
+                      (λ isBot => by
+                        cases isBot with
+                        | true => exact refinesRefl
+                        | false => exact quoteTypeMonotone le _ none bindings.types m id .empty _)))
+              lattice .TBot)))
+
+/-- Fuel monotonicity of primitive result validation. -/
+private theorem validatePrimitiveMonotone {less more} (le : less ≤ more) (output : Binder n .typ)
+    (op : (input : String) → Val n) (repr : String) (captured : ExeBindings) :
+    refines (validatePrimitive output op repr captured less) (validatePrimitive output op repr captured more) := by
+  unfold validatePrimitive
+  exact refinesWithResult (resolveTypeMonotone le (output.apply .only) _) (λ _ =>
+    refinesWithResult (inferMonotone le (op repr).asTrm _) (λ actual =>
+      refinesMap (subtypeMonotone le actual _ .empty)))
+
+/-- Fuel monotonicity of `evalCBV` in both its validation budget and evaluation fuel. -/
+private theorem evalCBVMonotone {valLess valMore less more} (valLe : valLess ≤ valMore) (le : less ≤ more)
+    {m} (self : Trm m) (bindings : ExeBindings) :
+    refines (evalCBV self bindings valLess less) (evalCBV self bindings valMore more) := by
+  induction less generalizing m self bindings more with
+  | zero => intro _ yielded; cases yielded
+  | succ less ih =>
+    cases more with
+    | zero => omega
+    | succ more =>
+      have hLe : less ≤ more := Nat.le_of_succ_le_succ le
+      unfold evalCBV
+      cases self with
+      | pure source => cases source <;> exact refinesRefl
+      | apply fn arg =>
+        exact refinesFlatMap (ih hLe fn bindings) (λ fnRes => by
+          cases fnRes with
+          | none => exact refinesRefl
+          | some fnRet =>
+            cases fnRet with
+            | corrupted _ => exact refinesRefl
+            | some callee =>
+              exact refinesFlatMap (ih hLe arg bindings) (λ argRes => by
+                cases argRes with
+                | none => exact refinesRefl
+                | some argRet =>
+                  cases argRet with
+                  | corrupted _ => exact refinesRefl
+                  | some argument =>
+                    dsimp only [prepareCall]
+                    cases callee with
+                    | mk _ calleeVal calleeCap =>
+                      cases calleeVal with
+                      | fn _ body => exact ih hLe (body.apply .only) _
+                      | fnPrimitive output op =>
+                        cases argument.value with
+                        | lit repr => exact refinesMap (validatePrimitiveMonotone valLe output op repr calleeCap)
+                        | _ => exact refinesRefl
+                      | _ => exact refinesRefl))
+
+/-- `evalValue` is monotone in both validation budget and evaluation fuel. -/
+private theorem evalValueMonotone {valLess valMore less more} (valLe : valLess ≤ valMore) (le : less ≤ more)
+    {m} (self : Trm m) (bindings : ExeBindings) (typed : hasSomeType self bindings) :
+    refines (evalValue self bindings valLess typed less) (evalValue self bindings valMore typed more) := by
+  intro result yielded
+  have hLess := evalValueErases (validationFuel := valLess) (fuel := less) typed
+  rw [yielded] at hLess
+  have hMore := evalValueErases (validationFuel := valMore) (fuel := more) typed
+  have hEval := evalCBVMonotone valLe le self bindings (some (result.map Subtype.val)) hLess.symm
+  rw [hEval] at hMore
+  cases hVal : evalValue self bindings valMore typed more with
+  | outOfFuel => rw [hVal] at hMore; cases hMore
+  | yield result' =>
+    rw [hVal] at hMore
+    have hEq := Option.some.inj (Rec.Outcome.yield.inj hMore)
+    cases result with
+    | corrupted reason =>
+      cases result' with
+      | corrupted reason' =>
+        cases hEq
+        rfl
+      | some _ => cases hEq
+    | some val =>
+      cases result' with
+      | corrupted _ => cases hEq
+      | some val' =>
+        have hSub : val' = val := Subtype.ext (Return.some.inj hEq)
+        rw [hSub]
+
 end CertifiedByInfer
 
 variable {n}
@@ -526,7 +3266,11 @@ variable {inferFuel fuel typ} {self : Trm n} {bindings : ExeBindings}
   (hInfer : self.infer bindings inferFuel = .yield (some typ))
 
 theorem eval_certified_monotone :
-    (self.eval_certified bindings hInfer).Monotone := sorry
+    (self.eval_certified bindings hInfer).Monotone := λ less more result le yielded =>
+  CertifiedByInfer.refinesMap
+    (CertifiedByInfer.evalValueMonotone (by omega : max inferFuel less ≤ max inferFuel more) le
+      self bindings ⟨.closure .empty typ, CertifiedByInfer.inferSound hInfer⟩)
+    result yielded
 
 theorem eval_certified_erases :
     (self.eval_certified bindings hInfer fuel).map (λ result => some (result.map Subtype.val)) =
