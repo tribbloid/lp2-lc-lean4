@@ -340,13 +340,74 @@ private abbrev hasSomeType (self : Trm n) (bindings : ExeBindings) : Prop :=
 
 variable {bindings} {fn arg : Trm n}
 
+/-- Invert typing to recover a closed reference's stored value or an application's typed operands. -/
+private theorem typingParts {context} {term : Trm n} (typed : HasType bindings context term typ) :
+    context = .empty → match term with
+    | .pure (.ref _ under) =>
+      ∃ value, bindings under.sourceIndex.down = some value ∧ HasType value.captured .empty value.value.asTrm typ
+    | .apply fn arg => hasSomeType fn bindings ∧ hasSomeType arg bindings
+    | _ => True := by
+  induction typed using @HasType.rec
+    (motive_1 := λ _ _ _ _ => True)
+    (motive_2 := λ _ _ _ _ _ _ => True)
+    (motive_3 := λ _ _ _ _ => True)
+    (motive_4 := λ _ _ _ _ _ _ _ _ => True) with
+  | typing_var _ found =>
+    intro closed
+    rw [closed] at found
+    cases found
+  | typing_runtime found valueTyped _ => exact λ _ => ⟨_, found, valueTyped⟩
+  | typing_app fnTyped argTyped _ _ _ _
+  | typing_app_bot fnTyped argTyped _ _ =>
+    intro closed
+    cases closed
+    exact ⟨⟨_, fnTyped⟩, ⟨_, argTyped⟩⟩
+  | @typing_and _ _ _ term _ _ _ _ left right =>
+    intro closed
+    cases term with
+    | apply => exact left closed
+    | pure value =>
+      cases value with
+      | val => trivial
+      | ref =>
+        obtain ⟨value, found, firstTyped⟩ := left closed
+        obtain ⟨_, other, secondTyped⟩ := right closed
+        cases Option.some.inj (found.symm.trans other)
+        exact ⟨value, found, .typing_and firstTyped secondTyped⟩
+  | @typing_sub _ _ _ term _ _ _ sub typed _ =>
+    intro closed
+    cases term with
+    | apply => exact typed closed
+    | pure value =>
+      cases value with
+      | val => trivial
+      | ref =>
+        obtain ⟨value, found, valueTyped⟩ := typed closed
+        exact ⟨value, found, .typing_sub valueTyped (closed ▸ sub)⟩
+  | _ =>
+    first
+    | exact True.intro
+    | exact λ _ => True.intro
+
 private theorem lookupPreserves {source : Parameters} {carrier}
     {under : source.Under (SerialParams n)} {found}
     (lookup : bindings under.sourceIndex.down = found) (typed : hasSomeType (.pure (.ref carrier under)) bindings) :
-    found.elim False (preservesTyping (.pure (.ref carrier under)) bindings) := sorry
+    found.elim False (preservesTyping (.pure (.ref carrier under)) bindings) := by
+  cases found with
+  | none =>
+    obtain ⟨_, typed⟩ := typed
+    obtain ⟨_, present, _⟩ := typingParts typed rfl
+    cases lookup.symm.trans present
+  | some value =>
+    intro _ refTyped
+    obtain ⟨_, present, valueTyped⟩ := typingParts refTyped rfl
+    cases Option.some.inj (lookup.symm.trans present)
+    exact valueTyped
 
 private theorem applyParts (typed : hasSomeType (.apply fn arg) bindings) :
-    hasSomeType fn bindings ∧ hasSomeType arg bindings := sorry
+    hasSomeType fn bindings ∧ hasSomeType arg bindings := by
+  obtain ⟨_, typed⟩ := typed
+  exact typingParts typed rfl
 
 /-- Typed operands determine a runtime call and preserve the application type through beta or primitive validation. -/
 private theorem applyPreserves {callee argument call}
