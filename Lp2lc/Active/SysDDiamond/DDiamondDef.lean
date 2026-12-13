@@ -71,6 +71,7 @@ Docstring of each case always starts with Scala code it encodes. If missing, the
 explained in `DSub` or `DTLC`.
 -/
 inductive AST : (P : Parameters) → (l : Label) → UAST where
+
 /-- `Any`, the top type. -/
 | TTop {P} : AST P .typ
 /-- `Nothing`, the bottom type. -/
@@ -99,9 +100,10 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 /-- `x`, a lexical reference; pure expressions may occur in type selections. -/
 | ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
 
--- Guarded forms from gDOT are deferred, as in DSub and GDOT, until their typing rules are settled.
--- | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
--- | skip {P} (term : AST P .trm) : AST P .trm
+/-- Guarded forms from gDOT are deferred, as in DSub and GDOT, until their typing rules are settled.
+if we are lucky we may not have to use it. -/
+| TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
+| skip {P} (term : AST P .trm) : AST P .trm
 
 | pure {P} (this : AST P .pure) : AST P .trm
 | apply {P} (fn arg : AST P .trm) : AST P .trm
