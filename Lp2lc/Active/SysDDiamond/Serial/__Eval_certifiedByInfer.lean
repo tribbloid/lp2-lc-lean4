@@ -341,12 +341,14 @@ private abbrev hasSomeType (self : Trm n) (bindings : ExeBindings) : Prop :=
 variable {bindings} {fn arg : Trm n}
 
 /-- Invert typing to recover a closed reference's stored value or an application's typed operands. -/
-private theorem typingParts {context} {term : Trm n} (typed : HasType bindings context term typ) :
-    context = .empty → match term with
+private theorem typingParts {context} {term : Trm n} (typed : HasType bindings context term typ)
+    (closed : context = .empty) :
+    match term with
     | .pure (.ref _ under) =>
       ∃ value, bindings under.sourceIndex.down = some value ∧ HasType value.captured .empty value.value.asTrm typ
     | .apply fn arg => hasSomeType fn bindings ∧ hasSomeType arg bindings
     | _ => True := by
+  revert closed
   induction typed using @HasType.rec
     (motive_1 := λ _ _ _ _ => True)
     (motive_2 := λ _ _ _ _ _ _ => True)
