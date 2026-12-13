@@ -7121,7 +7121,7 @@ private theorem subExactRelocate {context key slot argument runtime compiled}
   obtain ⟨_, _, noOwnKey, _, noNonAlias, slotOk⟩ := place
   rcases compiled with ⟨level, value, captures⟩
   dsimp only at exact noOwnKey noNonAlias slotOk
-  have hCapAgree : ∀ {caps : NatBindings CompilerTyp} (_ex : ExactCapturesBindings caps)
+  have hCapAgree : ∀ {caps} (_ex : ExactCapturesBindings caps)
       (_noNon : ¬ capturesHaveNonAlias key caps)
       (_slotCap : runtime slot = some argument ∨ (runtime slot = none ∧ ¬ capturesUseSlot slot caps))
       (index : Nat) (_unshadowed : (_absent : caps index = none) → index ≠ key ∧ (runtime slot = some argument ∨ index ≠ slot)),
@@ -7227,7 +7227,9 @@ private theorem substSubToSlot {key slot argument argBase}
     (ctxMatch : substCtxMatch key argBase (substSemToSlot key slot argument)
       (λ c₂ entry idx => c₂ idx = some (substSemToSlot key slot argument entry)) context targetCtx) :
     Sub targetCtx (substSemToSlot key slot argument left) (substSemToSlot key slot argument right) := by
-  have closedCompat : ∀ {ty : SemTyp} (_cl : semScoped .empty ty) (ctx : NatBindings SemTyp) (dir : Bool),
+  let matchCtx := substCtxMatch key argBase (substSemToSlot key slot argument)
+    (λ c₂ entry idx => c₂ idx = some (substSemToSlot key slot argument entry))
+  have closedCompat : ∀ {ty} (_cl : semScoped .empty ty) (ctx : NatBindings SemTyp) (dir : Bool),
       directed dir ctx ty (substSemToSlot key slot argument ty) := by
     intro ty
     induction ty with
@@ -7263,29 +7265,9 @@ private theorem substSubToSlot {key slot argument argBase}
       cases dir
       · exact .sub_or1 (.sub_or21 (lIH cl.1 ctx false)) (.sub_or22 (rIH cl.2 ctx false))
       · exact .sub_or1 (.sub_or21 (lIH cl.1 ctx true)) (.sub_or22 (rIH cl.2 ctx true))
-  have stepMatch : ∀ {c₁ c₂ : NatBindings SemTyp}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c₁ key = some entry),
-            Sub c₂ argBase (substSemToSlot key slot argument entry)
-        else
-          match c₁ index with
-          | none => c₂ index = none
-          | some entry => c₂ index = some (substSemToSlot key slot argument entry))
+  have stepMatch : ∀ {c₁ c₂} (_m : matchCtx c₁ c₂)
       (fresh : Nat) (input : SemTyp) (_neKey : fresh ≠ key) (_absent : c₂ fresh = none),
-      ∀ (index : Nat),
-        if index = key then
-          (c₂.set fresh (substSemToSlot key slot argument input)) key = none ∧
-          ∀ (entry : SemTyp) (_found : (c₁.set fresh input) key = some entry),
-            Sub (c₂.set fresh (substSemToSlot key slot argument input)) argBase
-              (substSemToSlot key slot argument entry)
-        else
-          match (c₁.set fresh input) index with
-          | none => (c₂.set fresh (substSemToSlot key slot argument input)) index = none
-          | some entry =>
-            (c₂.set fresh (substSemToSlot key slot argument input)) index =
-              some (substSemToSlot key slot argument entry) := by
+      matchCtx (c₁.set fresh input) (c₂.set fresh (substSemToSlot key slot argument input)) := by
     intro c₁ c₂ m fresh input neKey absent index
     by_cases eqKey : index = key
     · subst index
@@ -7446,7 +7428,7 @@ private theorem substSubToSlot {key slot argument argBase}
         rw [ite_eq_left hFl', ite_eq_left hFl]
       · have hFl' : ¬ (mem.runtime key = none ∧ usesAmbientSlot key { mem.lower with value := mem.upper }) := hFl
         rw [ite_eq_right hFl', ite_eq_right hFl]
-  have substPureUnshadowed : ∀ (rt : ExeBindings) {n : Nat} (p : Pure n) (cap : NatBindings CompilerTyp) (idx : Nat)
+  have substPureUnshadowed : ∀ (rt : ExeBindings) {n} (p : Pure n) (cap : NatBindings CompilerTyp) (idx : Nat)
       (_inScope : idx ≤ n) (_unsh : cap idx = none),
       (substPure ⟨rt, n, p, cap⟩).captured idx = none ∧
       (substPure ⟨rt, n, p, cap⟩).runtime idx = fillRuntime key argument rt idx := by
@@ -7466,8 +7448,6 @@ private theorem substSubToSlot {key slot argument argBase}
       · simp only [ite_eq_right hFl]
         rw [ite_eq_right hFl] at hRt
         exact ⟨unsh, hRt⟩
-  let matchCtx := substCtxMatch key argBase (substSemToSlot key slot argument)
-    (λ c₂ entry idx => c₂ idx = some (substSemToSlot key slot argument entry))
   have substClosureEnv : ∀ (rt : ExeBindings) {lvl} (cap : NatBindings CompilerTyp) (_witness : Typ lvl),
       ∃ (rt' : ExeBindings) (cap' : NatBindings CompilerTyp),
         ∀ (t : Typ lvl), substClosureToSlot key slot argument rt ⟨lvl, t, cap⟩ = .closure rt' ⟨lvl, t, cap'⟩ := by
@@ -7632,7 +7612,7 @@ private theorem substSubToSlot {key slot argument argBase}
   · intro _ rt n m cap cap' index _ carrier under body s exact' found c₂ _
     let entry : CompilerTyp := ⟨m, .TOnlyMember body body, cap'⟩
     let c : CompilerTyp := ⟨n, .TTop, cap⟩
-    have aliasSub : ∀ {rt₁ rt₂ : ExeBindings} {a : Nat}
+    have aliasSub : ∀ {rt₁ rt₂ a}
         (_isAl : entry = CompilerTyp.memberAlias a) (_same : rt₁ a = rt₂ a),
         Sub c₂ (.closure rt₁ entry) (.closure rt₂ entry) := by
       intro rt₁ rt₂ a isAl same
@@ -8213,25 +8193,21 @@ private theorem substHasType {key argument argBase}
     | mk lvl v cap =>
       dsimp only [sanitizeCompilerTyp]
       rw [sanitizeCapExactId ex, sanitizeTypExactId ex]
-  have closedFill : ∀ {s : SemTyp} (_cl : semScoped .empty s) (ctx : NatBindings SemTyp),
+  have closedFill : ∀ {s} (_cl : semScoped .empty s) (ctx : NatBindings SemTyp),
       Sub ctx s (sanitizeFill key argument s) := by
     intro s
     induction s with
     | closure rt compiled =>
       intro cl ctx
       rw [sanitizeFill, sanitizeExactId (capScopedExact cl.1)]
-      exact subClosedRt cl (λ idx v f => by
-        rw [fillRuntimeGet]
-        by_cases h : idx = key
-        · rw [ite_eq_left h, f]; rfl
-        · rw [ite_eq_right h]; exact f) true
+      exact subClosedRt cl (λ _ _ f => fillRuntimeFound f) true
     | meet _ _ lIH rIH =>
       intro cl ctx
       exact .sub_and2 (.sub_and11 (lIH cl.1 ctx)) (.sub_and12 (rIH cl.2 ctx))
     | join _ _ lIH rIH =>
       intro cl ctx
       exact .sub_or1 (.sub_or21 (lIH cl.1 ctx)) (.sub_or22 (rIH cl.2 ctx))
-  have stepMatch : ∀ {c₁ c₂ : NatBindings SemTyp} (_m : matchCtx c₁ c₂)
+  have stepMatch : ∀ {c₁ c₂} (_m : matchCtx c₁ c₂)
       (fresh : Nat) (left right : SemTyp) (_neKey : fresh ≠ key) (_absent : c₂ fresh = none)
       (_rel : Sub (c₂.set fresh right) right (sanitizeFill key argument left)),
       matchCtx (c₁.set fresh left) (c₂.set fresh right) := by
@@ -8289,7 +8265,7 @@ private theorem substHasType {key argument argBase}
       rw [sanitizeTyp]
       cases Classical.propDecidable
           (u.sourceIndex.down ≤ lvl ∧ ∃ entry, cap u.sourceIndex.down = some entry ∧ ¬ isExactMember entry) <;> rfl
-  have sanitizePureRefUnbad : ∀ {lvl : Nat} {cap : NatBindings CompilerTyp} {src : Parameters} {car : src.TRef}
+  have sanitizePureRefUnbad : ∀ {lvl cap} {src : Parameters} {car}
       {u : src.Under (SerialParams lvl)}
       (_noBad : ¬ (u.sourceIndex.down ≤ lvl ∧ ∃ e, cap u.sourceIndex.down = some e ∧ ¬ isExactMember e)),
       sanitizePureVal cap lvl (.ref car u) = .ref car u := by
@@ -8299,7 +8275,7 @@ private theorem substHasType {key argument argBase}
         (u.sourceIndex.down ≤ lvl ∧ ∃ entry, cap u.sourceIndex.down = some entry ∧ ¬ isExactMember entry) with
     | isTrue h => exact absurd h noBad
     | isFalse _ => rfl
-  have activeFill : ∀ {r₁ r₂ : ExeBindings} {c₁ c₂ : NatBindings SemTyp}
+  have activeFill : ∀ {r₁ r₂ c₁ c₂}
       (_sr : ∀ (i : Nat), fillRuntime key argument r₁ i = r₂ i)
       (_cm : matchCtx c₁ c₂)
       (i : Nat) (_act : closureActive r₁ c₁ .empty i), closureActive r₂ c₂ .empty i := by
@@ -8334,7 +8310,7 @@ private theorem substHasType {key argument argBase}
       (_sr : ∀ (i : Nat), fillRuntime key argument r i = r₂ i)
       (_m : matchCtx c c₂)
       (_argSub : Sub c₂ aT' (sanitizeFill key argument aT))
-      (_argRt : ∀ {src : Parameters} {car} {u : src.Under (SerialParams lvl)} {v : ExeVal}
+      (_argRt : ∀ {src : Parameters} {car} {u : src.Under (SerialParams lvl)} {v}
         (_isRef : a = .pure (.ref car u)) (_f : r₂ u.sourceIndex.down = some v),
         HasType v.captured .empty v.value.asTrm aT' ∧ semScoped .empty aT'),
       ∃ res', Calls r₂ c₂ a aT' (sanitizeFill key argument cal) res' ∧
@@ -8591,7 +8567,7 @@ private theorem substHasType {key argument argBase}
             rcases cal with ⟨cRt, ⟨lvl', v', cap'⟩, cOut⟩
             rw [CompilerTyp.scopeIndex]
             exact Nat.le_trans idxLe (Nat.le_max_left _ _)
-          have agreeInner : ∀ {caps : NatBindings CompilerTyp} (_ex : ExactCapturesBindings caps)
+          have agreeInner : ∀ {caps} (_ex : ExactCapturesBindings caps)
               (_bnd : CompilerTyp.bindingIndex caps ≤ CompilerTyp.scopeIndex cal.input) (j : Nat)
               (_jLe : j ≤ CompilerTyp.scopeIndex cal.input),
               slotAgreement ((fillRuntime key argument cal.runtime).set freshSlot val) (cal.runtime.set key val) caps caps j := by
