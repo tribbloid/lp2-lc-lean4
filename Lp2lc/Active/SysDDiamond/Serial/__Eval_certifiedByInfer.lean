@@ -6,7 +6,7 @@ namespace Lp2lc.Active.SysDDiamond.AST
 
 open Lp2lc.Active.Util
 
-open private CompilerTyp.memberAlias CompilerTyp.instantiate resolveType withResult
+open private CompilerTyp.scopeIndex CompilerTyp.memberAlias CompilerTyp.instantiate resolveType withResult
   from Lp2lc.Active.SysDDiamond.Serial.Infer
 
 namespace CertifiedByInfer
@@ -193,7 +193,8 @@ inductive Calls : (runtime : ExeBindings) → (context : NatBindings SemTyp) →
       (accepts : Sub context argType callee.inputType)
       (found : runtime under.sourceIndex.down = some value)
       (valueTyped : HasType value.captured .empty value.value.asTrm argType)
-      (calleeFresh : callee.runtime slot = none ∨ callee.runtime slot = some value) :
+      (calleeFresh : callee.runtime slot = some value ∨
+        (callee.runtime slot = none ∧ CompilerTyp.scopeIndex callee.input + 1 < slot)) :
       Calls runtime context (.pure (.ref carrier under)) argType callee.asType
         (callee.openOutput slot (callee.runtime.set slot value))
   | arrow {runtime context n} {arg : Trm n} {argType} {callee : FunctionType} {result}
