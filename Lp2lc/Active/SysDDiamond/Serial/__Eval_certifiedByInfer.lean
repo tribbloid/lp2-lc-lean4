@@ -13,7 +13,7 @@ open private withResult andThen lattice mergeResults reference
   CompilerTyp.viaBounds CompilerTyp.viaBounds.emit CompilerTyp.project CompilerTyp.memberBounds
   CompilerTyp.withSelection CompilerTyp.applyFnType CompilerTyp.splitLattice CompilerTyp.subtypeWith
   CompilerTyp.noBottomBounds CompilerTyp.noBottom CompilerTyp.noBottom.visit
-  quoteType quoteType.visit resolveType
+  quoteType quoteType.visit captureAliases resolveType
   from Lp2lc.Active.SysDDiamond.Serial.Infer
 
 namespace CertifiedByInfer
@@ -3366,9 +3366,2207 @@ theorem subtypeSound {left right context}
   have hR := stripApprox rVal rCap rCap (hRaw rCap) rightExact false
   exact .sub_trans hL (.sub_trans hMid hR)
 
+/-- Equate a reference under an arbitrary runtime with its semantic slot, following any installed alias. -/
+private theorem referenceAliasRt {ctx runtime index slot alias captured} {source : Parameters} {carrier}
+    {under : source.Under (SerialParams n)}
+    (selected : under.sourceIndex.down = index)
+    (found : (captured : NatBindings CompilerTyp) index = (alias : Option Nat).map CompilerTyp.memberAlias)
+    (identity : alias.getD index = slot)
+    (noRuntime : runtime slot = none)
+    (available : ∃ entry, ctx slot = some entry) :
+    let original := selection ⟨runtime, n, .ref carrier under, captured⟩
+    let named := selection ⟨.empty, slot, .ref (P' := SerialParams slot) .only .same, .empty⟩
+    Sub ctx original named ∧ Sub ctx named original := by
+  subst slot
+  rcases available with ⟨entry, bound⟩
+  cases alias with
+  | none =>
+    exact ⟨.sub_refl_sel selected rfl found rfl (.hypothetical noRuntime rfl bound),
+      .sub_refl_sel rfl selected rfl found (.hypothetical rfl noRuntime bound)⟩
+  | some slot =>
+    let selectedType : Typ slot := .TOnlySelection (.ref (P' := SerialParams slot) .only .same)
+    let member : MemberType := ⟨runtime, uncaptured selectedType, selectedType⟩
+    have has : Has ctx ⟨runtime, n, .ref carrier under, captured⟩ member.asType := .has_cap selected .empty found
+    have hRt1 : Sub ctx (selection ⟨runtime, slot, .ref (P' := SerialParams slot) .only .same, .empty⟩)
+        (selection ⟨.empty, slot, .ref (P' := SerialParams slot) .only .same, .empty⟩) :=
+      .sub_refl_sel rfl rfl rfl rfl (.hypothetical noRuntime rfl bound)
+    have hRt2 : Sub ctx (selection ⟨.empty, slot, .ref (P' := SerialParams slot) .only .same, .empty⟩)
+        (selection ⟨runtime, slot, .ref (P' := SerialParams slot) .only .same, .empty⟩) :=
+      .sub_refl_sel rfl rfl rfl rfl (.hypothetical rfl noRuntime bound)
+    exact ⟨.sub_trans (.sub_sel1 has) hRt1, .sub_trans hRt2 (.sub_sel2 has)⟩
+
+/-- Structural approximation of intersections between arbitrary runtimes. -/
+private theorem directedAndRt {up ctx rt₁ rt₂ left₁ left₂ right₁ right₂ leftCap rightCap}
+    (first : directed up ctx (.closure rt₁ ⟨m, left₁, leftCap⟩) (.closure rt₂ ⟨n, right₁, rightCap⟩))
+    (second : directed up ctx (.closure rt₁ ⟨m, left₂, leftCap⟩) (.closure rt₂ ⟨n, right₂, rightCap⟩)) :
+    directed up ctx (.closure rt₁ ⟨m, .TAnd left₁ left₂, leftCap⟩) (.closure rt₂ ⟨n, .TAnd right₁ right₂, rightCap⟩) := by
+  cases up <;>
+    exact .sub_trans .sub_and_open (.sub_trans (.sub_and2 (.sub_and11 first) (.sub_and12 second)) .sub_and_close)
+
+/-- Structural approximation of unions between arbitrary runtimes. -/
+private theorem directedOrRt {up ctx rt₁ rt₂ left₁ left₂ right₁ right₂ leftCap rightCap}
+    (first : directed up ctx (.closure rt₁ ⟨m, left₁, leftCap⟩) (.closure rt₂ ⟨n, right₁, rightCap⟩))
+    (second : directed up ctx (.closure rt₁ ⟨m, left₂, leftCap⟩) (.closure rt₂ ⟨n, right₂, rightCap⟩)) :
+    directed up ctx (.closure rt₁ ⟨m, .TOr left₁ left₂, leftCap⟩) (.closure rt₂ ⟨n, .TOr right₁ right₂, rightCap⟩) := by
+  cases up <;>
+    exact .sub_trans .sub_or_open (.sub_trans (.sub_or1 (.sub_or21 first) (.sub_or22 second)) .sub_or_close)
+
+/-- Structural approximation of functions with arbitrary runtimes, avoiding keys in `excluded`. -/
+private theorem directedFunctionEx {up ctx} {left right : FunctionType} (excluded : List Nat)
+    (domain : directed (!up) ctx left.inputType right.inputType)
+    (body : ∀ (fresh : Nat) (_available : fresh ∉ excluded)
+      (_leftFresh : left.runtime fresh = none) (_rightFresh : right.runtime fresh = none),
+      directed up (ctx.set fresh (if up then right.inputType else left.inputType))
+        (left.openOutput fresh) (right.openOutput fresh)) :
+    directed up ctx left.asType right.asType := by
+  cases up
+  · exact .sub_all excluded domain (λ fresh avail rFresh lFresh => body fresh avail lFresh rFresh)
+  · exact .sub_all excluded domain body
+
+/-- Unpack `andThen` yielding `some value`. -/
+private theorem andThenSome {T R : Type 2} {res : Rec.Outcome (Option T)} {value : R} {next}
+    (found : andThen res next = .yield (some value)) :
+    ∃ mid, res = .yield (some mid) ∧ next mid = .yield (some value) :=
+  withResultSome found (by intro h; cases h)
+
+/-- Unpack `Rec.Outcome.map (Option.map f)` yielding `some value`. -/
+private theorem mapOptionSome {T R : Type 2} {res : Rec.Outcome (Option T)} {fn : (input : T) → R} {value}
+    (found : res.map (Option.map fn) = .yield (some value)) :
+    ∃ inner, res = .yield (some inner) ∧ fn inner = value := by
+  cases hRes : res with
+  | outOfFuel => rw [hRes] at found; cases found
+  | yield opt =>
+    rw [hRes] at found
+    cases opt with
+    | none => cases found
+    | some inner => exact ⟨inner, rfl, Option.some.inj (Rec.Outcome.yield.inj found)⟩
+
+/-- Setting an absent key preserves every existing lookup in `entries`. -/
+private theorem natBindingsSetWeaken {α : Type 2} {entries : NatBindings α} {fresh entry index found}
+    (absent : entries fresh = none) (has : entries index = some found) :
+    (entries.set fresh entry) index = some found := by
+  have ne : fresh ≠ index := λ eq => by rw [eq, has] at absent; cases absent
+  simpa only [NatBindings.get, ite_eq_right ne] using has
+
+/-- Extending a valid context with a fresh binding whose semantic type lies below the stripped entry. -/
+private theorem ctxOkExtendSub {context targetCtx semNames semTarget fresh fresh' inputTyp semIn}
+    (ok : ctxOk context targetCtx semNames semTarget)
+    (freshAboveCtx : CompilerTyp.bindingIndex context < fresh)
+    (freshAboveInput : uncapturedOk (λ index => index < fresh) inputTyp)
+    (inputExact : exactCaptures inputTyp) (freshAbsent : targetCtx fresh' = none)
+    (semSub : Sub targetCtx semIn (stripped (ambientScope semNames semTarget) true inputTyp)) :
+    ctxOk (context.set fresh inputTyp) (targetCtx.set fresh' semIn)
+      (withSlot semNames fresh fresh') (max semTarget fresh') := by
+  let targetCtx' := targetCtx.set fresh' semIn
+  have hWeaken : ∀ (i : Nat) (e : SemTyp) (_f : targetCtx i = some e), targetCtx' i = some e :=
+    λ _ _ f => natBindingsSetWeaken freshAbsent f
+  refine ⟨?_, ?_, ?_⟩
+  · intro index entry found
+    by_cases same : fresh = index
+    · subst index
+      cases Option.some.inj (by simpa only [NatBindings.get, ↓reduceIte] using found)
+      exact inputExact
+    · exact ok.exact index entry (by simpa only [NatBindings.get, ite_eq_right same] using found)
+  · intro index entry found
+    by_cases same : fresh = index
+    · subst index
+      cases Option.some.inj (by simpa only [NatBindings.get, ↓reduceIte] using found)
+      refine ⟨fresh', semIn, by simp [withSlot], Nat.le_max_right _ _, by simp [NatBindings.get], ?_⟩
+      rcases inputTyp with ⟨iN, iVal, iCap⟩
+      exact .sub_trans (subWeaken semSub hWeaken)
+        (stripSub iVal iCap (ambientAgreementExtend ok ⟨iN, iVal, iCap⟩ freshAboveInput semIn) true false)
+    · have hOld : context index = some entry := by simpa only [NatBindings.get, ite_eq_right same] using found
+      obtain ⟨slot, sem, hN, hFits, hSem, hSub⟩ := ok.named index entry hOld
+      have hEntryFit : CompilerTyp.scopeIndex entry < fresh :=
+        Nat.lt_of_le_of_lt (lookupLimits hOld).2.1 freshAboveCtx
+      refine ⟨slot, sem, by simpa only [withSlot, ite_eq_right (Ne.symm same)] using hN,
+        Nat.le_trans hFits (Nat.le_max_left _ _), hWeaken slot sem hSem, ?_⟩
+      rcases entry with ⟨eN, eVal, eCap⟩
+      have hShift : Sub targetCtx' (stripped (ambientScope semNames semTarget) true ⟨eN, eVal, eCap⟩)
+          (stripped (ambientScope (withSlot semNames fresh fresh') (max semTarget fresh')) true ⟨eN, eVal, eCap⟩) :=
+        stripSub eVal eCap (ambientAgreementExtend ok ⟨eN, eVal, eCap⟩ (uncapturedOkBelow hEntryFit) semIn) true false
+      exact .sub_trans (subWeaken hSub hWeaken) hShift
+  · intro index slot named
+    by_cases same : index = fresh
+    · subst index
+      exact ⟨inputTyp, by simp [NatBindings.get]⟩
+    · simp only [withSlot, ite_eq_right same] at named
+      obtain ⟨entry, hOld⟩ := ok.onlyBound index slot named
+      exact ⟨entry, by simpa only [NatBindings.get, ite_eq_right (Ne.symm same)] using hOld⟩
+
+/-- Correspondence between the compiler's target quoting state and the semantic target closure. -/
+private structure quoteDstOk (context : NatBindings CompilerTyp) (targetCtx : NatBindings SemTyp)
+    (semNames : SlotMap) (semTarget target : Nat) (names : (index : Nat) → Nat)
+    (targetCaptures : NatBindings CompilerTyp) (dstAliases : NatBindings (ULift.{2} Nat))
+    (dstRt : ExeBindings) : Prop where
+  ok : ctxOk context targetCtx semNames semTarget
+  capExactBindings : ExactCapturesBindings targetCaptures
+  ctxFit : ∀ (index : Nat) (entry : CompilerTyp) (_found : context index = some entry),
+    names index ≤ target ∧
+    ∃ (semSlot : Nat), semNames index = some semSlot ∧
+      ((dstAliases (names index)).getD ⟨names index⟩).down = semSlot ∧
+      dstRt semSlot = none
+  capMap : ∀ (slot : Nat),
+    match targetCaptures slot with
+    | none =>
+      ∀ (_le : slot ≤ target) (semSlot : Nat) (_named : semNames slot = some semSlot),
+        ((dstAliases slot).getD ⟨slot⟩).down = semSlot ∧ dstRt semSlot = none
+    | some entry =>
+      ∃ (cKey semSlot : Nat), entry = CompilerTyp.memberAlias cKey ∧
+        semNames cKey = some semSlot ∧ ((dstAliases slot).getD ⟨slot⟩).down = semSlot ∧
+        dstRt semSlot = none
+
+section
+
+variable {context targetCtx semNames semTarget target targetCaptures dstAliases dstRt} {names : (index : Nat) → Nat}
+
+/-- Any syntactic target type with `dstAliases` and `dstRt` lies below its covariant stripping under `targetCaptures`. -/
+private theorem quoteDstTargetApprox
+    (dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+    (val : Typ target) :
+    Sub targetCtx (.closure dstRt ⟨target, val, aliasCaptures dstAliases⟩)
+      (stripped (ambientScope semNames semTarget) true ⟨target, val, targetCaptures⟩) := by
+  have hAux : ∀ {idx} (v : Typ idx) (scope : StripScope) (raw : NatBindings CompilerTyp)
+      (ctx : NatBindings SemTyp) (u : Bool)
+      (_hAmb : ∀ (index slot : Nat) (_named : scope.names index = some slot),
+        slot ≤ scope.target ∧ scope.aliases slot = none ∧ (∃ e, ctx slot = some e))
+      (_hLocal : ∀ (index slot : Nat) (_loc : scope.locals index = some slot),
+        slot ≤ scope.target ∧ ∃ (alias : Nat), raw index = some (CompilerTyp.memberAlias alias) ∧
+          scope.aliases slot = some ⟨alias⟩ ∧ dstRt alias = none ∧ (∃ e, ctx alias = some e))
+      (_hRem : ∀ (index : Nat) (_inScope : index ≤ idx) (_free : scope.locals index = none),
+        raw index = (dstAliases index).map (λ a => CompilerTyp.memberAlias a.down) ∧
+        match targetCaptures index with
+        | none =>
+          ∀ (semSlot : Nat) (_named : scope.names index = some semSlot),
+            ((dstAliases index).getD ⟨index⟩).down = semSlot ∧ dstRt semSlot = none
+        | some entry =>
+          ∃ (cKey semSlot : Nat), entry = CompilerTyp.memberAlias cKey ∧
+            scope.names cKey = some semSlot ∧ ((dstAliases index).getD ⟨index⟩).down = semSlot ∧
+            dstRt semSlot = none),
+      directed u ctx (.closure dstRt ⟨idx, v, raw⟩) (stripped scope u ⟨idx, v, targetCaptures⟩) := by
+    intro idx v
+    induction hDepth : stripDepth v (λ _ => .only) using Nat.strongRecOn generalizing idx with
+    | ind depth ih =>
+      intro scope raw ctx u hAmb hLocal hRem
+      match v with
+      | .TTop => simp only [stripped, stripTyp]; cases u <;> exact .sub_top _
+      | .TBot => simp only [stripped, stripTyp]; cases u <;> exact .sub_bot _
+      | .TLit => simp only [stripped, stripTyp]; cases u <;> exact .sub_lit
+      | .TAnd first second =>
+        have h1 := ih (stripDepth first (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          first rfl scope raw ctx u hAmb hLocal hRem
+        have h2 := ih (stripDepth second (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          second rfl scope raw ctx u hAmb hLocal hRem
+        simpa only [stripped, stripTyp] using directedAndRt h1 h2
+      | .TOr first second =>
+        have h1 := ih (stripDepth first (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          first rfl scope raw ctx u hAmb hLocal hRem
+        have h2 := ih (stripDepth second (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          second rfl scope raw ctx u hAmb hLocal hRem
+        simpa only [stripped, stripTyp] using directedOrRt h1 h2
+      | .TOnlyMember lower upper =>
+        have lo := ih (stripDepth lower (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          lower rfl scope raw ctx (!u) hAmb hLocal hRem
+        have hi := ih (stripDepth upper (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+          upper rfl scope raw ctx u hAmb hLocal hRem
+        let l : MemberType := ⟨dstRt, ⟨idx, lower, raw⟩, upper⟩
+        let r : MemberType := ⟨.empty, ⟨scope.target, stripTyp (!u) scope.names scope.target scope.locals
+          ⟨idx, lower, targetCaptures⟩, aliasCaptures scope.aliases⟩,
+          stripTyp u scope.names scope.target scope.locals ⟨idx, upper, targetCaptures⟩⟩
+        simpa only [stripped, stripTyp, l, r, MemberType.asType] using directedMember (left := l) (right := r) lo hi
+      | .TFn input (.mk body) =>
+        have hDepthEq : depth = max (stripDepth input (λ _ => .only)) (stripDepth (body .only) (λ _ => .only)) + 1 :=
+          hDepth.symm
+        rw [strippedFn]
+        apply directedFunctionEx (left := ⟨dstRt, ⟨idx, input, raw⟩, .mk body⟩)
+          (right := stripFunction scope u ⟨idx, input, targetCaptures⟩ (body .only)) (bindingKeys dstRt)
+        · exact ih (stripDepth input (λ _ => .only)) (by omega) input rfl scope raw ctx (!u) hAmb hLocal hRem
+        · intro fresh _ hDstFresh _
+          generalize (if u then _ else _) = nextIn
+          have hAmb' : ∀ (index slot : Nat) (_named : (scope.under (idx + 1) fresh).names index = some slot),
+              slot ≤ (scope.under (idx + 1) fresh).target ∧ (scope.under (idx + 1) fresh).aliases slot = none ∧
+                (∃ e, (ctx.set fresh nextIn) slot = some e) := by
+            intro index slot named
+            obtain ⟨fits, absent, pres⟩ := hAmb index slot named
+            exact ⟨Nat.le_succ_of_le fits, by
+              simpa only [StripScope.under, NatBindings.get, ite_eq_right (by omega : scope.target + 1 ≠ slot)] using absent,
+              keyStillPresent pres fresh nextIn⟩
+          have hLocal' : ∀ (index slot : Nat) (_loc : (scope.under (idx + 1) fresh).locals index = some slot),
+              slot ≤ (scope.under (idx + 1) fresh).target ∧ ∃ (alias : Nat),
+                (raw.set (idx + 1) (CompilerTyp.memberAlias fresh)) index = some (CompilerTyp.memberAlias alias) ∧
+                (scope.under (idx + 1) fresh).aliases slot = some ⟨alias⟩ ∧ dstRt alias = none ∧
+                (∃ e, (ctx.set fresh nextIn) alias = some e) := by
+            intro index slot loc
+            by_cases atB : index = idx + 1
+            · simp only [StripScope.under, withSlot, atB, ↓reduceIte, Option.some.injEq] at loc
+              subst slot
+              exact ⟨Nat.le_refl _, fresh, by simp [NatBindings.get, atB], by simp [StripScope.under, NatBindings.get],
+                hDstFresh, nextIn, by simp [NatBindings.get]⟩
+            · simp only [StripScope.under, withSlot, ite_eq_right atB] at loc
+              obtain ⟨fits, alias, found, named, noRt, pres⟩ := hLocal index slot loc
+              exact ⟨Nat.le_succ_of_le fits, alias, by
+                simpa only [NatBindings.get, ite_eq_right (Ne.symm atB)] using found, by
+                simpa only [StripScope.under, NatBindings.get, ite_eq_right (by omega : scope.target + 1 ≠ slot)] using named,
+                noRt, keyStillPresent pres fresh nextIn⟩
+          have hRem' : ∀ (index : Nat) (_inScope : index ≤ idx + 1)
+              (_free : (scope.under (idx + 1) fresh).locals index = none),
+              (raw.set (idx + 1) (CompilerTyp.memberAlias fresh)) index =
+                (dstAliases index).map (λ a => CompilerTyp.memberAlias a.down) ∧
+              match targetCaptures index with
+              | none =>
+                ∀ (semSlot : Nat) (_named : (scope.under (idx + 1) fresh).names index = some semSlot),
+                  ((dstAliases index).getD ⟨index⟩).down = semSlot ∧ dstRt semSlot = none
+              | some entry =>
+                ∃ (cKey semSlot : Nat), entry = CompilerTyp.memberAlias cKey ∧
+                  (scope.under (idx + 1) fresh).names cKey = some semSlot ∧
+                  ((dstAliases index).getD ⟨index⟩).down = semSlot ∧ dstRt semSlot = none := by
+            intro index inS free
+            by_cases atB : index = idx + 1
+            · simp [StripScope.under, withSlot, atB] at free
+            · simp only [StripScope.under, withSlot, ite_eq_right atB] at free
+              obtain ⟨hRaw, hCap⟩ := hRem index (by omega) free
+              exact ⟨by simpa only [NatBindings.get, ite_eq_right (Ne.symm atB)] using hRaw, hCap⟩
+          exact ih (stripDepth (body .only) (λ _ => .only)) (by omega) (body .only) rfl
+            (scope.under (idx + 1) fresh) (raw.set (idx + 1) (CompilerTyp.memberAlias fresh)) (ctx.set fresh nextIn)
+            u hAmb' hLocal' hRem'
+      | .TOnlySelection owner =>
+        cases owner with
+        | val value =>
+          cases value with
+          | onlyTypeDef body =>
+            have has : Has ctx ⟨dstRt, idx, .val (.onlyTypeDef body), raw⟩
+                (MemberType.asType ⟨dstRt, ⟨idx, body, raw⟩, body⟩) := .has_mem body
+            simpa only [stripped, stripTyp, selection] using
+              directedVia ⟨.sub_sel1 has, .sub_sel2 has⟩
+                (ih (stripDepth body (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+                  body rfl scope raw ctx u hAmb hLocal hRem)
+          | _ =>
+            simpa only [stripped, stripTyp] using opaqueApprox ctx u scope.target (aliasCaptures scope.aliases) _
+        | ref carrier under =>
+          cases hLoc : scope.locals under.sourceIndex.down with
+          | some slot =>
+            obtain ⟨fits, alias, found, named, noRt, pres⟩ := hLocal _ slot hLoc
+            obtain ⟨newUnder, rebuilt, selected⟩ := referenceFound fits
+            simp only [stripped, stripTyp, hLoc, stripRefFound rebuilt]
+            have orig := referenceAliasRt (runtime := dstRt) (alias := some alias) (carrier := carrier) (under := under)
+              rfl found rfl noRt pres
+            have mapped := referenceAlias (source := SerialParams slot) (carrier := .only) selected
+              (aliasCapturesGet scope.aliases slot) (by simp [named]) pres
+            cases u
+            · exact .sub_trans mapped.1 orig.2
+            · exact .sub_trans orig.1 mapped.2
+          | none =>
+            obtain ⟨hRaw, hCap⟩ := hRem _ (underIndexLe under rfl) hLoc
+            have hRaw' : raw under.sourceIndex.down =
+                ((dstAliases under.sourceIndex.down).map ULift.down).map CompilerTyp.memberAlias := by
+              rw [hRaw]
+              cases dstAliases under.sourceIndex.down <;> rfl
+            have hClose : ∀ (semSlot : Nat) {newUnder : (SerialParams semSlot).Under (SerialParams scope.target)}
+                (_selected : newUnder.sourceIndex.down = semSlot)
+                (_hId : ((dstAliases under.sourceIndex.down).getD ⟨under.sourceIndex.down⟩).down = semSlot)
+                (_hNoRt : dstRt semSlot = none) (_absent : scope.aliases semSlot = none)
+                (_pres : ∃ e, ctx semSlot = some e),
+                directed u ctx (selection ⟨dstRt, idx, .ref carrier under, raw⟩)
+                  (selection ⟨.empty, scope.target, .ref (P' := SerialParams semSlot) .only newUnder,
+                    aliasCaptures scope.aliases⟩) := by
+              intro semSlot newUnder selected hId hNoRt absent pres
+              have hId' : ((dstAliases under.sourceIndex.down).map ULift.down).getD under.sourceIndex.down = semSlot := by
+                cases hD : dstAliases under.sourceIndex.down <;> simp [hD] at hId ⊢ <;> exact hId
+              have orig := referenceAliasRt (runtime := dstRt) (carrier := carrier) (under := under)
+                rfl hRaw' hId' hNoRt pres
+              have mapped := referenceAlias (source := SerialParams semSlot) (carrier := .only) selected
+                (aliasCapturesGet scope.aliases semSlot) (by simp [absent]) pres
+              cases u
+              · exact .sub_trans mapped.1 orig.2
+              · exact .sub_trans orig.1 mapped.2
+            cases hTC : targetCaptures.get under.sourceIndex.down with
+            | none =>
+              rw [hTC] at hCap
+              dsimp only [stripped]
+              rw [stripTyp]
+              simp only [hLoc]
+              rw [hTC]
+              cases hN : scope.names under.sourceIndex.down with
+              | none => exact opaqueApprox ctx u scope.target (aliasCaptures scope.aliases) _
+              | some semSlot =>
+                obtain ⟨hId, hNoRt⟩ := hCap semSlot hN
+                obtain ⟨fits, absent, pres⟩ := hAmb _ semSlot hN
+                obtain ⟨newUnder, rebuilt, selected⟩ := referenceFound fits
+                rw [stripRefFound rebuilt]
+                exact hClose semSlot selected hId hNoRt absent pres
+            | some entry =>
+              rw [hTC] at hCap
+              obtain ⟨cKey, semSlot, rfl, hN, hId, hNoRt⟩ := hCap
+              obtain ⟨fits, absent, pres⟩ := hAmb cKey semSlot hN
+              obtain ⟨newUnder, rebuilt, selected⟩ := referenceFound fits
+              dsimp only [stripped]
+              rw [stripTyp]
+              simp only [hLoc]
+              rw [hTC]
+              dsimp only [CompilerTyp.memberAlias, CompilerTyp.exactMember]
+              rw [stripTyp]
+              simp only [NatBindings.get, Parameters.Under.sourceIndex, hN, stripRefFound rebuilt]
+              exact hClose semSlot selected hId hNoRt absent pres
+  refine hAux val (ambientScope semNames semTarget) (aliasCaptures dstAliases) targetCtx true ?_ (λ _ _ h => by cases h) ?_
+  · intro index slot named
+    obtain ⟨entry, hC⟩ := dst.ok.onlyBound index slot named
+    obtain ⟨slot', sem, hN', fits, hSem, _⟩ := dst.ok.named index entry hC
+    cases Option.some.inj (named.symm.trans hN')
+    exact ⟨fits, rfl, sem, hSem⟩
+  · intro index inS _
+    refine ⟨?_, ?_⟩
+    · rw [aliasCapturesGet]
+      cases dstAliases index <;> rfl
+    · have hM := dst.capMap index
+      cases hTC : targetCaptures index with
+      | none =>
+        rw [hTC] at hM
+        exact hM inS
+      | some entry =>
+        rw [hTC] at hM
+        exact hM
+
+/-- Extending `quoteDstOk` when quoting enters a function binder. -/
+private theorem quoteDstOkExtend
+    (dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+    {fresh freshSem semIn} (input : Typ target)
+    (freshAboveCtx : CompilerTyp.bindingIndex context < fresh)
+    (freshAboveTarget : max target (CompilerTyp.bindingIndex targetCaptures) < fresh)
+    (freshAbsent : targetCtx freshSem = none) (dstRtFresh : dstRt freshSem = none)
+    (semSub : Sub targetCtx semIn (stripped (ambientScope semNames semTarget) true ⟨target, input, targetCaptures⟩)) :
+    quoteDstOk (context.set fresh ⟨target, input, targetCaptures⟩) (targetCtx.set freshSem semIn)
+      (withSlot semNames fresh freshSem) (max semTarget freshSem) (target + 1)
+      (λ index => if index == fresh then target + 1 else names index)
+      (targetCaptures.set (target + 1) (CompilerTyp.memberAlias fresh))
+      (dstAliases.set (target + 1) ⟨freshSem⟩) dstRt := by
+  have hScopeFit : CompilerTyp.scopeIndex ⟨target, input, targetCaptures⟩ < fresh := by
+    rw [CompilerTyp.scopeIndex]
+    exact freshAboveTarget
+  have ok' := ctxOkExtendSub dst.ok freshAboveCtx (uncapturedOkBelow hScopeFit) dst.capExactBindings freshAbsent semSub
+  refine ⟨ok', .set dst.capExactBindings .empty, ?_, ?_⟩
+  · intro index entry found
+    by_cases same : fresh = index
+    · subst index
+      simp only [beq_self_eq_true, ↓reduceIte]
+      refine ⟨Nat.le_refl _, freshSem, by simp [withSlot], by simp [NatBindings.get], dstRtFresh⟩
+    · have hOld : context index = some entry := by simpa only [NatBindings.get, ite_eq_right same] using found
+      obtain ⟨hFit, semSlot, hN, hId, hNoRt⟩ := dst.ctxFit index entry hOld
+      have neTop : target + 1 ≠ names index := by omega
+      have hBeq : (index == fresh) = false := beq_false_of_ne (Ne.symm same)
+      simp only [hBeq, Bool.false_eq_true, ↓reduceIte]
+      refine ⟨Nat.le_succ_of_le hFit, semSlot, ?_, ?_, hNoRt⟩
+      · simpa only [withSlot, ite_eq_right (Ne.symm same)] using hN
+      · simp only [NatBindings.get, ite_eq_right neTop]
+        exact hId
+  · intro slot
+    by_cases atTop : target + 1 = slot
+    · subst slot
+      simp only [NatBindings.get, ↓reduceIte]
+      exact ⟨fresh, freshSem, rfl, by simp [withSlot], rfl, dstRtFresh⟩
+    · simp only [NatBindings.get, ite_eq_right atTop]
+      have hM := dst.capMap slot
+      cases hTC : targetCaptures slot with
+      | none =>
+        rw [hTC] at hM
+        intro leTop semSlot named
+        have leOld : slot ≤ target := by omega
+        have neFresh : slot ≠ fresh := by omega
+        simp only [withSlot, ite_eq_right neFresh] at named
+        exact hM leOld semSlot named
+      | some entry =>
+        rw [hTC] at hM
+        obtain ⟨cKey, semSlot, hEq, hN, hId, hNoRt⟩ := hM
+        have hLim := (lookupLimits hTC).2.1
+        rw [hEq, CompilerTyp.memberAlias, CompilerTyp.exactMember, CompilerTyp.scopeIndex, CompilerTyp.bindingIndex] at hLim
+        simp only [Nat.max_zero] at hLim
+        have neFresh : cKey ≠ fresh := by omega
+        exact ⟨cKey, semSlot, hEq, by simpa only [withSlot, ite_eq_right neFresh] using hN, hId, hNoRt⟩
+
+/-- Weakening `quoteDstOk` with an extra semantic binding at an absent key. -/
+private theorem quoteDstOkWeaken
+    (dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+    {fresh sem} (absent : targetCtx fresh = none) :
+    quoteDstOk context (targetCtx.set fresh sem) semNames semTarget target names targetCaptures dstAliases dstRt := by
+  refine ⟨⟨dst.ok.exact, ?_, dst.ok.onlyBound⟩, dst.capExactBindings, dst.ctxFit, dst.capMap⟩
+  intro index entry found
+  obtain ⟨slot, s, hN, fits, hS, hSub⟩ := dst.ok.named index entry found
+  exact ⟨slot, s, hN, fits, natBindingsSetWeaken absent hS, subWeaken hSub (λ _ _ f => natBindingsSetWeaken absent f)⟩
+
+/-- Unpack an uncaptured reference branch of `quoteType.visit` yielding `some res`. -/
+private theorem quoteRefSelection {ctxEntry idx} {res : Typ target}
+    (hQ : (if (CompilerTyp.declaredMember ctxEntry).isSome then
+        .yield ((reference target (names idx)).map .TOnlySelection)
+      else andThen (CompilerTyp.memberBounds ctxEntry context context fuel)
+        (λ _ => .yield ((reference target (names idx)).map .TOnlySelection))) = .yield (some res)) :
+    (reference target (names idx)).map .TOnlySelection = some res := by
+  by_cases hDecl : (CompilerTyp.declaredMember ctxEntry).isSome = true
+  · simp only [hDecl, ↓reduceIte] at hQ
+    exact Rec.Outcome.yield.inj hQ
+  · simp only [hDecl, Bool.false_eq_true, ↓reduceIte] at hQ
+    obtain ⟨_, _, hSel⟩ := andThenSome hQ
+    exact Rec.Outcome.yield.inj hSel
+
+/-- Resolve an uncaptured contextual reference in the destination scope to its semantic slot. -/
+private theorem quoteDstRef
+    (dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+    {index ctxEntry res}
+    (hCtx : context index = some ctxEntry)
+    (hRef : (reference target (names index)).map .TOnlySelection = some res) :
+    ∃ semSlot, semNames index = some semSlot ∧
+      let named := selection ⟨.empty, semSlot, .ref (P' := SerialParams semSlot) .only .same, .empty⟩
+      Sub targetCtx (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) named ∧
+      Sub targetCtx named (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+  obtain ⟨hFit, semSlot, hSemN, hDstId, hDstNoRt⟩ := dst.ctxFit index ctxEntry hCtx
+  obtain ⟨dstUnder, dstRefFound, dstSlot⟩ := referenceFound hFit
+  rw [dstRefFound] at hRef
+  cases Option.some.inj hRef
+  obtain ⟨_, sem, hN', _, hSemCtx, _⟩ := dst.ok.named index ctxEntry hCtx
+  cases Option.some.inj (hSemN.symm.trans hN')
+  have hDstId' : ((dstAliases (names index)).map ULift.down).getD (names index) = semSlot := by
+    cases hD : dstAliases (names index) <;> simp [hD] at hDstId ⊢ <;> exact hDstId
+  exact ⟨semSlot, hSemN, referenceAliasRt (runtime := dstRt) (source := SerialParams (names index))
+    (carrier := .only) (under := dstUnder) dstSlot (aliasCapturesGet dstAliases _) hDstId' hDstNoRt ⟨sem, hSemCtx⟩⟩
+
+/-- Stripping `memberAlias cKey` in the ambient scope equates it with its semantic slot `semSlot`. -/
+private theorem strippedMemberAlias {cKey semSlot dir}
+    (ok : ctxOk context targetCtx semNames semTarget) (named : semNames cKey = some semSlot) :
+    let s := stripped (ambientScope semNames semTarget) dir
+      ⟨cKey, .TOnlySelection (.ref (P' := SerialParams cKey) .only .same), .empty⟩
+    let slot := selection ⟨.empty, semSlot, .ref (P' := SerialParams semSlot) .only .same, .empty⟩
+    Sub targetCtx s slot ∧ Sub targetCtx slot s := by
+  obtain ⟨cE, hC⟩ := ok.onlyBound cKey semSlot named
+  obtain ⟨semSlot', sem, hN', hFits, hSemCtx, _⟩ := ok.named cKey cE hC
+  cases Option.some.inj (named.symm.trans hN')
+  obtain ⟨ambUnder, ambRefFound, ambSlotEq⟩ := referenceFound hFits
+  have hFrom := referenceAlias (source := SerialParams semSlot) (carrier := .only) ambSlotEq
+    (aliasCapturesGet (ambientScope semNames semTarget).aliases semSlot)
+    (by simp [ambientScope, NatBindings.get]) ⟨sem, hSemCtx⟩
+  dsimp only [stripped]
+  rw [stripTyp]
+  simpa only [selection, ambientScope, NatBindings.get, Parameters.Under.sourceIndex, named,
+    stripRefFound ambRefFound] using hFrom
+
+end
+
+/-- Source-side invariant for `quoteType.visit` with `imports = none`. -/
+private structure quoteSrcOk (context : NatBindings CompilerTyp) (targetCtx : NatBindings SemTyp)
+    (semNames : SlotMap) (semTarget : Nat) (srcScope : StripScope) (srcN : Nat)
+    (captured : NatBindings CompilerTyp) (avoiding : Option Nat) : Prop where
+  avoidBound : ∀ (av : Nat) (_eq : avoiding = some av), av ≤ srcN
+  freeMatches : ∀ (index : Nat) (_inScope : index ≤ srcN) (entry : CompilerTyp)
+      (_found : context index = some entry) (_unshadowed : captured index = none),
+    ∃ (slot : Nat), srcScope.names index = some slot ∧ slot ≤ srcScope.target ∧
+      srcScope.aliases slot = none ∧ semNames index = some slot
+  localMatches : ∀ (index : Nat),
+    match captured index with
+    | none => srcScope.locals index = none
+    | some entry =>
+      if avoiding = some index then
+        exactCaptures entry ∧
+        ∃ (localSlot argSem : Nat),
+          srcScope.locals index = some localSlot ∧ localSlot ≤ srcScope.target ∧
+          srcScope.aliases localSlot = some ⟨argSem⟩ ∧
+          targetCtx argSem = some (.closure .empty entry) ∧
+          Sub targetCtx (.closure .empty entry) (stripped (ambientScope semNames semTarget) true entry)
+      else
+        ∃ (m : Nat) (body : Typ m) (cap : NatBindings CompilerTyp),
+          entry = ⟨m, .TOnlyMember body body, cap⟩ ∧ ExactCapturesBindings cap ∧
+          match srcScope.locals index with
+          | none =>
+            ∀ (k : Nat) (_inKey : k ≤ CompilerTyp.scopeIndex entry),
+              pairedSlots targetCtx { srcScope with locals := λ _ => none } (ambientScope semNames semTarget)
+                (srcScope.names k) (semNames k)
+          | some localSlot =>
+            localSlot ≤ srcScope.target ∧
+            ∃ (cKey semSlot : Nat),
+              entry = CompilerTyp.memberAlias cKey ∧
+              semNames cKey = some semSlot ∧
+              ((srcScope.aliases localSlot).getD ⟨localSlot⟩).down = semSlot
+
+/-- Updating `captured` at a key already bound in `locals` does not change `stripTyp`. -/
+private theorem stripTypSetLocal {up names target locals idx key entry}
+    (v : Typ idx) (captured : NatBindings CompilerTyp)
+    (bound : ∃ slot, locals key = some slot) :
+    stripTyp up names target locals ⟨idx, v, captured.set key entry⟩ =
+      stripTyp up names target locals ⟨idx, v, captured⟩ := by
+  induction hDepth : stripDepth v (λ _ => .only) using Nat.strongRecOn generalizing up target locals idx with
+  | ind depth ih =>
+    match v with
+    | .TTop => simp only [stripTyp]; rfl
+    | .TBot => simp only [stripTyp]; rfl
+    | .TLit => simp only [stripTyp]; rfl
+    | .TAnd l r =>
+      rw [stripTyp, stripTyp,
+        ih (stripDepth l (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) l bound rfl,
+        ih (stripDepth r (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) r bound rfl]
+    | .TOr l r =>
+      rw [stripTyp, stripTyp,
+        ih (stripDepth l (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) l bound rfl,
+        ih (stripDepth r (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) r bound rfl]
+    | .TOnlyMember lo hi =>
+      rw [stripTyp, stripTyp,
+        ih (stripDepth lo (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) lo bound rfl,
+        ih (stripDepth hi (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) hi bound rfl]
+    | .TFn input (.mk body) =>
+      have hDepthEq : depth = max (stripDepth input (λ _ => .only)) (stripDepth (body .only) (λ _ => .only)) + 1 :=
+        hDepth.symm
+      have bound' : ∃ slot, withSlot locals (idx + 1) (target + 1) key = some slot := by
+        by_cases hEq : key = idx + 1
+        · exact ⟨target + 1, by simp [withSlot, hEq]⟩
+        · simpa only [withSlot, ite_eq_right hEq] using bound
+      have hUnf : ∀ (c : NatBindings CompilerTyp),
+          stripTyp up names target locals ⟨idx, .TFn input (.mk body), c⟩ =
+            .TFn (stripTyp (!up) names target locals ⟨idx, input, c⟩)
+              (.mk (λ _ => stripTyp up names (target + 1) (withSlot locals (idx + 1) (target + 1))
+                ⟨idx + 1, body .only, c⟩)) := λ _ => by (conv => lhs; rw [stripTyp.eq_def]); rfl
+      rw [hUnf, hUnf, ih (stripDepth input (λ _ => .only)) (by omega) input bound rfl]
+      congr 1; congr 1; funext _
+      exact ih (stripDepth (body .only) (λ _ => .only)) (by omega) (body .only) bound' rfl
+    | .TOnlySelection owner =>
+      cases owner with
+      | val value =>
+        cases value with
+        | onlyTypeDef inner =>
+          conv => lhs; rw [stripTyp]
+          conv => rhs; rw [stripTyp]
+          exact ih (stripDepth inner (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) inner bound rfl
+        | _ => simp only [stripTyp]; rfl
+      | ref carrier under =>
+        conv => lhs; rw [stripTyp]
+        conv => rhs; rw [stripTyp]
+        by_cases hSame : key = under.sourceIndex.down
+        · subst hSame
+          obtain ⟨slot, hLoc⟩ := bound
+          simp only [hLoc]
+          rfl
+        · have hCapEq : (captured.set key entry).get under.sourceIndex.down = captured.get under.sourceIndex.down := by
+            rw [NatBindings.get, ite_eq_right hSame]
+          cases hLoc : locals under.sourceIndex.down with
+          | some _ => simp only; rfl
+          | none =>
+            simp only
+            rw [hCapEq]
+
+/-- Build `quoteSrcOk` for an exact-capture type with `avoiding = none` at the ambient scope. -/
+private theorem quoteSrcOkExact {context targetCtx semNames semTarget srcN captured}
+    (ok : ctxOk context targetCtx semNames semTarget) (exact : ExactCapturesBindings captured) :
+    quoteSrcOk context targetCtx semNames semTarget (ambientScope semNames semTarget) srcN captured none := by
+  refine ⟨(λ _ h => by cases h), ?_, ?_⟩
+  · intro index _ entry found _
+    obtain ⟨slot, _, hN, fits, _, _⟩ := ok.named index entry found
+    exact ⟨slot, hN, fits, rfl, hN⟩
+  · intro index
+    cases hC : captured index with
+    | none => rfl
+    | some entry =>
+      simp only [reduceCtorEq, ↓reduceIte]
+      obtain ⟨scope, body, cap, hEq, hCap⟩ := exactLookup exact hC
+      refine ⟨scope, body, cap, hEq, hCap, λ k _ => ?_⟩
+      dsimp only [ambientScope]
+      cases hN : semNames k with
+      | none => exact .absent
+      | some slot =>
+        obtain ⟨e, hCtx⟩ := ok.onlyBound k slot hN
+        obtain ⟨slot', sem, hN', fits, hSem, _⟩ := ok.named k e hCtx
+        cases Option.some.inj (hN.symm.trans hN')
+        exact .present fits fits rfl ⟨sem, by simpa [ambientScope, NatBindings.get] using hSem⟩
+
+/-- Extending `quoteSrcOk` when `quoteType.visit` enters a function binder. -/
+private theorem quoteSrcOkExtend {context targetCtx semNames semTarget srcScope srcN captured avoiding}
+    (ok : ctxOk context targetCtx semNames semTarget)
+    (src : quoteSrcOk context targetCtx semNames semTarget srcScope srcN captured avoiding)
+    {fresh freshSem inputTyp semIn}
+    (freshAboveSrc : srcN < fresh)
+    (freshAboveCap : CompilerTyp.bindingIndex captured < fresh)
+    (freshAbsent : targetCtx freshSem = none) :
+    quoteSrcOk (context.set fresh inputTyp) (targetCtx.set freshSem semIn)
+      (withSlot semNames fresh freshSem) (max semTarget freshSem)
+      (srcScope.under (srcN + 1) freshSem) (srcN + 1)
+      (captured.set (srcN + 1) (CompilerTyp.memberAlias fresh)) avoiding := by
+  have hWeakenCtx : ∀ (k : Nat) (e : SemTyp) (_f : targetCtx k = some e),
+      (targetCtx.set freshSem semIn) k = some e :=
+    λ _ _ f => natBindingsSetWeaken freshAbsent f
+  refine ⟨λ av eq => Nat.le_succ_of_le (src.avoidBound av eq), ?_, ?_⟩
+  · intro index inS entry found unsh
+    by_cases atB : srcN + 1 = index
+    · subst index
+      simp [NatBindings.get] at unsh
+    · have inOld : index ≤ srcN := by omega
+      have neFresh : fresh ≠ index := by omega
+      have hOldCtx : context index = some entry := by simpa only [NatBindings.get, ite_eq_right neFresh] using found
+      have hOldCap : captured index = none := by simpa only [NatBindings.get, ite_eq_right atB] using unsh
+      obtain ⟨slot, hN, fits, absent, hSemN⟩ := src.freeMatches index inOld entry hOldCtx hOldCap
+      have neTop : srcScope.target + 1 ≠ slot := by omega
+      exact ⟨slot, hN, Nat.le_succ_of_le fits,
+        by simpa only [StripScope.under, NatBindings.get, ite_eq_right neTop] using absent,
+        by simpa only [withSlot, ite_eq_right (Ne.symm neFresh)] using hSemN⟩
+  · intro index
+    by_cases atB : srcN + 1 = index
+    · subst index
+      simp only [NatBindings.get, ↓reduceIte]
+      have notAv : avoiding ≠ some (srcN + 1) := by
+        intro eq
+        have hLe := src.avoidBound (srcN + 1) eq
+        omega
+      simp only [notAv, ↓reduceIte]
+      refine ⟨fresh, .TOnlySelection (.ref (P' := SerialParams fresh) .only .same), .empty, rfl, .empty, ?_⟩
+      simp only [StripScope.under, withSlot, ↓reduceIte]
+      exact ⟨Nat.le_refl _, fresh, freshSem, rfl, by simp, by simp [NatBindings.get]⟩
+    · simp only [NatBindings.get, ite_eq_right atB]
+      have hM := src.localMatches index
+      cases hC : captured index with
+      | none =>
+        rw [hC] at hM
+        simp only [StripScope.under, withSlot, ite_eq_right (Ne.symm atB)]
+        exact hM
+      | some entry =>
+        rw [hC] at hM
+        by_cases isAv : avoiding = some index
+        · simp only [isAv, ↓reduceIte] at hM ⊢
+          obtain ⟨eEx, localSlot, argSem, hLoc, fits, hAl, hArg, hArgSub⟩ := hM
+          have neTop : srcScope.target + 1 ≠ localSlot := by omega
+          have hEntryFit : CompilerTyp.scopeIndex entry < fresh :=
+            Nat.lt_of_le_of_lt (lookupLimits hC).2.1 freshAboveCap
+          refine ⟨eEx, localSlot, argSem,
+            by simpa only [StripScope.under, withSlot, ite_eq_right (Ne.symm atB)] using hLoc,
+            Nat.le_succ_of_le fits,
+            by simpa only [StripScope.under, NatBindings.get, ite_eq_right neTop] using hAl,
+            hWeakenCtx argSem _ hArg, ?_⟩
+          rcases entry with ⟨eN, eVal, eCap⟩
+          have hShift := stripSub eVal eCap
+            (ambientAgreementExtend (fresh' := freshSem) ok ⟨eN, eVal, eCap⟩ (uncapturedOkBelow hEntryFit) semIn) true false
+          exact .sub_trans (subWeaken hArgSub hWeakenCtx) hShift
+        · simp only [isAv, ↓reduceIte] at hM ⊢
+          obtain ⟨sc, body, cap, hEq, hCap, hLocCase⟩ := hM
+          refine ⟨sc, body, cap, hEq, hCap, ?_⟩
+          simp only [StripScope.under, withSlot, ite_eq_right (Ne.symm atB)]
+          cases hLoc : srcScope.locals index with
+          | none =>
+            rw [hLoc] at hLocCase
+            intro k inKey
+            have hLim := (lookupLimits hC).2.1
+            have neFresh : k ≠ fresh := by omega
+            have p := hLocCase k inKey
+            dsimp only [StripScope.under, ambientScope] at p ⊢
+            simp only [ite_eq_right neFresh]
+            generalize srcScope.names k = a at p ⊢
+            generalize semNames k = b at p ⊢
+            cases p with
+            | absent => exact .absent
+            | present f1 f2 id pres =>
+              rename_i lSlot rSlot
+              dsimp only at f1 f2
+              have neL : srcScope.target + 1 ≠ lSlot := by omega
+              refine .present (Nat.le_succ_of_le f1) (Nat.le_trans f2 (Nat.le_max_left _ _)) ?_
+                (keyStillPresent pres freshSem semIn)
+              simpa only [NatBindings.get, ite_eq_right neL] using id
+          | some localSlot =>
+            rw [hLoc] at hLocCase
+            obtain ⟨fits, cKey, semSlot, hAlEq, hN, hId⟩ := hLocCase
+            have hLim := (lookupLimits hC).2.1
+            rw [hAlEq, CompilerTyp.memberAlias, CompilerTyp.exactMember, CompilerTyp.scopeIndex, CompilerTyp.bindingIndex] at hLim
+            simp only [Nat.max_zero] at hLim
+            have neFresh : cKey ≠ fresh := by omega
+            have neTop : srcScope.target + 1 ≠ localSlot := by omega
+            refine ⟨Nat.le_succ_of_le fits, cKey, semSlot, hAlEq,
+              by simpa only [withSlot, ite_eq_right neFresh] using hN, ?_⟩
+            simpa only [NatBindings.get, ite_eq_right neTop] using hId
+
+/-- Validation either returns `val` unchanged or (when contravariant avoidance is active) collapses to `.TBot`. -/
+private theorem quoteValidateCases {context target targetCaptures avoiding covariant val res}
+    (hValid : (if (avoiding : Option Nat).isNone || covariant then .yield (some val) else
+      withResult (CompilerTyp.memberBounds ⟨target, val, targetCaptures⟩ context context fuel) (some val)
+        (λ (lower, upper) => (lower.subtype upper context fuel).map
+          (λ accepted => some (if accepted then val else .TBot)))) = .yield (some res)) :
+    res = val ∨ (res = .TBot ∧ avoiding.isNone = false ∧ covariant = false) := by
+  by_cases hPass : (avoiding.isNone || covariant) = true
+  · simp only [hPass, ↓reduceIte] at hValid
+    exact .inl (Option.some.inj (Rec.Outcome.yield.inj hValid)).symm
+  · simp only [hPass, Bool.false_eq_true, ↓reduceIte] at hValid
+    have hAvSome : avoiding.isNone = false := by cases avoiding <;> simp at hPass ⊢
+    have hCovFalse : covariant = false := by cases covariant <;> simp at hPass ⊢
+    unfold withResult at hValid
+    cases hMb : CompilerTyp.memberBounds ⟨target, val, targetCaptures⟩ context context fuel with
+    | outOfFuel => rw [hMb] at hValid; cases hValid
+    | yield opt =>
+      rw [hMb] at hValid
+      cases opt with
+      | none => exact .inl (Option.some.inj (Rec.Outcome.yield.inj hValid)).symm
+      | some iv =>
+        rcases iv with ⟨lo, hi⟩
+        dsimp only [Rec.Outcome.flatMap, Option.elim] at hValid
+        cases hSub : lo.subtype hi context fuel with
+        | outOfFuel => rw [hSub] at hValid; cases hValid
+        | yield acc =>
+          rw [hSub] at hValid
+          cases acc
+          · exact .inr ⟨(Option.some.inj (Rec.Outcome.yield.inj hValid)).symm, hAvSome, hCovFalse⟩
+          · exact .inl (Option.some.inj (Rec.Outcome.yield.inj hValid)).symm
+
+/-- Contravariant validation either preserves `val` or replaces it with `.TBot` (sound in contravariant position). -/
+private theorem quoteValidateSound {context targetCtx target targetCaptures dstAliases dstRt lhs}
+    {avoiding covariant dir val res}
+    (hDir : (avoiding : Option Nat) = none ∨ dir = covariant)
+    (hVal : directed dir targetCtx lhs (.closure dstRt ⟨target, val, aliasCaptures dstAliases⟩))
+    (hValid : (if avoiding.isNone || covariant then .yield (some val) else
+      withResult (CompilerTyp.memberBounds ⟨target, val, targetCaptures⟩ context context fuel) (some val)
+        (λ (lower, upper) => (lower.subtype upper context fuel).map
+          (λ accepted => some (if accepted then val else .TBot)))) = .yield (some res)) :
+    directed dir targetCtx lhs (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+  rcases quoteValidateCases hValid with rfl | ⟨rfl, hAvSome, hCovFalse⟩
+  · exact hVal
+  · have hDirFalse : dir = false := by
+      rcases hDir with hNone | hEq
+      · simp [hNone] at hAvSome
+      · rw [hEq, hCovFalse]
+    subst hDirFalse
+    exact .sub_bot _
+
+/-- Every type produced by `quoteType` without runtime imports only references bound slots and is reflexive. -/
+private theorem quoteTypeRefl (budget : Nat) :
+    ∀ {self context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt avoiding}
+      {res : Typ target}
+      (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+      (_quoted : quoteType self none context target names targetCaptures budget avoiding = .yield (some res)),
+      Sub targetCtx (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩)
+        (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+  induction budget using Nat.strongRecOn with
+  | ind budget ihFuel =>
+    cases budget with
+    | zero =>
+      intro _ _ _ _ _ _ _ _ _ _ _ _ _ hQ
+      unfold quoteType at hQ; cases hQ
+    | succ k =>
+      have hVisit : ∀ {srcN} (node : Typ srcN)
+          {avoiding context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt}
+          {captured} {cov : Bool} {res : Typ target}
+          (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+          (_quoted : quoteType.visit none avoiding k
+            (λ s i c t nm tc => quoteType s i c t nm tc k)
+            (λ {t} v c tc cov =>
+              if avoiding.isNone || cov then .yield (some v) else
+                withResult (CompilerTyp.memberBounds ⟨t, v, tc⟩ c c k) (some v) (λ (lo, hi) =>
+                  (lo.subtype hi c k).map (λ acc => some (if acc then v else .TBot))))
+            node (λ _ => .only) rfl captured context target names targetCaptures cov = .yield (some res)),
+          Sub targetCtx (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩)
+            (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+        intro srcN node
+        induction hDepth : stripDepth node (λ _ => .only) using Nat.strongRecOn generalizing srcN with
+        | ind depth ihNode =>
+          intro avoiding context targetCtx semNames semTarget target names targetCaptures
+            dstAliases dstRt captured cov res dst hQ
+          match node with
+          | .TTop => unfold quoteType.visit at hQ; cases Option.some.inj (Rec.Outcome.yield.inj hQ); exact .sub_top _
+          | .TBot => unfold quoteType.visit at hQ; cases Option.some.inj (Rec.Outcome.yield.inj hQ); exact .sub_bot _
+          | .TLit => unfold quoteType.visit at hQ; cases Option.some.inj (Rec.Outcome.yield.inj hQ); exact .sub_lit
+          | .TAnd left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hValid⟩ := andThenSome hRest
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) left rfl dst hQL
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) right rfl dst hQR
+            rcases quoteValidateCases hValid with rfl | ⟨rfl, _, _⟩
+            · exact directedAndRt (up := true) hL hR
+            · exact .sub_bot _
+          | .TOr left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) left rfl dst hQL
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) right rfl dst hQR
+            exact directedOrRt (up := true) hL hR
+          | .TOnlyMember lower upper =>
+            unfold quoteType.visit at hQ
+            obtain ⟨loQ, hQLo, hRest⟩ := andThenSome hQ
+            obtain ⟨hiQ, hQHi, hValid⟩ := andThenSome hRest
+            have hLo := ihNode (stripDepth lower (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) lower rfl dst hQLo
+            have hHi := ihNode (stripDepth upper (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) upper rfl dst hQHi
+            rcases quoteValidateCases hValid with rfl | ⟨rfl, _, _⟩
+            · exact .sub_mem (left := ⟨dstRt, ⟨target, loQ, aliasCaptures dstAliases⟩, hiQ⟩)
+                (right := ⟨dstRt, ⟨target, loQ, aliasCaptures dstAliases⟩, hiQ⟩) hLo hHi
+            · exact .sub_bot _
+          | .TFn input (.mk body) =>
+            have hDepthEq : depth = max (stripDepth input (λ _ => .only)) (stripDepth (body .only) (λ _ => .only)) + 1 :=
+              hDepth.symm
+            unfold quoteType.visit at hQ
+            obtain ⟨inQ, hQIn, hRest⟩ := andThenSome hQ
+            obtain ⟨outQ, hQOut, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hIn := ihNode (stripDepth input (λ _ => .only)) (by omega) input rfl dst hQIn
+            let fresh := CompilerTyp.freshIndex srcN captured context (max target (CompilerTyp.bindingIndex targetCaptures))
+            have hFreshCtx : CompilerTyp.bindingIndex context < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshTarget : max target (CompilerTyp.bindingIndex targetCaptures) < fresh := by
+              dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            let rFn : FunctionType := ⟨dstRt, ⟨target, inQ, aliasCaptures dstAliases⟩, .mk (λ _ => outQ)⟩
+            refine .sub_all (left := rFn) (right := rFn) (bindingKeys targetCtx ++ bindingKeys dstRt) hIn
+              (λ freshSem hAvail hDstFresh _ => ?_)
+            have hAbsent : targetCtx freshSem = none := bindingKeysNone (λ h => hAvail (List.mem_append_left _ h))
+            have dst' := quoteDstOkExtend dst inQ hFreshCtx hFreshTarget hAbsent hDstFresh (quoteDstTargetApprox dst inQ)
+            exact ihNode (stripDepth (body .only) (λ _ => .only)) (by omega) (body .only) rfl dst' hQOut
+          | .TOnlySelection owner =>
+            cases owner with
+            | val value =>
+              cases value with
+              | onlyTypeDef inner =>
+                unfold quoteType.visit at hQ
+                exact ihNode (stripDepth inner (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega) inner rfl dst hQ
+              | lit _
+              | fn _ _
+              | fnPrimitive _ _ =>
+                unfold quoteType.visit at hQ; cases hQ
+            | ref carrier under =>
+              unfold quoteType.visit at hQ
+              dsimp only at hQ
+              cases hCap : captured.get under.sourceIndex.down with
+              | some entry =>
+                rw [hCap] at hQ
+                dsimp only at hQ
+                have hQB : ∀ (iv : CompilerTyp.MemberInterval)
+                    (_h : (if (avoiding == some under.sourceIndex.down) = true then
+                        quoteType (if cov = true then iv.2 else iv.1) none context target names targetCaptures k
+                      else
+                        (CompilerTyp.combine false (iv.1.subtype iv.2 context k) (λ _ => iv.2.subtype iv.1 context k)).flatMap
+                          (λ acc => if acc = true then quoteType iv.2 none context target names targetCaptures k
+                            else .yield none)) = .yield (some res)),
+                    Sub targetCtx (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩)
+                      (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+                  intro iv h
+                  by_cases hAv : (avoiding == some under.sourceIndex.down) = true
+                  · simp only [hAv, ↓reduceIte] at h
+                    exact ihFuel k (Nat.lt_succ_self k) dst h
+                  · simp only [hAv, Bool.false_eq_true, ↓reduceIte] at h
+                    cases hC : CompilerTyp.combine false (iv.1.subtype iv.2 context k) (λ _ => iv.2.subtype iv.1 context k) with
+                    | outOfFuel => rw [hC] at h; cases h
+                    | yield acc =>
+                      rw [hC] at h
+                      cases acc with
+                      | false => cases h
+                      | true => exact ihFuel k (Nat.lt_succ_self k) dst h
+                cases hDM : (if (avoiding == some under.sourceIndex.down) = true then none else CompilerTyp.declaredMember entry) with
+                | some iv => rw [hDM] at hQ; exact hQB iv hQ
+                | none =>
+                  rw [hDM] at hQ
+                  obtain ⟨iv, _, hUse⟩ := andThenSome hQ
+                  exact hQB iv hUse
+              | none =>
+                rw [hCap] at hQ
+                dsimp only at hQ
+                cases hCtx : context.get under.sourceIndex.down with
+                | none => rw [hCtx] at hQ; dsimp only at hQ; cases hQ
+                | some ctxEntry =>
+                  rw [hCtx] at hQ
+                  dsimp only at hQ
+                  obtain ⟨_, _, hFromDst⟩ := quoteDstRef dst hCtx (quoteRefSelection hQ)
+                  exact .sub_trans hFromDst.1 hFromDst.2
+      intro self context targetCtx semNames semTarget target names targetCaptures
+        dstAliases dstRt avoiding res dst hQ
+      rcases self with ⟨sN, sVal, sCap⟩
+      unfold quoteType at hQ
+      exact hVisit sVal dst hQ
+
+/-- Soundness of `quoteType` when `imports = none` (for both `avoiding = none` and `avoiding = some _`). -/
+private theorem quoteTypeNoneSound (budget : Nat) :
+    ∀ {context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt}
+      {srcScope srcN captured avoiding} {node : Typ srcN} {res : Typ target}
+      (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+      (_src : quoteSrcOk context targetCtx semNames semTarget srcScope srcN captured avoiding)
+      (_quoted : quoteType ⟨srcN, node, captured⟩ none context target names targetCaptures budget avoiding =
+        .yield (some res))
+      (dir : Bool) (_hDir : avoiding = none ∨ dir = true),
+      directed dir targetCtx (stripped srcScope dir ⟨srcN, node, captured⟩)
+        (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+  induction budget using Nat.strongRecOn with
+  | ind budget ihFuel =>
+    cases budget with
+    | zero =>
+      intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hQ
+      unfold quoteType at hQ
+      cases hQ
+    | succ k =>
+      have hVisit : ∀ {srcN} (node : Typ srcN)
+          {context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt}
+          {srcScope captured avoiding} {covariant : Bool} {res : Typ target}
+          (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+          (_src : quoteSrcOk context targetCtx semNames semTarget srcScope srcN captured avoiding)
+          (_quoted : quoteType.visit none avoiding k
+            (λ s i c t nm tc => quoteType s i c t nm tc k)
+            (λ {t} v c tc cov =>
+              if avoiding.isNone || cov then .yield (some v) else
+                withResult (CompilerTyp.memberBounds ⟨t, v, tc⟩ c c k) (some v) (λ (lo, hi) =>
+                  (lo.subtype hi c k).map (λ acc => some (if acc then v else .TBot))))
+            node (λ _ => .only) rfl captured context target names targetCaptures covariant = .yield (some res))
+          (dir : Bool) (_hDir : avoiding = none ∨ dir = covariant),
+          directed dir targetCtx (stripped srcScope dir ⟨srcN, node, captured⟩)
+            (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+        intro srcN node
+        induction hDepth : stripDepth node (λ _ => .only) using Nat.strongRecOn generalizing srcN with
+        | ind depth ihNode =>
+          intro context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt
+            srcScope captured avoiding covariant res dst src hQ dir hDir
+          match node with
+          | .TTop =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            simp only [stripped, stripTyp]
+            cases dir <;> exact .sub_top _
+          | .TBot =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            simp only [stripped, stripTyp]
+            cases dir <;> exact .sub_bot _
+          | .TLit =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            simp only [stripped, stripTyp]
+            cases dir <;> exact .sub_lit
+          | .TAnd left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hValid⟩ := andThenSome hRest
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              left rfl dst src hQL dir hDir
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              right rfl dst src hQR dir hDir
+            have hAnd : directed dir targetCtx (stripped srcScope dir ⟨srcN, .TAnd left right, captured⟩)
+                (.closure dstRt ⟨target, .TAnd lQ rQ, aliasCaptures dstAliases⟩) := by
+              simpa only [stripped, stripTyp] using directedAndRt hL hR
+            exact quoteValidateSound hDir hAnd hValid
+          | .TOr left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              left rfl dst src hQL dir hDir
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              right rfl dst src hQR dir hDir
+            simpa only [stripped, stripTyp] using directedOrRt hL hR
+          | .TOnlyMember lower upper =>
+            unfold quoteType.visit at hQ
+            obtain ⟨loQ, hQLo, hRest⟩ := andThenSome hQ
+            obtain ⟨hiQ, hQHi, hValid⟩ := andThenSome hRest
+            have hDirFlip : avoiding = none ∨ (!dir) = (!covariant) := by
+              rcases hDir with hN | hE
+              · exact .inl hN
+              · exact .inr (congrArg (!·) hE)
+            have hLo := ihNode (stripDepth lower (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              lower rfl dst src hQLo (!dir) hDirFlip
+            have hHi := ihNode (stripDepth upper (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              upper rfl dst src hQHi dir hDir
+            let l : MemberType := ⟨.empty, ⟨srcScope.target, stripTyp (!dir) srcScope.names srcScope.target srcScope.locals
+              ⟨srcN, lower, captured⟩, aliasCaptures srcScope.aliases⟩,
+              stripTyp dir srcScope.names srcScope.target srcScope.locals ⟨srcN, upper, captured⟩⟩
+            let r : MemberType := ⟨dstRt, ⟨target, loQ, aliasCaptures dstAliases⟩, hiQ⟩
+            have hMem : directed dir targetCtx (stripped srcScope dir ⟨srcN, .TOnlyMember lower upper, captured⟩)
+                (.closure dstRt ⟨target, .TOnlyMember loQ hiQ, aliasCaptures dstAliases⟩) := by
+              simpa only [stripped, stripTyp, l, r, MemberType.asType] using directedMember (left := l) (right := r) hLo hHi
+            exact quoteValidateSound hDir hMem hValid
+          | .TFn input (.mk body) =>
+            have hDepthEq : depth = max (stripDepth input (λ _ => .only)) (stripDepth (body .only) (λ _ => .only)) + 1 :=
+              hDepth.symm
+            unfold quoteType.visit at hQ
+            obtain ⟨inQ, hQIn, hRest⟩ := andThenSome hQ
+            obtain ⟨outQ, hQOut, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hDirFlip : avoiding = none ∨ (!dir) = (!covariant) := by
+              rcases hDir with hN | hE
+              · exact .inl hN
+              · exact .inr (congrArg (!·) hE)
+            have hIn := ihNode (stripDepth input (λ _ => .only)) (by omega) input rfl dst src hQIn (!dir) hDirFlip
+            let fresh := CompilerTyp.freshIndex srcN captured context (max target (CompilerTyp.bindingIndex targetCaptures))
+            have hFreshSrc : srcN < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshCap : CompilerTyp.bindingIndex captured < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshCtx : CompilerTyp.bindingIndex context < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshTarget : max target (CompilerTyp.bindingIndex targetCaptures) < fresh := by
+              dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            rw [strippedFn]
+            let lFn := stripFunction srcScope dir ⟨srcN, input, captured⟩ (body .only)
+            let rFn : FunctionType := ⟨dstRt, ⟨target, inQ, aliasCaptures dstAliases⟩, .mk (λ _ => outQ)⟩
+            apply directedFunctionEx (left := lFn) (right := rFn) (bindingKeys targetCtx ++ bindingKeys dstRt) hIn
+            intro freshSem hAvail _ hDstFresh
+            have hNotCtx : freshSem ∉ bindingKeys targetCtx := λ h => hAvail (List.mem_append_left _ h)
+            have hAbsent : targetCtx freshSem = none := bindingKeysNone hNotCtx
+            have hSemInSub : Sub targetCtx (if dir then rFn.inputType else lFn.inputType)
+                (stripped (ambientScope semNames semTarget) true ⟨target, inQ, targetCaptures⟩) := by
+              cases dir
+              · exact .sub_trans hIn (quoteDstTargetApprox dst inQ)
+              · exact quoteDstTargetApprox dst inQ
+            have dst' := quoteDstOkExtend dst inQ hFreshCtx hFreshTarget hAbsent hDstFresh hSemInSub
+            have src' := quoteSrcOkExtend dst.ok src hFreshSrc hFreshCap hAbsent
+              (inputTyp := ⟨target, inQ, targetCaptures⟩) (semIn := if dir then rFn.inputType else lFn.inputType)
+            have hBody := ihNode (stripDepth (body .only) (λ _ => .only)) (by omega) (body .only) rfl dst' src' hQOut dir hDir
+            have hEqLeft : stripped (srcScope.under (srcN + 1) freshSem) dir
+                ⟨srcN + 1, body .only, captured.set (srcN + 1) (CompilerTyp.memberAlias fresh)⟩ =
+                lFn.openOutput freshSem := by
+              dsimp only [stripped, StripScope.under, lFn, stripFunction, FunctionType.openOutput,
+                CompilerTyp.instantiate, aliasCaptures]
+              rw [stripTypSetLocal (body .only) captured ⟨srcScope.target + 1, by simp [withSlot]⟩]
+              rfl
+            rw [hEqLeft] at hBody
+            exact hBody
+          | .TOnlySelection owner =>
+            cases owner with
+            | val value =>
+              cases value with
+              | onlyTypeDef inner =>
+                unfold quoteType.visit at hQ
+                simpa only [stripped, stripTyp] using
+                  ihNode (stripDepth inner (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+                    inner rfl dst src hQ dir hDir
+              | lit _
+              | fn _ _
+              | fnPrimitive _ _ =>
+                unfold quoteType.visit at hQ; cases hQ
+            | ref carrier under =>
+              unfold quoteType.visit at hQ
+              dsimp only at hQ
+              have hLocal := src.localMatches under.sourceIndex.down
+              cases hCap : captured.get under.sourceIndex.down with
+              | none =>
+                rw [hCap] at hQ hLocal
+                cases hCtx : context.get under.sourceIndex.down with
+                | none => rw [hCtx] at hQ; cases hQ
+                | some ctxEntry =>
+                  rw [hCtx] at hQ
+                  obtain ⟨semSlot, hSemN, hFromDst⟩ := quoteDstRef dst hCtx (quoteRefSelection hQ)
+                  obtain ⟨srcSlot, hSrcN, hSrcFit, hSrcAl, hSemN'⟩ :=
+                    src.freeMatches _ (underIndexLe under rfl) ctxEntry hCtx hCap
+                  cases Option.some.inj (hSemN.symm.trans hSemN')
+                  obtain ⟨srcUnder, srcRefFound, srcSlotEq⟩ := referenceFound hSrcFit
+                  obtain ⟨_, sem, hN'', _, hSemCtx, _⟩ := dst.ok.named _ ctxEntry hCtx
+                  cases Option.some.inj (hSemN.symm.trans hN'')
+                  have hFromSrc := referenceAlias (source := SerialParams semSlot) (carrier := .only) srcSlotEq
+                    (aliasCapturesGet srcScope.aliases semSlot) (by simp [hSrcAl]) ⟨sem, hSemCtx⟩
+                  dsimp only [stripped]
+                  rw [stripTyp]
+                  simp only [hLocal]
+                  rw [hCap, hSrcN, stripRefFound srcRefFound]
+                  cases dir
+                  · exact .sub_trans hFromDst.1 hFromSrc.2
+                  · exact .sub_trans hFromSrc.1 hFromDst.2
+              | some entry =>
+                rw [hCap] at hQ hLocal
+                by_cases isAv : avoiding = some under.sourceIndex.down
+                · have hAvBeq : (avoiding == some under.sourceIndex.down) = true := by rw [isAv, beq_self_eq_true]
+                  simp only [isAv, ↓reduceIte] at hLocal
+                  simp only [hAvBeq, ↓reduceIte] at hQ
+                  obtain ⟨eEx, localSlot, argSem, hLoc, hLocFit, hLocAl, hArgCtx, hArgSub⟩ := hLocal
+                  obtain ⟨⟨lo, hi⟩, hMb, hFollow⟩ := andThenSome hQ
+                  obtain ⟨hMemSub, loEx, hiEx, _⟩ :=
+                    (subtypeWithSound k).memberBounds dst.ok eEx (allKeysInCtxSelf context) hMb
+                  obtain ⟨locUnder, locRefFound, locSlotEq⟩ := referenceFound hLocFit
+                  have hFromLoc := referenceAlias (source := SerialParams localSlot) (carrier := .only) locSlotEq
+                    (aliasCapturesGet srcScope.aliases localSlot) (by simp [hLocAl]) ⟨.closure .empty entry, hArgCtx⟩
+                  have hasMem : Has targetCtx
+                      ⟨.empty, argSem, .ref (P' := SerialParams argSem) .only .same, .empty⟩
+                      (MemberType.asType ⟨.empty,
+                        ⟨semTarget, stripTyp false semNames semTarget (λ _ => none) lo, .empty⟩,
+                        stripTyp true semNames semTarget (λ _ => none) hi⟩) :=
+                    .has_sub (.has_var rfl rfl rfl hArgCtx) (.sub_trans hArgSub hMemSub)
+                  have hDirEq : dir = covariant := by
+                    rcases hDir with hNone | hEq
+                    · rw [hNone] at isAv; cases isAv
+                    · exact hEq
+                  subst hDirEq
+                  dsimp only [stripped]
+                  rw [stripTyp]
+                  simp only [hLoc, stripRefFound locRefFound]
+                  cases dir with
+                  | true =>
+                    simp only [↓reduceIte] at hFollow
+                    rcases hi with ⟨hiN, hiVal, hiCap⟩
+                    have hFollowSub := ihFuel k (Nat.lt_succ_self k) dst (quoteSrcOkExact dst.ok hiEx) hFollow true (.inl rfl)
+                    exact .sub_trans hFromLoc.1 (.sub_trans (.sub_sel1 hasMem) hFollowSub)
+                  | false =>
+                    simp only [Bool.false_eq_true, ↓reduceIte] at hFollow
+                    rcases lo with ⟨loN, loVal, loCap⟩
+                    have hFollowSub := ihFuel k (Nat.lt_succ_self k) dst (quoteSrcOkExact dst.ok loEx) hFollow false (.inl rfl)
+                    exact .sub_trans hFollowSub (.sub_trans (.sub_sel2 hasMem) hFromLoc.2)
+                · have hAvBeq : (avoiding == some under.sourceIndex.down) = false := beq_false_of_ne isAv
+                  simp only [isAv, ↓reduceIte] at hLocal
+                  simp only [hAvBeq, Bool.false_eq_true, ↓reduceIte] at hQ
+                  obtain ⟨sc, body, cap, hEq, hCapEx, hLocCase⟩ := hLocal
+                  subst hEq
+                  dsimp only [CompilerTyp.declaredMember] at hQ
+                  cases hEx : CompilerTyp.combine false (CompilerTyp.subtype ⟨sc, body, cap⟩ ⟨sc, body, cap⟩ context k)
+                      (λ _ => CompilerTyp.subtype ⟨sc, body, cap⟩ ⟨sc, body, cap⟩ context k) with
+                  | outOfFuel => rw [hEx] at hQ; cases hQ
+                  | yield acc =>
+                    rw [hEx] at hQ
+                    cases acc with
+                    | false => cases hQ
+                    | true =>
+                      have hFollowSub := ihFuel k (Nat.lt_succ_self k) dst (quoteSrcOkExact dst.ok hCapEx) hQ dir (.inl rfl)
+                      cases hLoc : srcScope.locals under.sourceIndex.down with
+                      | none =>
+                        rw [hLoc] at hLocCase
+                        dsimp only [stripped]
+                        rw [stripTyp]
+                        simp only [hLoc]
+                        rw [hCap]
+                        dsimp only
+                        have hBelow := uncapturedOkBelow (fresh := CompilerTyp.scopeIndex ⟨sc, .TOnlyMember body body, cap⟩ + 1)
+                          (self := ⟨sc, body, cap⟩) (by
+                            rw [CompilerTyp.scopeIndex, CompilerTyp.scopeIndex]
+                            omega)
+                        have hAgree : stripAgreement targetCtx { srcScope with locals := λ _ => none }
+                            (ambientScope semNames semTarget) sc cap
+                            (λ key => key < CompilerTyp.scopeIndex ⟨sc, .TOnlyMember body body, cap⟩ + 1) :=
+                          ⟨λ _ => .absent, λ key fit => hLocCase key (by omega),
+                            λ key inS _ => by
+                              unfold uncapturedOk at hBelow
+                              exact hBelow.1 key inS,
+                            by
+                              unfold uncapturedOk at hBelow
+                              exact hBelow.2⟩
+                        cases dir
+                        · exact .sub_trans hFollowSub (stripSub body cap hAgree false false)
+                        · exact .sub_trans (stripSub body cap hAgree true false) hFollowSub
+                      | some localSlot =>
+                        rw [hLoc] at hLocCase
+                        obtain ⟨hLocFit, cKey, semSlot, hAlEq, hSemN, hLocId⟩ := hLocCase
+                        cases hAlEq
+                        obtain ⟨cE, hC⟩ := dst.ok.onlyBound cKey semSlot hSemN
+                        obtain ⟨semSlot', sem, hSemN', _, hSemCtx, _⟩ := dst.ok.named cKey cE hC
+                        cases Option.some.inj (hSemN.symm.trans hSemN')
+                        obtain ⟨locUnder, locRefFound, locSlotEq⟩ := referenceFound hLocFit
+                        have hFromLoc := referenceAlias (source := SerialParams localSlot) (carrier := .only) locSlotEq
+                          (aliasCapturesGet srcScope.aliases localSlot)
+                          (by
+                            cases hA : srcScope.aliases localSlot <;> simp [hA] at hLocId ⊢ <;> exact hLocId)
+                          ⟨sem, hSemCtx⟩
+                        have hFromAmb := strippedMemberAlias (dir := dir) dst.ok hSemN
+                        dsimp only [stripped]
+                        rw [stripTyp]
+                        simp only [hLoc, stripRefFound locRefFound]
+                        cases dir
+                        · exact .sub_trans hFollowSub (.sub_trans hFromAmb.1 hFromLoc.2)
+                        · exact .sub_trans (.sub_trans hFromLoc.1 hFromAmb.2) hFollowSub
+      intro context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt
+        srcScope srcN captured avoiding node res dst src hQ dir hDir
+      unfold quoteType at hQ
+      exact hVisit node dst src hQ dir hDir
+
+/-- Source-side invariant for `quoteType.visit` when resolving runtime imports (`imports = some impRt`). -/
+private structure quoteImpOk (semNames : SlotMap) (semRt impRt : ExeBindings) (srcN : Nat)
+    (captured rawCap : NatBindings CompilerTyp) : Prop where
+  capMatch : ∀ (index : Nat) (_inScope : index ≤ srcN),
+    match captured index with
+    | none => rawCap index = none ∧ semRt index = impRt index
+    | some entry =>
+      ∃ (cKey semSlot : Nat), entry = CompilerTyp.memberAlias cKey ∧
+        semNames cKey = some semSlot ∧
+        ∃ (rawAlias : Option Nat),
+          rawCap index = rawAlias.map CompilerTyp.memberAlias ∧
+          rawAlias.getD index = semSlot ∧
+          semRt semSlot = none
+
+/-- Soundness of `quoteType` when resolving runtime imports (`imports = some impRt`, `avoiding = none`). -/
+private theorem quoteTypeImportsSound (budget : Nat) :
+    ∀ {context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt}
+      {semRt impRt srcN captured rawCap} {node : Typ srcN} {res : Typ target}
+      (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+      (_imp : quoteImpOk semNames semRt impRt srcN captured rawCap)
+      (_quoted : quoteType ⟨srcN, node, captured⟩ (some impRt) context target names targetCaptures budget none =
+        .yield (some res))
+      (dir : Bool),
+      directed dir targetCtx (.closure semRt ⟨srcN, node, rawCap⟩)
+        (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+  induction budget using Nat.strongRecOn with
+  | ind budget ihFuel =>
+    cases budget with
+    | zero =>
+      intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hQ
+      unfold quoteType at hQ
+      cases hQ
+    | succ k =>
+      have hVisit : ∀ {srcN} (node : Typ srcN)
+          {context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt}
+          {semRt impRt captured rawCap} {covariant : Bool} {res : Typ target}
+          (_dst : quoteDstOk context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt)
+          (_imp : quoteImpOk semNames semRt impRt srcN captured rawCap)
+          (_quoted : quoteType.visit (some impRt) none k
+            (λ s i c t nm tc => quoteType s i c t nm tc k)
+            (λ {t} v c tc cov =>
+              if (none : Option Nat).isNone || cov then .yield (some v) else
+                withResult (CompilerTyp.memberBounds ⟨t, v, tc⟩ c c k) (some v) (λ (lo, hi) =>
+                  (lo.subtype hi c k).map (λ acc => some (if acc then v else .TBot))))
+            node (λ _ => .only) rfl captured context target names targetCaptures covariant = .yield (some res))
+          (dir : Bool),
+          directed dir targetCtx (.closure semRt ⟨srcN, node, rawCap⟩)
+            (.closure dstRt ⟨target, res, aliasCaptures dstAliases⟩) := by
+        intro srcN node
+        induction hDepth : stripDepth node (λ _ => .only) using Nat.strongRecOn generalizing srcN with
+        | ind depth ihNode =>
+          intro context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt
+            semRt impRt captured rawCap covariant res dst imp hQ dir
+          match node with
+          | .TTop =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            cases dir <;> exact .sub_top _
+          | .TBot =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            cases dir <;> exact .sub_bot _
+          | .TLit =>
+            unfold quoteType.visit at hQ
+            cases Option.some.inj (Rec.Outcome.yield.inj hQ)
+            cases dir <;> exact .sub_lit
+          | .TAnd left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hValid⟩ := andThenSome hRest
+            cases Option.some.inj (Rec.Outcome.yield.inj hValid)
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              left rfl dst imp hQL dir
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              right rfl dst imp hQR dir
+            exact directedAndRt hL hR
+          | .TOr left right =>
+            unfold quoteType.visit at hQ
+            obtain ⟨lQ, hQL, hRest⟩ := andThenSome hQ
+            obtain ⟨rQ, hQR, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hL := ihNode (stripDepth left (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              left rfl dst imp hQL dir
+            have hR := ihNode (stripDepth right (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              right rfl dst imp hQR dir
+            exact directedOrRt hL hR
+          | .TOnlyMember lower upper =>
+            unfold quoteType.visit at hQ
+            obtain ⟨loQ, hQLo, hRest⟩ := andThenSome hQ
+            obtain ⟨hiQ, hQHi, hValid⟩ := andThenSome hRest
+            cases Option.some.inj (Rec.Outcome.yield.inj hValid)
+            have hLo := ihNode (stripDepth lower (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              lower rfl dst imp hQLo (!dir)
+            have hHi := ihNode (stripDepth upper (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+              upper rfl dst imp hQHi dir
+            let l : MemberType := ⟨semRt, ⟨srcN, lower, rawCap⟩, upper⟩
+            let r : MemberType := ⟨dstRt, ⟨target, loQ, aliasCaptures dstAliases⟩, hiQ⟩
+            exact directedMember (left := l) (right := r) hLo hHi
+          | .TFn input (.mk body) =>
+            have hDepthEq : depth = max (stripDepth input (λ _ => .only)) (stripDepth (body .only) (λ _ => .only)) + 1 :=
+              hDepth.symm
+            unfold quoteType.visit at hQ
+            obtain ⟨inQ, hQIn, hRest⟩ := andThenSome hQ
+            obtain ⟨outQ, hQOut, hEq⟩ := mapOptionSome hRest
+            subst hEq
+            have hIn := ihNode (stripDepth input (λ _ => .only)) (by omega) input rfl dst imp hQIn (!dir)
+            let fresh := CompilerTyp.freshIndex srcN captured context (max target (CompilerTyp.bindingIndex targetCaptures))
+            have hFreshCap : CompilerTyp.bindingIndex captured < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshCtx : CompilerTyp.bindingIndex context < fresh := by dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            have hFreshTarget : max target (CompilerTyp.bindingIndex targetCaptures) < fresh := by
+              dsimp only [fresh, CompilerTyp.freshIndex]; omega
+            let lFn : FunctionType := ⟨semRt, ⟨srcN, input, rawCap⟩, .mk body⟩
+            let rFn : FunctionType := ⟨dstRt, ⟨target, inQ, aliasCaptures dstAliases⟩, .mk (λ _ => outQ)⟩
+            apply directedFunctionEx (left := lFn) (right := rFn)
+              (bindingKeys targetCtx ++ bindingKeys semRt ++ bindingKeys dstRt) hIn
+            intro freshSem hAvail hSemFresh hDstFresh
+            have hNotCtx : freshSem ∉ bindingKeys targetCtx :=
+              λ h => hAvail (List.mem_append_left _ (List.mem_append_left _ h))
+            have hAbsent : targetCtx freshSem = none := bindingKeysNone hNotCtx
+            have hSemInSub : Sub targetCtx (if dir then rFn.inputType else lFn.inputType)
+                (stripped (ambientScope semNames semTarget) true ⟨target, inQ, targetCaptures⟩) := by
+              cases dir
+              · exact .sub_trans hIn (quoteDstTargetApprox dst inQ)
+              · exact quoteDstTargetApprox dst inQ
+            have dst' := quoteDstOkExtend dst inQ hFreshCtx hFreshTarget hAbsent hDstFresh hSemInSub
+            have imp' : quoteImpOk (withSlot semNames fresh freshSem) semRt impRt (srcN + 1)
+                (captured.set (srcN + 1) (CompilerTyp.memberAlias fresh))
+                (rawCap.set (srcN + 1) (CompilerTyp.memberAlias freshSem)) := by
+              refine ⟨λ index inS => ?_⟩
+              by_cases atB : srcN + 1 = index
+              · subst index
+                simp only [NatBindings.get, ↓reduceIte]
+                exact ⟨fresh, freshSem, rfl, by simp [withSlot], some freshSem, rfl, rfl, hSemFresh⟩
+              · simp only [NatBindings.get, ite_eq_right atB]
+                have hM := imp.capMatch index (by omega)
+                cases hC : captured index with
+                | none =>
+                  rw [hC] at hM
+                  exact hM
+                | some entry =>
+                  rw [hC] at hM
+                  obtain ⟨cKey, semSlot, hEq, hN, rawAlias, hRaw, hId, hNoRt⟩ := hM
+                  have hLim := (lookupLimits hC).2.1
+                  rw [hEq, CompilerTyp.memberAlias, CompilerTyp.exactMember, CompilerTyp.scopeIndex,
+                    CompilerTyp.bindingIndex] at hLim
+                  simp only [Nat.max_zero] at hLim
+                  have neFresh : cKey ≠ fresh := by omega
+                  exact ⟨cKey, semSlot, hEq, by simpa only [withSlot, ite_eq_right neFresh] using hN,
+                    rawAlias, hRaw, hId, hNoRt⟩
+            exact ihNode (stripDepth (body .only) (λ _ => .only)) (by omega) (body .only) rfl dst' imp' hQOut dir
+          | .TOnlySelection owner =>
+            cases owner with
+            | val value =>
+              cases value with
+              | onlyTypeDef inner =>
+                unfold quoteType.visit at hQ
+                have has : Has targetCtx ⟨semRt, srcN, .val (.onlyTypeDef inner), rawCap⟩
+                    (MemberType.asType ⟨semRt, ⟨srcN, inner, rawCap⟩, inner⟩) := .has_mem inner
+                have hInner := ihNode (stripDepth inner (λ _ => .only)) (by rw [← hDepth, stripDepth]; omega)
+                  inner rfl dst imp hQ dir
+                simpa only [selection] using directedVia ⟨.sub_sel1 has, .sub_sel2 has⟩ hInner
+              | lit _
+              | fn _ _
+              | fnPrimitive _ _ =>
+                unfold quoteType.visit at hQ; cases hQ
+            | ref carrier under =>
+              unfold quoteType.visit at hQ
+              dsimp only at hQ
+              have hM := imp.capMatch under.sourceIndex.down (underIndexLe under rfl)
+              cases hCap : captured.get under.sourceIndex.down with
+              | some entry =>
+                rw [hCap] at hQ hM
+                obtain ⟨cKey, semSlot, rfl, hSemN, rawAlias, hRaw, hId, hNoRt⟩ := hM
+                dsimp only [CompilerTyp.memberAlias, CompilerTyp.exactMember, CompilerTyp.declaredMember] at hQ
+                simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte] at hQ
+                cases hEx : CompilerTyp.combine false
+                    (CompilerTyp.subtype ⟨cKey, .TOnlySelection (.ref (P' := SerialParams cKey) .only .same), .empty⟩
+                      ⟨cKey, .TOnlySelection (.ref (P' := SerialParams cKey) .only .same), .empty⟩ context k)
+                    (λ _ => CompilerTyp.subtype ⟨cKey, .TOnlySelection (.ref (P' := SerialParams cKey) .only .same), .empty⟩
+                      ⟨cKey, .TOnlySelection (.ref (P' := SerialParams cKey) .only .same), .empty⟩ context k) with
+                | outOfFuel => rw [hEx] at hQ; cases hQ
+                | yield acc =>
+                  rw [hEx] at hQ
+                  cases acc with
+                  | false => cases hQ
+                  | true =>
+                    have hFollow := quoteTypeNoneSound k dst (quoteSrcOkExact dst.ok .empty) hQ dir (.inl rfl)
+                    obtain ⟨cE, hC⟩ := dst.ok.onlyBound cKey semSlot hSemN
+                    obtain ⟨semSlot', sem, hSemN', _, hSemCtx, _⟩ := dst.ok.named cKey cE hC
+                    cases Option.some.inj (hSemN.symm.trans hSemN')
+                    have hFromRaw := referenceAliasRt (runtime := semRt) (carrier := carrier) (under := under)
+                      rfl hRaw hId hNoRt ⟨sem, hSemCtx⟩
+                    have hFromAmb := strippedMemberAlias (dir := dir) dst.ok hSemN
+                    cases dir
+                    · exact .sub_trans hFollow (.sub_trans hFromAmb.1 hFromRaw.2)
+                    · exact .sub_trans (.sub_trans hFromRaw.1 hFromAmb.2) hFollow
+              | none =>
+                rw [hCap] at hQ hM
+                obtain ⟨hRawNone, hRtEq⟩ := hM
+                cases hImp : impRt.get under.sourceIndex.down with
+                | none => rw [hImp] at hQ; cases hQ
+                | some value =>
+                  rw [hImp] at hQ
+                  rcases value with ⟨vN, vVal, vCap⟩
+                  cases vVal with
+                  | onlyTypeDef body =>
+                    have hSemRtFound : semRt.get under.sourceIndex.down = some ⟨vN, .onlyTypeDef body, vCap⟩ :=
+                      hRtEq.trans hImp
+                    have hasRt : Has targetCtx ⟨semRt, srcN, .ref carrier under, rawCap⟩
+                        (MemberType.asType ⟨vCap, ⟨vN, body, .empty⟩, body⟩) :=
+                      .has_runtime rfl hRawNone hSemRtFound (.typing_mem body)
+                    have hasVal : Has targetCtx ⟨vCap, vN, .val (.onlyTypeDef body), .empty⟩
+                        (MemberType.asType ⟨vCap, ⟨vN, body, .empty⟩, body⟩) :=
+                      .has_mem body
+                    have hEquiv : Sub targetCtx (selection ⟨semRt, srcN, .ref carrier under, rawCap⟩)
+                          (selection ⟨vCap, vN, .val (.onlyTypeDef body), .empty⟩) ∧
+                        Sub targetCtx (selection ⟨vCap, vN, .val (.onlyTypeDef body), .empty⟩)
+                          (selection ⟨semRt, srcN, .ref carrier under, rawCap⟩) :=
+                      ⟨.sub_trans (.sub_sel1 hasRt) (.sub_sel2 hasVal),
+                        .sub_trans (.sub_sel1 hasVal) (.sub_sel2 hasRt)⟩
+                    have impVal : quoteImpOk semNames vCap vCap vN .empty .empty :=
+                      ⟨λ _ _ => ⟨rfl, rfl⟩⟩
+                    have hSub := ihFuel k (Nat.lt_succ_self k) dst impVal hQ dir
+                    simpa only [selection] using directedVia hEquiv hSub
+                  | lit _
+                  | fn _ _
+                  | fnPrimitive _ _ =>
+                    cases k with
+                    | zero => unfold quoteType at hQ; cases hQ
+                    | succ _ => unfold quoteType quoteType.visit at hQ; cases hQ
+      intro context targetCtx semNames semTarget target names targetCaptures dstAliases dstRt
+        semRt impRt srcN captured rawCap node res dst imp hQ dir
+      unfold quoteType at hQ
+      exact hVisit node dst imp hQ dir
+
+/-- Lookup in `captureAliases` produces `memberAlias index` precisely on the keys bound in `entries`. -/
+private theorem captureAliasesGet {entries index} :
+    captureAliases entries index = (entries index).map (λ _ => CompilerTyp.memberAlias index) := by
+  induction entries with
+  | empty => rfl
+  | set previous key _ ih =>
+    by_cases same : key = index
+    · subst index
+      simp [captureAliases, NatBindings.get]
+    · simp only [captureAliases, NatBindings.get, ite_eq_right same]
+      exact ih
+
+/-- Lookup in `NatBindings.without` returns `none` at the removed key and preserves every other entry. -/
+private theorem natBindingsWithoutGet {α : Type 2} (entries : NatBindings α) (target index : Nat) :
+    entries.without target index = if index = target then none else entries index := by
+  induction entries with
+  | empty =>
+    by_cases hEq : index = target <;> simp [NatBindings.without, NatBindings.get, hEq]
+  | set previous key entry ih =>
+    unfold NatBindings.without
+    dsimp only
+    by_cases hSkip : (key == target) = true
+    · have hKT : key = target := eq_of_beq hSkip
+      simp only [hSkip, ↓reduceIte]
+      rw [ih]
+      by_cases hEq : index = target
+      · simp [hEq]
+      · have hNe : key ≠ index := by omega
+        simp [hEq, NatBindings.get, ite_eq_right hNe]
+    · simp only [hSkip, Bool.false_eq_true, ↓reduceIte]
+      by_cases hKI : key = index
+      · subst index
+        have hNe : key ≠ target := λ eq => hSkip (by rw [eq, beq_self_eq_true])
+        simp [NatBindings.get, hNe]
+      · simp only [NatBindings.get, ite_eq_right hKI]
+        exact ih
+
+/-- Canonical slot renaming mapping each compiler hypothetical key to itself. -/
+private def inferSemNames (context : NatBindings CompilerTyp) : SlotMap :=
+  λ index => (context index).map (λ _ => index)
+
+/-- Invariant linking compiler bindings, semantic runtime, and semantic context during `AST.infer`. -/
+private structure inferEnvOk (bindings : CompilerBindings) (semRt : ExeBindings)
+    (semCtx : NatBindings SemTyp) (level : Nat) : Prop where
+  keysBounded : ∀ (index : Nat) (entry : CompilerTyp) (_found : bindings.types index = some entry),
+    index ≤ level ∧ CompilerTyp.scopeIndex entry ≤ level ∧ exactCaptures entry
+  runtimeMatch : ∀ (index : Nat),
+    match bindings.types index with
+    | none => semRt index = bindings.runtime index ∧ semCtx index = none
+    | some entry =>
+      semRt index = none ∧
+      ∃ (sem : SemTyp), semCtx index = some sem ∧
+        Sub semCtx sem (.closure .empty entry) ∧ Sub semCtx (.closure .empty entry) sem
+
+section
+
+variable {bindings semRt semCtx level}
+
+/-- Build `rawAgreement` at the canonical `inferSemNames` scope for any capture map. -/
+private theorem inferRawAgreement
+    (env : inferEnvOk bindings semRt semCtx level) (captures : NatBindings CompilerTyp) :
+    rawAgreement semCtx (ambientScope (inferSemNames bindings.types) level) captures captures := by
+  refine ⟨λ index slot named => ?_, (λ _ _ h => by cases h), λ _ _ => rfl⟩
+  dsimp only [ambientScope, inferSemNames] at named
+  cases hC : bindings.types index with
+  | none => rw [hC] at named; cases named
+  | some entry =>
+    rw [hC] at named
+    cases Option.some.inj named
+    have hM := env.runtimeMatch index
+    rw [hC] at hM
+    obtain ⟨_, sem, hSem, _, _⟩ := hM
+    exact ⟨rfl, (env.keysBounded index entry hC).1, rfl, sem, hSem⟩
+
+/-- Any exact-capture compiler type lies below its covariant stripping in `inferEnvOk`. -/
+private theorem inferRawStrip (env : inferEnvOk bindings semRt semCtx level) {typ}
+    (exact : exactCaptures typ) :
+    Sub semCtx (.closure .empty typ) (stripped (ambientScope (inferSemNames bindings.types) level) true typ) := by
+  rcases typ with ⟨tN, tVal, tCap⟩
+  exact stripApprox tVal tCap tCap (inferRawAgreement env tCap) exact true
+
+/-- Every hypothetically bound slot in `inferEnvOk` is absent from the semantic runtime. -/
+private theorem inferEnvNoRt (env : inferEnvOk bindings semRt semCtx level)
+    {index entry} (found : bindings.types index = some entry) :
+    semRt index = none := by
+  have hM := env.runtimeMatch index
+  rw [found] at hM
+  exact hM.1
+
+/-- Build `ctxOk` from `inferEnvOk`. -/
+private theorem inferCtxOk (env : inferEnvOk bindings semRt semCtx level) :
+    ctxOk bindings.types semCtx (inferSemNames bindings.types) level := by
+  refine ⟨λ index entry found => (env.keysBounded index entry found).2.2, ?_, ?_⟩
+  · intro index entry found
+    have hM := env.runtimeMatch index
+    rw [found] at hM
+    obtain ⟨_, sem, hSem, hSub, _⟩ := hM
+    refine ⟨index, sem, by simp [inferSemNames, found], (env.keysBounded index entry found).1, hSem, ?_⟩
+    exact .sub_trans hSub (inferRawStrip env (env.keysBounded index _ found).2.2)
+  · intro index slot named
+    dsimp only [inferSemNames] at named
+    cases hC : bindings.types index with
+    | none => rw [hC] at named; cases named
+    | some entry => exact ⟨entry, rfl⟩
+
+/-- Build `quoteDstOk` from `inferEnvOk` for any target runtime absent on hypothetical keys. -/
+private theorem inferDstOk {dstRt} (env : inferEnvOk bindings semRt semCtx level)
+    (dstRtOk : ∀ (index : Nat) (entry : CompilerTyp) (_found : bindings.types index = some entry), dstRt index = none) :
+    quoteDstOk bindings.types semCtx (inferSemNames bindings.types) level level id .empty .empty dstRt := by
+  refine ⟨inferCtxOk env, .empty, ?_, ?_⟩
+  · intro index entry found
+    exact ⟨(env.keysBounded index entry found).1, index, by simp [inferSemNames, found], rfl, dstRtOk index entry found⟩
+  · intro slot _ semSlot named
+    dsimp only [inferSemNames] at named
+    cases hC : bindings.types slot with
+    | none => rw [hC] at named; cases named
+    | some entry =>
+      rw [hC] at named
+      cases Option.some.inj named
+      exact ⟨rfl, dstRtOk slot entry hC⟩
+
+/-- Build `quoteImpOk` for `resolveType` from `inferEnvOk`. -/
+private theorem inferImpOk (env : inferEnvOk bindings semRt semCtx level) :
+    quoteImpOk (inferSemNames bindings.types) semRt bindings.runtime level (captureAliases bindings.types) .empty := by
+  refine ⟨λ index _ => ?_⟩
+  rw [captureAliasesGet]
+  have hM := env.runtimeMatch index
+  cases hC : bindings.types index with
+  | none =>
+    rw [hC] at hM
+    exact ⟨rfl, hM.1⟩
+  | some entry =>
+    rw [hC] at hM
+    exact ⟨index, index, rfl, by simp [inferSemNames, hC], none, rfl, rfl, hM.1⟩
+
+/-- Soundness of `lattice false` (`TAnd` with `.TBot`/`.TLit` simplification) for semantic meets. -/
+private theorem latticeMeetSub {r₁ r₂} {a b : Typ level}
+    (h₁ : Sub semCtx r₁ (.closure .empty (uncaptured a)))
+    (h₂ : Sub semCtx r₂ (.closure .empty (uncaptured b))) :
+    Sub semCtx (.meet r₁ r₂) (.closure .empty (uncaptured (lattice false a b))) := by
+  unfold lattice
+  cases a <;> cases b <;>
+    first
+    | exact .sub_and11 h₁
+    | exact .sub_and12 h₂
+    | exact .sub_trans (.sub_and2 (.sub_and11 h₁) (.sub_and12 h₂)) .sub_and_close
+
+/-- Soundness of `lattice true` (`TOr` with `.TBot`/`.TLit` simplification) for semantic joins. -/
+private theorem latticeJoinSub {r₁ r₂} {a b : Typ level}
+    (h₁ : Sub semCtx r₁ (.closure .empty (uncaptured a)))
+    (h₂ : Sub semCtx r₂ (.closure .empty (uncaptured b))) :
+    Sub semCtx (.join r₁ r₂) (.closure .empty (uncaptured (lattice true a b))) := by
+  unfold lattice
+  cases a <;> cases b <;>
+    first
+    | exact .sub_or1 (.sub_trans h₁ (.sub_bot _)) h₂
+    | exact .sub_or1 h₁ (.sub_trans h₂ (.sub_bot _))
+    | exact .sub_or1 h₁ h₂
+    | exact .sub_trans (.sub_or1 (.sub_or21 h₁) (.sub_or22 h₂)) .sub_or_close
+
+/-- Soundness of `CompilerTyp.applyFnType` for `Calls` in `AST.infer`'s application rule. -/
+private theorem inferApplyCallsSound {arg : Trm level} {argType applyFuel}
+    (env : inferEnvOk bindings semRt semCtx level) (argExact : exactCaptures argType)
+    (notBot : argType.subtype ⟨level, .TBot, .empty⟩ bindings.types applyFuel ≠ .yield true) :
+    ∀ (k : Nat) {bounds self} {resTyp : Typ level}
+      (_selfExact : exactCaptures self) (_boundsInCtx : allKeysInCtx bindings.types bounds)
+      (_found : CompilerTyp.applyFnType self bindings.types bounds
+        (λ input output =>
+          (argType.subtype input bindings.types applyFuel).flatMap (λ accepted =>
+            if !accepted then .yield none else
+              (argType.subtype ⟨level, .TBot, .empty⟩ bindings.types applyFuel).flatMap (λ isBot =>
+                if isBot then .yield (some .TBot) else
+                  let alias :=
+                    match arg with
+                    | .pure (.ref _ under) =>
+                      (bindings.types under.sourceIndex.down).map (λ _ => CompilerTyp.memberAlias under.sourceIndex.down)
+                    | _ => none
+                  quoteType (CompilerTyp.instantiate output (alias.getD argType)) none bindings.types level id .empty
+                    (applyFuel + 1) (if alias.isNone then some output.n else none))))
+        lattice .TBot k = .yield (some resTyp)),
+      ∃ resSem,
+        Calls semRt semCtx arg (.closure .empty argType)
+          (stripped (ambientScope (inferSemNames bindings.types) level) true self) resSem ∧
+        Sub semCtx resSem (.closure .empty (uncaptured resTyp)) := by
+  let semNames := inferSemNames bindings.types
+  let sc := ambientScope semNames level
+  let ok := inferCtxOk env
+  let alias :=
+    match arg with
+    | .pure (.ref _ under) =>
+      (bindings.types under.sourceIndex.down).map (λ _ => CompilerTyp.memberAlias under.sourceIndex.down)
+    | _ => none
+  let apply (input output : CompilerTyp) : Rec.Outcome (Option (Typ level)) :=
+    (argType.subtype input bindings.types applyFuel).flatMap (λ accepted =>
+      if !accepted then .yield none else
+        (argType.subtype ⟨level, .TBot, .empty⟩ bindings.types applyFuel).flatMap (λ isBot =>
+          if isBot then .yield (some .TBot) else
+            quoteType (CompilerTyp.instantiate output (alias.getD argType)) none bindings.types level id .empty
+              (applyFuel + 1) (if alias.isNone then some output.n else none)))
+  intro k bounds self resTyp selfExact boundsInCtx found
+  let head (typ : CompilerTyp) : Rec.Outcome (Option (Typ level)) :=
+    match typ.value with
+    | .TBot => .yield (some .TBot)
+    | .TFn input output => apply { typ with value := input } ⟨typ.n + 1, output.apply .only, typ.captured⟩
+    | _ => .yield none
+  have hProj : CompilerTyp.project self bindings.types bounds head lattice false k = .yield (some resTyp) :=
+    (CompilerTyp.applyFnType.eq_def self bindings.types bounds apply lattice .TBot k).symm.trans found
+  clear found
+  revert bounds self resTyp selfExact boundsInCtx hProj
+  induction k using Nat.strongRecOn with
+  | ind k ihK =>
+    intro bounds self resTyp selfExact boundsInCtx found
+    cases k with
+    | zero =>
+      have h0 := (CompilerTyp.project.eq_def self bindings.types bounds head lattice false 0).symm.trans found
+      cases h0
+    | succ k' =>
+      have ihMem : ∀ (j : Nat) (_lt : j < k'), memberBoundsSoundAt j :=
+        λ j _ => (subtypeWithSound j).memberBounds
+      have found := (CompilerTyp.project.eq_def self bindings.types bounds head lattice false (k' + 1)).symm.trans found
+      dsimp only [Rec.Outcome.flatMap] at found
+      let inv (r : Typ level) : Prop :=
+        ∃ resSem, Calls semRt semCtx arg (.closure .empty argType) (stripped sc true self) resSem ∧
+          Sub semCtx resSem (.closure .empty (uncaptured r))
+      have hDirect : ∀ (r : Typ level)
+          (_hDir : (match self.value with
+            | .TOnlySelection value =>
+              CompilerTyp.withSelection value self.captured bindings.types bounds none
+                (λ (_, upper) => CompilerTyp.project upper bindings.types bounds head lattice false k') k'
+            | .TAnd left right =>
+              mergeResults false (lattice false)
+                (CompilerTyp.project { self with value := left } bindings.types bounds head lattice false k')
+                (λ _ => CompilerTyp.project { self with value := right } bindings.types bounds head lattice false k')
+            | .TOr left right =>
+              mergeResults true (lattice true)
+                (CompilerTyp.project { self with value := left } bindings.types bounds head lattice false k')
+                (λ _ => CompilerTyp.project { self with value := right } bindings.types bounds head lattice false k')
+            | _ => head self) = .yield (some r)), inv r := by
+        intro r hDir
+        rcases self with ⟨sN, sVal, sCap⟩
+        cases sVal with
+        | TBot =>
+          dsimp only [head] at hDir
+          cases Option.some.inj (Rec.Outcome.yield.inj hDir)
+          refine ⟨.closure semRt (uncaptured (.TBot : Typ level)), ?_, .sub_bot _⟩
+          dsimp only [sc, ambientScope, stripped, aliasCaptures]
+          rw [stripTyp]
+          exact .bottom
+        | TFn input output =>
+          dsimp only [head, apply, Rec.Outcome.flatMap] at hDir
+          cases hAcc : argType.subtype ⟨sN, input, sCap⟩ bindings.types applyFuel with
+          | outOfFuel => rw [hAcc] at hDir; cases hDir
+          | yield acc =>
+            rw [hAcc] at hDir
+            cases acc with
+            | false => cases hDir
+            | true =>
+              cases hBot : argType.subtype ⟨level, .TBot, .empty⟩ bindings.types applyFuel with
+              | outOfFuel => rw [hBot] at hDir; cases hDir
+              | yield isB =>
+                rw [hBot] at hDir
+                cases isB with
+                | true => exact absurd hBot notBot
+                | false =>
+                  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hDir
+                  obtain ⟨attempt, hAtt⟩ := subtypeAttempt hAcc
+                  have hSubArgIn : Sub semCtx (stripped sc true argType) (stripped sc false ⟨sN, input, sCap⟩) :=
+                    (subtypeWithSound attempt).subtypeWith ok argExact (exactCapturesValue selfExact)
+                      (allKeysInCtxSelf _) (allKeysInCtxSelf _) hAtt
+                  have hRawArg : Sub semCtx (.closure .empty argType) (stripped sc true argType) :=
+                    inferRawStrip env argExact
+                  have hAccepts : Sub semCtx (.closure .empty argType)
+                      (stripFunction sc true ⟨sN, input, sCap⟩ (output.apply .only)).inputType :=
+                    .sub_trans hRawArg hSubArgIn
+                  dsimp only [inv]
+                  rw [strippedFn]
+                  let fn := stripFunction sc true ⟨sN, input, sCap⟩ (output.apply .only)
+                  cases hAl : alias with
+                  | some al =>
+                    rw [hAl] at hDir
+                    simp only [Option.getD_some, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hDir
+                    cases hArgForm : arg with
+                    | apply _ _ => dsimp only [alias] at hAl; rw [hArgForm] at hAl; cases hAl
+                    | pure owner =>
+                      cases owner with
+                      | val _ => dsimp only [alias] at hAl; rw [hArgForm] at hAl; cases hAl
+                      | ref carrier under =>
+                        dsimp only [alias] at hAl
+                        rw [hArgForm] at hAl
+                        dsimp only at hAl
+                        cases hBind : bindings.types under.sourceIndex.down with
+                        | none => rw [hBind] at hAl; cases hAl
+                        | some entry =>
+                          rw [hBind] at hAl
+                          cases Option.some.inj hAl
+                          have hM := env.runtimeMatch under.sourceIndex.down
+                          rw [hBind] at hM
+                          obtain ⟨hNoRt, sem, hSemCtx, _, _⟩ := hM
+                          refine ⟨fn.openOutput under.sourceIndex.down, .arrow_ref hAccepts hNoRt rfl hSemCtx, ?_⟩
+                          let srcScope : StripScope := ⟨level + 1, semNames,
+                            withSlot (λ _ => none) (sN + 1) (level + 1),
+                            (.empty : NatBindings _).set (level + 1) ⟨under.sourceIndex.down⟩⟩
+                          have hSrc : quoteSrcOk bindings.types semCtx semNames level srcScope (sN + 1)
+                              (sCap.set (sN + 1) (CompilerTyp.memberAlias under.sourceIndex.down)) none := by
+                            refine ⟨(λ _ h => by cases h), ?_, ?_⟩
+                            · intro idx _ e f unsh
+                              have hFits := (env.keysBounded idx e f).1
+                              have neTop : level + 1 ≠ idx := by omega
+                              exact ⟨idx, by simp [srcScope, semNames, inferSemNames, f],
+                                Nat.le_succ_of_le hFits,
+                                by simp [srcScope, NatBindings.get, ite_eq_right neTop],
+                                by simp [semNames, inferSemNames, f]⟩
+                            · intro idx
+                              by_cases atB : sN + 1 = idx
+                              · subst idx
+                                simp only [NatBindings.get, ↓reduceIte, reduceCtorEq]
+                                refine ⟨under.sourceIndex.down,
+                                  .TOnlySelection (.ref (P' := SerialParams under.sourceIndex.down) .only .same),
+                                  .empty, rfl, .empty, ?_⟩
+                                simp only [srcScope, withSlot, ↓reduceIte]
+                                exact ⟨Nat.le_refl _, under.sourceIndex.down, under.sourceIndex.down, rfl,
+                                  by simp [semNames, inferSemNames, hBind], by simp [NatBindings.get]⟩
+                              · simp only [NatBindings.get, ite_eq_right atB]
+                                cases hC : sCap idx with
+                                | none => simp [srcScope, withSlot, ite_eq_right (Ne.symm atB)]
+                                | some e =>
+                                  simp only [reduceCtorEq, ↓reduceIte]
+                                  obtain ⟨eSc, eBody, eCap, hEq, hCapEx⟩ := exactLookup selfExact hC
+                                  refine ⟨eSc, eBody, eCap, hEq, hCapEx, ?_⟩
+                                  simp only [srcScope, withSlot, ite_eq_right (Ne.symm atB)]
+                                  intro key _
+                                  dsimp only [ambientScope, semNames, inferSemNames]
+                                  cases hKey : bindings.types key with
+                                  | none => exact .absent
+                                  | some kE =>
+                                    have hKeyFit := (env.keysBounded key kE hKey).1
+                                    have neTop : level + 1 ≠ key := by omega
+                                    have hKM := env.runtimeMatch key
+                                    rw [hKey] at hKM
+                                    obtain ⟨_, kSem, hkSem, _, _⟩ := hKM
+                                    exact .present (Nat.le_succ_of_le hKeyFit) hKeyFit
+                                      (by simp [NatBindings.get, ite_eq_right neTop]) ⟨kSem, hkSem⟩
+                          have hQSub := quoteTypeNoneSound (applyFuel + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) hSrc hDir true (.inl rfl)
+                          have hEqOpen : stripped srcScope true
+                              ⟨sN + 1, output.apply .only, sCap.set (sN + 1) (CompilerTyp.memberAlias under.sourceIndex.down)⟩ =
+                              fn.openOutput under.sourceIndex.down := by
+                            dsimp only [stripped, srcScope, fn, stripFunction, FunctionType.openOutput,
+                              CompilerTyp.instantiate, aliasCaptures, sc, ambientScope]
+                            rw [stripTypSetLocal (output.apply .only) sCap ⟨level + 1, by simp [withSlot]⟩]
+                            rfl
+                          rw [hEqOpen] at hQSub
+                          exact hQSub
+                  | none =>
+                    rw [hAl] at hDir
+                    simp only [Option.getD_none, Option.isNone_none, ↓reduceIte] at hDir
+                    have hArrowOut : ∀ (fresh : Nat) (_avail : fresh ∉ bindingKeys semCtx),
+                        Sub (semCtx.set fresh (.closure .empty argType)) (fn.openOutput fresh)
+                          (.closure .empty (uncaptured r)) := by
+                      intro fresh avail
+                      have hAbsent : semCtx fresh = none := bindingKeysNone avail
+                      have hWeaken : ∀ (i : Nat) (e : SemTyp) (_f : semCtx i = some e),
+                          (semCtx.set fresh (.closure .empty argType)) i = some e :=
+                        λ _ _ f => natBindingsSetWeaken hAbsent f
+                      let srcScope : StripScope := ⟨level + 1, semNames,
+                        withSlot (λ _ => none) (sN + 1) (level + 1),
+                        (.empty : NatBindings _).set (level + 1) ⟨fresh⟩⟩
+                      have hSrc : quoteSrcOk bindings.types (semCtx.set fresh (.closure .empty argType))
+                          semNames level srcScope (sN + 1) (sCap.set (sN + 1) argType) (some (sN + 1)) := by
+                        refine ⟨(λ av eq => by cases Option.some.inj eq; exact Nat.le_refl _), ?_, ?_⟩
+                        · intro idx _ e f unsh
+                          have hFits := (env.keysBounded idx e f).1
+                          have neTop : level + 1 ≠ idx := by omega
+                          exact ⟨idx, by simp [srcScope, semNames, inferSemNames, f],
+                            Nat.le_succ_of_le hFits,
+                            by simp [srcScope, NatBindings.get, ite_eq_right neTop],
+                            by simp [semNames, inferSemNames, f]⟩
+                        · intro idx
+                          by_cases atB : sN + 1 = idx
+                          · subst idx
+                            simp only [NatBindings.get, ↓reduceIte]
+                            refine ⟨argExact, level + 1, fresh, by simp [srcScope, withSlot], Nat.le_refl _,
+                              by simp [srcScope, NatBindings.get], by simp,
+                              subWeaken hRawArg hWeaken⟩
+                          · simp only [NatBindings.get, ite_eq_right atB]
+                            cases hC : sCap idx with
+                            | none => simp [srcScope, withSlot, ite_eq_right (Ne.symm atB)]
+                            | some e =>
+                              have hNotAv : some (sN + 1) ≠ some idx := λ h => atB (Option.some.inj h)
+                              simp only [hNotAv, ↓reduceIte]
+                              obtain ⟨eSc, eBody, eCap, hEq, hCapEx⟩ := exactLookup selfExact hC
+                              refine ⟨eSc, eBody, eCap, hEq, hCapEx, ?_⟩
+                              simp only [srcScope, withSlot, ite_eq_right (Ne.symm atB)]
+                              intro key _
+                              dsimp only [ambientScope, semNames, inferSemNames]
+                              cases hKey : bindings.types key with
+                              | none => exact .absent
+                              | some kE =>
+                                have hKeyFit := (env.keysBounded key kE hKey).1
+                                have neTop : level + 1 ≠ key := by omega
+                                have hKM := env.runtimeMatch key
+                                rw [hKey] at hKM
+                                obtain ⟨_, kSem, hkSem, _, _⟩ := hKM
+                                exact .present (Nat.le_succ_of_le hKeyFit) hKeyFit
+                                  (by simp [NatBindings.get, ite_eq_right neTop])
+                                  ⟨kSem, hWeaken key kSem hkSem⟩
+                      have hQSub := quoteTypeNoneSound (applyFuel + 1)
+                        (quoteDstOkWeaken (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) hAbsent) hSrc hDir true (.inr rfl)
+                      have hEqOpen : stripped srcScope true ⟨sN + 1, output.apply .only, sCap.set (sN + 1) argType⟩ =
+                          fn.openOutput fresh := by
+                        dsimp only [stripped, srcScope, fn, stripFunction, FunctionType.openOutput,
+                          CompilerTyp.instantiate, aliasCaptures, sc, ambientScope]
+                        rw [stripTypSetLocal (output.apply .only) sCap ⟨level + 1, by simp [withSlot]⟩]
+                        rfl
+                      rw [hEqOpen] at hQSub
+                      exact hQSub
+                    exact ⟨.closure .empty (uncaptured r),
+                      .arrow hAccepts (bindingKeys semCtx) (λ fresh avail _ => hArrowOut fresh avail),
+                      quoteTypeRefl (applyFuel + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) hDir⟩
+        | TOnlySelection value =>
+          obtain ⟨⟨selL, selU⟩, _, uEx, _, hUp, _, hUse⟩ := withSelectionSound ihMem ok selfExact boundsInCtx
+            (λ _ eq _ _ _ => by cases eq) (by intro h; cases h) hDir
+          dsimp only at hUse
+          obtain ⟨resSem, hCall, hSub⟩ := ihK k' (Nat.lt_succ_self k') uEx boundsInCtx hUse
+          exact ⟨resSem, .narrow hUp hCall, hSub⟩
+        | TAnd left right =>
+          rcases mergeResultsFalse hDir with hL | hR | ⟨r₁, r₂, hL, hR, rfl⟩
+          · obtain ⟨resSem, hCall, hSub⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hL
+            refine ⟨resSem, .narrow ?_ hCall, hSub⟩
+            dsimp only [sc, ambientScope, stripped, aliasCaptures]
+            rw [stripTyp]
+            exact .sub_trans .sub_and_open (.sub_and11 (strippedRefl ok true ⟨sN, left, sCap⟩))
+          · obtain ⟨resSem, hCall, hSub⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hR
+            refine ⟨resSem, .narrow ?_ hCall, hSub⟩
+            dsimp only [sc, ambientScope, stripped, aliasCaptures]
+            rw [stripTyp]
+            exact .sub_trans .sub_and_open (.sub_and12 (strippedRefl ok true ⟨sN, right, sCap⟩))
+          · obtain ⟨res₁, hCall₁, hSub₁⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hL
+            obtain ⟨res₂, hCall₂, hSub₂⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hR
+            have hOpenL : Sub semCtx (stripped sc true ⟨sN, .TAnd left right, sCap⟩) (stripped sc true ⟨sN, left, sCap⟩) := by
+              dsimp only [sc, ambientScope, stripped, aliasCaptures]
+              rw [stripTyp]
+              exact .sub_trans .sub_and_open (.sub_and11 (strippedRefl ok true ⟨sN, left, sCap⟩))
+            have hOpenR : Sub semCtx (stripped sc true ⟨sN, .TAnd left right, sCap⟩) (stripped sc true ⟨sN, right, sCap⟩) := by
+              dsimp only [sc, ambientScope, stripped, aliasCaptures]
+              rw [stripTyp]
+              exact .sub_trans .sub_and_open (.sub_and12 (strippedRefl ok true ⟨sN, right, sCap⟩))
+            exact ⟨.meet res₁ res₂, .meet (.narrow hOpenL hCall₁) (.narrow hOpenR hCall₂),
+              latticeMeetSub hSub₁ hSub₂⟩
+        | TOr left right =>
+          obtain ⟨r₁, r₂, hL, hR, rfl⟩ := mergeResultsTrue hDir
+          obtain ⟨res₁, hCall₁, hSub₁⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hL
+          obtain ⟨res₂, hCall₂, hSub₂⟩ := ihK k' (Nat.lt_succ_self k') (exactCapturesValue selfExact) boundsInCtx hR
+          have hOpen : Sub semCtx (stripped sc true ⟨sN, .TOr left right, sCap⟩)
+              (.join (stripped sc true ⟨sN, left, sCap⟩) (stripped sc true ⟨sN, right, sCap⟩)) := by
+            dsimp only [sc, ambientScope, stripped, aliasCaptures]
+            rw [stripTyp]
+            exact .sub_or_open
+          exact ⟨.join res₁ res₂, .narrow hOpen (.join hCall₁ hCall₂), latticeJoinSub hSub₁ hSub₂⟩
+        | TTop
+        | TLit
+        | TOnlyMember _ _ =>
+          dsimp only [head] at hDir; cases hDir
+      split at found
+      · case h_1 mayInherit _ =>
+        cases hMay : mayInherit.down
+        · simp only [hMay, Bool.not_false, ↓reduceIte] at found
+          exact hDirect resTyp found
+        · simp only [hMay, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at found
+          have hViaOk : ∀ (r₁ : Rec.Outcome (Option (Typ level)))
+              (r₂ : (_unit : Unit) → Rec.Outcome (Option (Typ level)))
+              (_hr₁ : ∀ (r : Typ level) (_h : r₁ = .yield (some r)), inv r)
+              (_hr₂ : ∀ (r : Typ level) (_h : r₂ () = .yield (some r)), inv r)
+              (r : Typ level) (_hM : mergeResults false (lattice false) r₁ r₂ = .yield (some r)), inv r := by
+            intro r₁ r₂ hr₁ hr₂ r hM
+            rcases mergeResultsFalse hM with h1 | h2 | ⟨a, b, h1, h2, rfl⟩
+            · exact hr₁ r h1
+            · exact hr₂ r h2
+            · obtain ⟨res₁, hCall₁, hSub₁⟩ := hr₁ a h1
+              obtain ⟨res₂, hCall₂, hSub₂⟩ := hr₂ b h2
+              exact ⟨.meet res₁ res₂, .meet hCall₁ hCall₂, latticeMeetSub hSub₁ hSub₂⟩
+          have hVia : ∀ (r : Typ level)
+              (_h : CompilerTyp.viaBounds bindings.types bounds none (mergeResults false (lattice false))
+                (λ lower upper remaining =>
+                  andThen (CompilerTyp.project upper bindings.types remaining head lattice false k') (λ value =>
+                    (CompilerTyp.subtypeWith self lower bindings.types remaining remaining k').map
+                      (λ acc => if acc.down then some value else none))) k' false bounds = .yield (some r)),
+              inv r :=
+            viaBoundsSound (P := λ out => ∀ (r : Typ level) (_h : out = .yield (some r)), inv r)
+              (λ j _ => subtypeWithSound j) ok boundsInCtx
+              (λ _ h => by cases h) (λ _ h => by cases h) hViaOk
+              (λ lower upper remaining lEx uEx remInCtx _ hLU r hUse => by
+                obtain ⟨val, hApp, hMap⟩ := withResultSome hUse (by intro h; cases h)
+                dsimp only [Rec.Outcome.map] at hMap
+                cases hSub : CompilerTyp.subtypeWith self lower bindings.types remaining remaining k' with
+                | outOfFuel => rw [hSub] at hMap; cases hMap
+                | yield acc =>
+                  rw [hSub] at hMap
+                  cases hAccVal : acc.down
+                  · simp only [hAccVal, Bool.false_eq_true, ↓reduceIte] at hMap; cases hMap
+                  · simp only [hAccVal, ↓reduceIte] at hMap
+                    cases Option.some.inj (Rec.Outcome.yield.inj hMap)
+                    obtain ⟨resSem, hCallUp, hSubUp⟩ := ihK k' (Nat.lt_succ_self k') uEx remInCtx hApp
+                    have hSubSelf := (subtypeWithSound k').subtypeWith ok selfExact lEx remInCtx remInCtx
+                      (by cases acc; cases hAccVal; exact hSub)
+                    exact ⟨resSem, .narrow (.sub_trans hSubSelf hLU) hCallUp, hSubUp⟩)
+              boundsInCtx
+          exact hViaOk _ _ hDirect hVia resTyp found
+      · cases found
+
+/-- Build `quoteDstOk` after binding slot `level + 1` to a fresh semantic slot `freshSem`. -/
+private theorem inferDstOkFresh {dstRt freshSem}
+    (env : inferEnvOk bindings semRt semCtx level) (entry : Typ level)
+    (dstRtOk : ∀ (index : Nat) (e : CompilerTyp) (_found : bindings.types index = some e), dstRt index = none)
+    (absent : semCtx freshSem = none) (dstRtFresh : dstRt freshSem = none) :
+    quoteDstOk (bindings.types.set (level + 1) (uncaptured entry))
+      (semCtx.set freshSem (.closure .empty (uncaptured entry)))
+      (withSlot (inferSemNames bindings.types) (level + 1) freshSem)
+      (max level freshSem) (level + 1) id .empty ((.empty : NatBindings _).set (level + 1) ⟨freshSem⟩) dstRt := by
+  let semCtx' := semCtx.set freshSem (.closure .empty (uncaptured entry))
+  let semNames' := withSlot (inferSemNames bindings.types) (level + 1) freshSem
+  have hWeaken : ∀ (i : Nat) (e : SemTyp) (_f : semCtx i = some e), semCtx' i = some e :=
+    λ _ _ f => natBindingsSetWeaken absent f
+  have okOld := inferCtxOk env
+  have ok' : ctxOk (bindings.types.set (level + 1) (uncaptured entry)) semCtx' semNames' (max level freshSem) := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro index e found
+      by_cases same : level + 1 = index
+      · subst index
+        cases Option.some.inj (by simpa only [NatBindings.get, ↓reduceIte] using found)
+        exact .empty
+      · exact okOld.exact index e (by simpa only [NatBindings.get, ite_eq_right same] using found)
+    · intro index e found
+      by_cases same : level + 1 = index
+      · subst index
+        cases Option.some.inj (by simpa only [NatBindings.get, ↓reduceIte] using found)
+        refine ⟨freshSem, .closure .empty (uncaptured entry), by simp [semNames', withSlot],
+          Nat.le_max_right _ _, by simp [semCtx', NatBindings.get], ?_⟩
+        have hApprox : Sub semCtx (.closure .empty (uncaptured entry))
+            (stripped (ambientScope (inferSemNames bindings.types) level) true (uncaptured entry)) :=
+          stripApprox entry .empty .empty (inferRawAgreement env .empty) .empty true
+        have hFit : CompilerTyp.scopeIndex (uncaptured entry) < level + 1 := by
+          rw [uncaptured, CompilerTyp.scopeIndex, CompilerTyp.bindingIndex]; omega
+        have hShift := stripSub entry .empty
+          (ambientAgreementExtend (fresh' := freshSem) okOld (uncaptured entry) (uncapturedOkBelow hFit)
+            (.closure .empty (uncaptured entry))) true false
+        exact .sub_trans (subWeaken hApprox hWeaken) hShift
+      · have hOld : bindings.types index = some e := by simpa only [NatBindings.get, ite_eq_right same] using found
+        obtain ⟨slot, sem, hN, fits, hSem, hSub⟩ := okOld.named index e hOld
+        have hEFit : CompilerTyp.scopeIndex e < level + 1 :=
+          Nat.lt_succ_of_le (env.keysBounded index e hOld).2.1
+        refine ⟨slot, sem, by simpa only [semNames', withSlot, ite_eq_right (Ne.symm same)] using hN,
+          Nat.le_trans fits (Nat.le_max_left _ _), hWeaken slot sem hSem, ?_⟩
+        rcases e with ⟨eN, eVal, eCap⟩
+        have hShift := stripSub eVal eCap
+          (ambientAgreementExtend (fresh' := freshSem) okOld ⟨eN, eVal, eCap⟩ (uncapturedOkBelow hEFit)
+            (.closure .empty (uncaptured entry))) true false
+        exact .sub_trans (subWeaken hSub hWeaken) hShift
+    · intro index slot named
+      by_cases same : index = level + 1
+      · subst index
+        exact ⟨uncaptured entry, by simp [NatBindings.get]⟩
+      · simp only [semNames', withSlot, ite_eq_right same] at named
+        obtain ⟨e, hOld⟩ := okOld.onlyBound index slot named
+        exact ⟨e, by simpa only [NatBindings.get, ite_eq_right (Ne.symm same)] using hOld⟩
+  refine ⟨ok', .empty, ?_, ?_⟩
+  · intro index e found
+    by_cases same : level + 1 = index
+    · subst index
+      exact ⟨Nat.le_refl _, freshSem, by simp [withSlot], by simp [NatBindings.get], dstRtFresh⟩
+    · have hOld : bindings.types index = some e := by simpa only [NatBindings.get, ite_eq_right same] using found
+      have hFit := (env.keysBounded index e hOld).1
+      exact ⟨Nat.le_succ_of_le hFit, index, by simp [withSlot, ite_eq_right (Ne.symm same), inferSemNames, hOld],
+        by simp [NatBindings.get, ite_eq_right same], dstRtOk index e hOld⟩
+  · intro slot _ semSlot named
+    by_cases same : level + 1 = slot
+    · subst slot
+      simp only [withSlot, ↓reduceIte, Option.some.injEq] at named
+      subst semSlot
+      exact ⟨by simp [NatBindings.get], dstRtFresh⟩
+    · simp only [withSlot, ite_eq_right (Ne.symm same), inferSemNames] at named
+      cases hC : bindings.types slot with
+      | none => rw [hC] at named; cases named
+      | some e =>
+        rw [hC] at named
+        cases Option.some.inj named
+        exact ⟨by simp [NatBindings.get, ite_eq_right same], dstRtOk slot e hC⟩
+
+end
+
+/-- Generalized soundness of `AST.infer` across arbitrary well-linked hypothetical and runtime contexts. -/
+private theorem inferGeneralSound (budget : Nat) :
+    ∀ {n} {self : Trm n} {bindings semRt semCtx typ}
+      (_env : inferEnvOk bindings semRt semCtx n)
+      (_inferred : self.infer bindings budget = .yield (some typ)),
+      HasType semRt semCtx self (.closure .empty typ) ∧ exactCaptures typ := by
+  induction budget using Nat.strongRecOn with
+  | ind budget ih =>
+    cases budget with
+    | zero =>
+      intro _ _ _ _ _ _ _ hInf
+      unfold infer at hInf; cases hInf
+    | succ k =>
+      intro n self bindings semRt semCtx typ env hInf
+      unfold infer at hInf
+      dsimp only at hInf
+      match self with
+      | .pure (.val value) =>
+        match value with
+        | .lit repr =>
+          cases Option.some.inj (Rec.Outcome.yield.inj hInf)
+          exact ⟨.typing_sub (.typing_lit repr) .sub_lit, .empty⟩
+        | .onlyTypeDef body =>
+          obtain ⟨body', hRes, rfl⟩ := mapOptionSome hInf
+          unfold resolveType at hRes
+          have hUp := quoteTypeImportsSound (k + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) (inferImpOk env) hRes true
+          have hDn := quoteTypeImportsSound (k + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) (inferImpOk env) hRes false
+          exact ⟨.typing_sub (.typing_mem body)
+            (.sub_mem (left := ⟨semRt, uncaptured body, body⟩) (right := ⟨.empty, uncaptured body', body'⟩) hDn hUp),
+            .empty⟩
+        | .fn input body =>
+          obtain ⟨input', hResIn, hRest⟩ := andThenSome hInf
+          obtain ⟨output, hInfBody, hRestOut⟩ := andThenSome hRest
+          obtain ⟨output', hQOut, rfl⟩ := mapOptionSome hRestOut
+          unfold resolveType at hResIn
+          have hInUp := quoteTypeImportsSound (k + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) (inferImpOk env) hResIn true
+          have hInDn := quoteTypeImportsSound (k + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl)) (inferImpOk env) hResIn false
+          have hNotOld : bindings.types (n + 1) = none := by
+            cases hOld : bindings.types (n + 1) with
+            | none => rfl
+            | some e => have hLe := (env.keysBounded (n + 1) e hOld).1; omega
+          have hSemNone : semCtx (n + 1) = none := by
+            have hM := env.runtimeMatch (n + 1)
+            rw [hNotOld] at hM
+            exact hM.2
+          let entries := bindings.set (n + 1) (uncaptured input')
+          let semRt' := semRt.without (n + 1)
+          let semCtx' := semCtx.set (n + 1) (.closure semRt (uncaptured input))
+          have hWeaken : ∀ (i : Nat) (e : SemTyp) (_f : semCtx i = some e), semCtx' i = some e :=
+            λ _ _ f => natBindingsSetWeaken hSemNone f
+          have env' : inferEnvOk entries semRt' semCtx' (n + 1) := by
+            refine ⟨?_, ?_⟩
+            · intro index e found
+              by_cases same : n + 1 = index
+              · subst index
+                cases Option.some.inj (by simpa only [entries, CompilerBindings.set, NatBindings.get, ↓reduceIte] using found)
+                exact ⟨Nat.le_refl _, by rw [uncaptured, CompilerTyp.scopeIndex, CompilerTyp.bindingIndex]; omega, .empty⟩
+              · have hOld : bindings.types index = some e := by
+                  simpa only [entries, CompilerBindings.set, NatBindings.get, ite_eq_right same] using found
+                obtain ⟨hLe, hSc, hEx⟩ := env.keysBounded index e hOld
+                exact ⟨Nat.le_succ_of_le hLe, Nat.le_succ_of_le hSc, hEx⟩
+            · intro index
+              by_cases same : n + 1 = index
+              · subst index
+                simp only [entries, CompilerBindings.set, NatBindings.get, ↓reduceIte]
+                refine ⟨by rw [natBindingsWithoutGet]; simp, .closure semRt (uncaptured input),
+                  by simp [semCtx', NatBindings.get], subWeaken hInUp hWeaken, subWeaken hInDn hWeaken⟩
+              · simp only [entries, CompilerBindings.set, NatBindings.get, ite_eq_right same]
+                have hM := env.runtimeMatch index
+                have hRtEq : semRt' index = semRt index := by
+                  rw [natBindingsWithoutGet, ite_eq_right (Ne.symm same)]
+                cases hC : bindings.types index with
+                | none =>
+                  rw [hC] at hM
+                  exact ⟨hRtEq.trans hM.1, by simp [semCtx', NatBindings.get, ite_eq_right same, hM.2]⟩
+                | some e =>
+                  rw [hC] at hM
+                  obtain ⟨hNoRt, sem, hSem, hSub1, hSub2⟩ := hM
+                  exact ⟨hRtEq.trans hNoRt, sem, hWeaken index sem hSem, subWeaken hSub1 hWeaken, subWeaken hSub2 hWeaken⟩
+          obtain ⟨hBodyTyped, outEx⟩ := ih k (Nat.lt_succ_self k) env' hInfBody
+          have hOutRaw := inferRawStrip env' outEx
+          have hOutQuote : Sub semCtx'
+              (stripped (ambientScope (inferSemNames entries.types) (n + 1)) true output)
+              (.closure semRt' (uncaptured output')) := by
+            rcases output with ⟨oN, oVal, oCap⟩
+            exact quoteTypeNoneSound (k + 1) (inferDstOk env' (λ _ _ f => inferEnvNoRt env' f))
+              (quoteSrcOkExact (inferCtxOk env') outEx) hQOut true (.inl rfl)
+          have hFnRaw : HasType semRt semCtx (Val.asTrm (.fn input body))
+              (.closure semRt (uncaptured (.TFn input (.mk (λ _ => output'))))) :=
+            .typing_fn (.typing_sub hBodyTyped (.sub_trans hOutRaw hOutQuote))
+          have hFnSub : Sub semCtx (.closure semRt (uncaptured (.TFn input (.mk (λ _ => output')))))
+              (.closure .empty (uncaptured (.TFn input' (.mk (λ _ => output'))))) := by
+            refine .sub_all (left := ⟨semRt, uncaptured input, .mk (λ _ => output')⟩)
+              (right := ⟨.empty, uncaptured input', .mk (λ _ => output')⟩)
+              (bindingKeys semCtx ++ bindingKeys semRt) hInDn (λ freshSem hAvail hSemRtFresh _ => ?_)
+            have hAbsent : semCtx freshSem = none := bindingKeysNone (λ h => hAvail (List.mem_append_left _ h))
+            have dstRtSem := inferDstOkFresh env input' (λ _ _ f => inferEnvNoRt env f) hAbsent hSemRtFresh
+            have dstRtEmp := inferDstOkFresh (dstRt := .empty) env input' (λ _ _ _ => rfl) hAbsent rfl
+            rcases output with ⟨oN, oVal, oCap⟩
+            have hDn := quoteTypeNoneSound (k + 1) dstRtSem (quoteSrcOkExact dstRtSem.ok outEx) hQOut false (.inl rfl)
+            have hUp := quoteTypeNoneSound (k + 1) dstRtEmp (quoteSrcOkExact dstRtEmp.ok outEx) hQOut true (.inl rfl)
+            have hMid := strippedWiden dstRtEmp.ok ⟨oN, oVal, oCap⟩
+            exact .sub_trans hDn (.sub_trans hMid hUp)
+          exact ⟨.typing_sub hFnRaw hFnSub, .empty⟩
+        | .fnPrimitive output op =>
+          obtain ⟨output', hResOut, rfl⟩ := mapOptionSome hInf
+          unfold resolveType at hResOut
+          have hPrimSub : Sub semCtx (.closure semRt (uncaptured (.TFn .TLit output)))
+              (.closure .empty (uncaptured (.TFn .TLit (.mk (λ _ => output'))))) := by
+            refine .sub_all (left := ⟨semRt, uncaptured .TLit, output⟩)
+              (right := ⟨.empty, uncaptured .TLit, .mk (λ _ => output')⟩)
+              (bindingKeys semCtx ++ bindingKeys semRt) .sub_lit (λ freshSem hAvail hSemRtFresh _ => ?_)
+            have hAbsent : semCtx freshSem = none := bindingKeysNone (λ h => hAvail (List.mem_append_left _ h))
+            have dstFresh := inferDstOkFresh (dstRt := .empty) env (.TLit : Typ n) (λ _ _ _ => rfl) hAbsent rfl
+            have impFresh : quoteImpOk (withSlot (inferSemNames bindings.types) (n + 1) freshSem)
+                semRt bindings.runtime (n + 1)
+                (captureAliases (bindings.types.set (n + 1) (uncaptured (.TLit : Typ n))))
+                ((.empty : NatBindings _).set (n + 1) (CompilerTyp.memberAlias freshSem)) := by
+              refine ⟨λ index _ => ?_⟩
+              rw [captureAliasesGet]
+              by_cases same : n + 1 = index
+              · subst index
+                simp only [NatBindings.get, ↓reduceIte]
+                exact ⟨n + 1, freshSem, rfl, by simp [withSlot], some freshSem, rfl, rfl, hSemRtFresh⟩
+              · simp only [NatBindings.get, ite_eq_right same]
+                have hM := env.runtimeMatch index
+                cases hC : bindings.types index with
+                | none =>
+                  rw [hC] at hM
+                  exact ⟨trivial, hM.1⟩
+                | some e =>
+                  rw [hC] at hM
+                  exact ⟨index, index, rfl, by simp [withSlot, ite_eq_right (Ne.symm same), inferSemNames, hC],
+                    none, rfl, rfl, hM.1⟩
+            exact quoteTypeImportsSound (k + 1) dstFresh impFresh hResOut true
+          exact ⟨.typing_sub (.typing_primitive output op) hPrimSub, .empty⟩
+      | .pure (.ref carrier under) =>
+        obtain ⟨foundTyp, hFound, hRest⟩ := andThenSome hInf
+        obtain ⟨qTyp, hQ, rfl⟩ := mapOptionSome hRest
+        have hTypedFound : HasType semRt semCtx (.pure (.ref carrier under)) (.closure .empty foundTyp) ∧
+            exactCaptures foundTyp := by
+          dsimp only [CompilerBindings.get, NatBindings.get] at hFound
+          have hM := env.runtimeMatch under.sourceIndex.down
+          cases hC : bindings.types under.sourceIndex.down with
+          | some entry =>
+            rw [hC] at hFound hM
+            dsimp only at hFound hM
+            cases Option.some.inj (Rec.Outcome.yield.inj hFound)
+            obtain ⟨hNoRt, sem, hSem, hSub, _⟩ := hM
+            exact ⟨.typing_sub (.typing_var hNoRt hSem) hSub, (env.keysBounded _ foundTyp hC).2.2⟩
+          | none =>
+            rw [hC] at hFound hM
+            dsimp only at hFound hM
+            cases hR : bindings.runtime under.sourceIndex.down with
+            | none => rw [hR] at hFound; cases hFound
+            | some value =>
+              rw [hR] at hFound
+              have hRtFound : semRt under.sourceIndex.down = some value := hM.1.trans hR
+              have envVal : inferEnvOk (ExeBindings.asCompilerBindings value.captured) value.captured .empty value.n :=
+                ⟨(λ _ _ f => by cases f), λ _ => ⟨rfl, rfl⟩⟩
+              obtain ⟨hValTyped, hValEx⟩ := ih k (Nat.lt_succ_self k) envVal hFound
+              exact ⟨.typing_runtime hRtFound hValTyped, hValEx⟩
+        obtain ⟨hBase, hFoundEx⟩ := hTypedFound
+        have hApprox := inferRawStrip env hFoundEx
+        rcases foundTyp with ⟨fN, fVal, fCap⟩
+        have hQSub := quoteTypeNoneSound (k + 1) (inferDstOk (dstRt := .empty) env (λ _ _ _ => rfl))
+          (quoteSrcOkExact (inferCtxOk env) hFoundEx) hQ true (.inl rfl)
+        exact ⟨.typing_sub hBase (.sub_trans hApprox hQSub), .empty⟩
+      | .apply fn arg =>
+        obtain ⟨fnType, hInfFn, hRest1⟩ := andThenSome hInf
+        obtain ⟨argType, hInfArg, hRest2⟩ := andThenSome hRest1
+        obtain ⟨resTyp, hApp, rfl⟩ := mapOptionSome hRest2
+        obtain ⟨hFnTyped, fnEx⟩ := ih k (Nat.lt_succ_self k) env hInfFn
+        obtain ⟨hArgTyped, argEx⟩ := ih k (Nat.lt_succ_self k) env hInfArg
+        by_cases hBot : argType.subtype ⟨n, .TBot, .empty⟩ bindings.types k = .yield true
+        · obtain ⟨attempt, hAtt⟩ := subtypeAttempt hBot
+          have hSubBot := (subtypeWithSound attempt).subtypeWith (inferCtxOk env) argEx
+            (right := ⟨n, .TBot, .empty⟩) .empty (allKeysInCtxSelf _) (allKeysInCtxSelf _) hAtt
+          have hArgBot : Sub semCtx (.closure .empty argType) (.closure semRt (uncaptured (.TBot : Typ n))) := by
+            have hMid : Sub semCtx (stripped (ambientScope (inferSemNames bindings.types) n) false ⟨n, .TBot, .empty⟩)
+                (.closure semRt (uncaptured (.TBot : Typ n))) := by
+              dsimp only [ambientScope, stripped, aliasCaptures]
+              rw [stripTyp]
+              exact .sub_bot _
+            exact .sub_trans (inferRawStrip env argEx) (.sub_trans hSubBot hMid)
+          exact ⟨.typing_sub (.typing_app_bot hFnTyped (.typing_sub hArgTyped hArgBot)) (.sub_bot _), .empty⟩
+        · obtain ⟨resSem, hCall, hSubRes⟩ := inferApplyCallsSound env argEx hBot k fnEx (allKeysInCtxSelf _) hApp
+          exact ⟨.typing_sub (.typing_app hFnTyped hArgTyped (.narrow (inferRawStrip env fnEx) hCall)) hSubRes, .empty⟩
+
 /-- Inference using runtime imports starts with an empty hypothetical context. -/
 theorem inferSound {self : Trm n} (inferred : self.infer cap fuel = .yield (some typ)) :
-    HasType cap .empty self (.closure .empty typ) := sorry
+    HasType cap .empty self (.closure .empty typ) := by
+  have env0 : inferEnvOk (ExeBindings.asCompilerBindings cap) cap .empty n :=
+    ⟨(λ _ _ f => by cases f), λ _ => ⟨rfl, rfl⟩⟩
+  exact (inferGeneralSound fuel env0 inferred).1
 
 /-- Literals, functions, and type members are the value shapes observed by canonical forms. -/
 private inductive Shape (Member : Type 1) : Type 1 where
