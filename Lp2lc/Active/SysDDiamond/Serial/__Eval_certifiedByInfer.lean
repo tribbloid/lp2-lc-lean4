@@ -1567,7 +1567,7 @@ private theorem safeMergeTypes {union left right}
     · intro h; rw [hNonR] at h; exact hSel1 true (hR h)
 
 /-- Reading an exact member without contextual bounds yields its declared interval directly. -/
-private theorem memberBoundsExactEmpty {val : Typ m} {c context budget res}
+private theorem memberBoundsExactEmpty {val c context budget res}
     (found : CompilerTyp.memberBounds ⟨m, .TOnlyMember val val, c⟩ context .empty budget = .yield res) :
     res = some (⟨m, val, c⟩, ⟨m, val, c⟩) := by
   cases budget with
