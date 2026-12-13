@@ -461,6 +461,56 @@ private def evalValue {n} (self : Trm n) (bindings : ExeBindings) (validationFue
           | .yield (.some value) => .yield (.some ⟨value, preserves (.some value) validated⟩)))
 termination_by structural fuel => fuel
 
+/-- Erasing certificates from `evalValue` matches uncertified `evalCBV` at every fuel budget. -/
+private theorem evalValueErases {validationFuel} {self : Trm n} (typed : hasSomeType self bindings) :
+    (evalValue self bindings validationFuel typed fuel).map (λ result => some (result.map Subtype.val)) =
+      evalCBV self bindings validationFuel fuel := by
+  induction fuel generalizing n self bindings with
+  | zero => rfl
+  | succ fuel ih =>
+    cases self with
+    | pure source =>
+      cases source with
+      | val _ => rfl
+      | ref _ _ =>
+        dsimp only [evalValue, evalCBV]
+        split
+        · next _ _ hFound _ =>
+          rw [hFound]
+          rfl
+        · next impossible _ _ => exact impossible.elim
+    | apply fn arg =>
+      dsimp only [evalValue, evalCBV]
+      rw [← ih (applyParts typed).1]
+      cases evalValue fn bindings validationFuel (applyParts typed).1 fuel with
+      | outOfFuel => rfl
+      | yield fnResult =>
+        cases fnResult with
+        | corrupted _ => rfl
+        | some callee =>
+          rw [← ih (applyParts typed).2]
+          cases evalValue arg bindings validationFuel (applyParts typed).2 fuel with
+          | outOfFuel => rfl
+          | yield argResult =>
+            cases argResult with
+            | corrupted _ => rfl
+            | some argument =>
+              dsimp only [Rec.Outcome.flatMap]
+              conv => rhs; dsimp only [Rec.Outcome.map, Rec.Outcome.flatMap, Return.map]
+              split
+              · next impossible _ _ => exact impossible.elim
+              · next body captured preserves hCall _ =>
+                rw [hCall]
+                dsimp only
+                rw [← ih (typed.imp (λ _ appTyped => preserves appTyped))]
+                cases evalValue body captured validationFuel (typed.imp (λ _ appTyped => preserves appTyped)) fuel with
+                | outOfFuel => rfl
+                | yield bodyResult => cases bodyResult <;> rfl
+              · next validate _ hCall _ =>
+                rw [hCall]
+                dsimp only
+                split <;> simp only [*, Rec.Outcome.map] <;> rfl
+
 end CertifiedByInfer
 
 variable {n}
@@ -480,6 +530,12 @@ theorem eval_certified_monotone :
 
 theorem eval_certified_erases :
     (self.eval_certified bindings hInfer fuel).map (λ result => some (result.map Subtype.val)) =
-      CertifiedByInfer.evalCBV self bindings (max inferFuel fuel) fuel := sorry
+      CertifiedByInfer.evalCBV self bindings (max inferFuel fuel) fuel := by
+  rw [← CertifiedByInfer.evalValueErases ⟨.closure .empty typ, CertifiedByInfer.inferSound hInfer⟩]
+  simp only [eval_certified]
+  cases CertifiedByInfer.evalValue self bindings (max inferFuel fuel)
+      ⟨.closure .empty typ, CertifiedByInfer.inferSound hInfer⟩ fuel with
+  | outOfFuel => rfl
+  | yield result => cases result <;> rfl
 
 end Lp2lc.Active.SysDDiamond.AST
