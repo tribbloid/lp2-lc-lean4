@@ -106,7 +106,7 @@ inductive typScoped : (active : (index : Nat) → Prop) → {n : Nat} → (typ :
   | fn {active n input output}
       (inputScoped : typScoped active input)
       (outputScoped : typScoped (λ index => index = n + 1 ∨ active index) (output.apply .only)) :
-      typScoped active (.TFn input output)
+      typScoped active (.TFn input output : Typ n)
   | selDef {active n body} (bodyScoped : typScoped active body) :
       typScoped active (.TOnlySelection (.val (.onlyTypeDef body)) : Typ n)
   | selRef {active n} {source : Parameters} {carrier} {under : source.Under (SerialParams n)}
