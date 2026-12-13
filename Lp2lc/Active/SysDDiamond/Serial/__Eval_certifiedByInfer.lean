@@ -307,7 +307,7 @@ private def observe (value : Shape Denotation) (depth : Nat) : Observation depth
   | .function => .function
   | .member body =>
     .member (match depth with
-      | 0 => PUnit.unit
+      | 0 => .unit
       | depth + 1 => body depth)
 
 /-- Inclusion of two predicates at the same depth. -/
@@ -370,8 +370,8 @@ private def syntaxMeaning {parameters label}
   | .fn _ _ => .function
   | .fnPrimitive _ _ => .function
   | .onlyTypeDef body => .member (syntaxMeaning scope body)
-  | .pure _ => PUnit.unit
-  | .apply _ _ => PUnit.unit
+  | .pure _ => .unit
+  | .apply _ _ => .unit
 termination_by structural term
 
 /-- Adapt the serial source index to the finite maps' natural-number keys. -/
@@ -487,16 +487,16 @@ private theorem valueDenotes (typed : HasType cap .empty val.asTrm typ) :
     exact ⟨firstIH closed depth shape accepted, secondIH closed depth shape accepted⟩
   case sub_or21 =>
     intro _context _left _first _second _sub ih closed depth shape accepted
-    exact Or.inl (ih closed depth shape accepted)
+    exact .inl (ih closed depth shape accepted)
   case sub_or22 =>
     intro _context _left _first _second _sub ih closed depth shape accepted
-    exact Or.inr (ih closed depth shape accepted)
+    exact .inr (ih closed depth shape accepted)
   case sub_or1 =>
     intro _context _first _second _right _fromFirst _fromSecond firstIH secondIH closed depth shape accepted
     exact accepted.elim (firstIH closed depth shape) (secondIH closed depth shape)
   case sub_or_elim =>
     intro _context _left _first _second _closed _depth _shape accepted
-    exact accepted.2.elim (λ first => Or.inl ⟨accepted.1, first⟩) (λ second => Or.inr ⟨accepted.1, second⟩)
+    exact accepted.2.elim (λ first => .inl ⟨accepted.1, first⟩) (λ second => .inr ⟨accepted.1, second⟩)
   case sub_refl_sel =>
     intro _context leftRuntime rightRuntime _leftN _rightN _leftIndex _rightIndex leftCaptured rightCaptured
       _leftSource _rightSource _leftCarrier _rightCarrier leftUnder rightUnder leftSlot rightSlot
@@ -613,8 +613,8 @@ theorem canonicalFn {input output}
     (∃ input' body, val = .fn input' body) ∨ (∃ output' op, val = .fnPrimitive output' op) := by
   have shape := valueDenotes typed 0
   cases val with
-  | fn input' body => exact Or.inl ⟨input', body, rfl⟩
-  | fnPrimitive output' op => exact Or.inr ⟨output', op, rfl⟩
+  | fn input' body => exact .inl ⟨input', body, rfl⟩
+  | fnPrimitive output' op => exact .inr ⟨output', op, rfl⟩
   | _ => cases shape
 
 private abbrev RuntimeResult := Option (Return ExeVal)
