@@ -6466,8 +6466,8 @@ private theorem agreedSelection {context leftRuntime rightRuntime leftCaptures r
       (selection ⟨rightRuntime, n, .ref carrier under, rightCaptures⟩) := by
   cases agree with
   | @runtime leftSlot rightSlot left right same =>
-    have leftBounds := reachedSelection (context := context) (runtime := leftRuntime) (carrier := carrier) (under := under) left
-    have rightBounds := reachedSelection (context := context) (runtime := rightRuntime) (carrier := carrier) (under := under) right
+    have leftBounds := reachedSelection (context := context) (runtime := leftRuntime) (carrier := carrier) left
+    have rightBounds := reachedSelection (context := context) (runtime := rightRuntime) (carrier := carrier) right
     cases up
     · have swapped := same context
       have reversed : SameBinding context rightSlot leftSlot rightRuntime leftRuntime := by
@@ -6490,6 +6490,18 @@ private theorem agreedSelection {context leftRuntime rightRuntime leftCaptures r
     · exact .sub_trans (.sub_sel1 rightHas) (.sub_trans (same context false) (.sub_sel2 leftHas))
     · exact .sub_trans (.sub_sel1 leftHas) (.sub_trans (same context true) (.sub_sel2 rightHas))
 
+/-- Lift a slot agreement across a distinct capture insertion. -/
+private theorem slotAgreementSetNe {leftRuntime rightRuntime leftCaptures rightCaptures key index leftEntry rightEntry}
+    (different : key ≠ index) (agree : slotAgreement leftRuntime rightRuntime leftCaptures rightCaptures index) :
+    slotAgreement leftRuntime rightRuntime (leftCaptures.set key leftEntry) (rightCaptures.set key rightEntry) index := by
+  cases agree with
+  | runtime left right bound =>
+    exact .runtime (by simpa only [reachesSlot, NatBindings.get, ite_eq_right different] using left)
+      (by simpa only [reachesSlot, NatBindings.get, ite_eq_right different] using right) bound
+  | member left right leftExact rightExact bound =>
+    exact .member (by simpa only [NatBindings.get, ite_eq_right different] using left)
+      (by simpa only [NatBindings.get, ite_eq_right different] using right) leftExact rightExact bound
+
 /-- Opening paired function outputs installs an agreement at the parameter and retains every other agreement. -/
 private theorem slotAgreementOpen {leftRuntime rightRuntime leftCaptures rightCaptures index binder fresh}
     (leftFresh : leftRuntime fresh = none) (rightFresh : rightRuntime fresh = none)
@@ -6500,14 +6512,7 @@ private theorem slotAgreementOpen {leftRuntime rightRuntime leftCaptures rightCa
   · subst index
     exact .runtime (.inr (by simp [NatBindings.get])) (.inr (by simp [NatBindings.get]))
       (sameBindingAt (leftFresh.trans rightFresh.symm))
-  · obtain agree := old.resolve_left (Ne.symm same)
-    cases agree with
-    | runtime left right bound =>
-      exact .runtime (by simpa only [reachesSlot, NatBindings.get, ite_eq_right same] using left)
-        (by simpa only [reachesSlot, NatBindings.get, ite_eq_right same] using right) bound
-    | member left right leftExact rightExact bound =>
-      exact .member (by simpa only [NatBindings.get, ite_eq_right same] using left)
-        (by simpa only [NatBindings.get, ite_eq_right same] using right) leftExact rightExact bound
+  · exact slotAgreementSetNe same (old.resolve_left (Ne.symm same))
 
 /-- A scoped type can be moved between closure environments that agree on all its free selections. -/
 private theorem subScopedClosure {active} {node} (inScope : typScoped active node)
@@ -6576,14 +6581,8 @@ private theorem closedSlotAgreement {leftRuntime rightRuntime captures}
       exact .member (by simp [NatBindings.get]) (by simp [NatBindings.get])
         (capScopedExact innerScope) (capScopedExact innerScope)
         (λ _ up => subScopedClosure bodyScope innerAgreement up)
-    · have agree := previousAgreement index (by simpa only [closureActive, NatBindings.get, ite_eq_right same] using active)
-      cases agree with
-      | runtime left right bound =>
-        exact .runtime (by simpa only [reachesSlot, NatBindings.get, ite_eq_right same] using left)
-          (by simpa only [reachesSlot, NatBindings.get, ite_eq_right same] using right) bound
-      | member left right leftExact rightExact bound =>
-        exact .member (by simpa only [NatBindings.get, ite_eq_right same] using left)
-          (by simpa only [NatBindings.get, ite_eq_right same] using right) leftExact rightExact bound
+    · exact slotAgreementSetNe same
+        (previousAgreement index (by simpa only [closureActive, NatBindings.get, ite_eq_right same] using active))
 
 /-- A closed semantic type keeps both subtyping directions when its runtime bindings are retained. -/
 private theorem subClosedRt {leftRuntime rightRuntime compiled context}
@@ -6594,20 +6593,67 @@ private theorem subClosedRt {leftRuntime rightRuntime compiled context}
   cases compiled
   exact subScopedClosure closed.2 (closedSlotAgreement closed.1 preserved) up
 
-/-- Filling a lexical slot preserves existing bindings, including bindings in captured environments. -/
+/-- Insert `key ↦ argument` beneath existing runtime bindings if `key` is unbound, preserving resident entries and commuting with distinct `without`. -/
 private def fillRuntime (key : Nat) (argument : ExeVal) (runtime : ExeBindings) : ExeBindings :=
-  match runtime key with
-  | none => runtime.set key argument
-  | some _ => runtime
+  match runtime with
+  | .empty => (.empty : ExeBindings).set key argument
+  | .set previous index value =>
+    if index = key then .set previous index value else (fillRuntime key argument previous).set index value
 
 /-- A filled lexical slot resolves to the argument unless it already had a resident value. -/
 private theorem fillRuntimeGet (key : Nat) (argument : ExeVal) (runtime : ExeBindings) (index : Nat) :
     fillRuntime key argument runtime index =
       if index = key then (runtime index).or (some argument) else runtime index := by
-  by_cases same : index = key
-  · subst index
-    cases found : runtime key <;> simp [fillRuntime, NatBindings.get, found]
-  · cases found : runtime key <;> simp [fillRuntime, NatBindings.get, same, Ne.symm same, found]
+  induction runtime with
+  | empty =>
+    dsimp only [fillRuntime]
+    by_cases h : index = key
+    · subst index; simp [NatBindings.get]
+    · simp [NatBindings.get, h, Ne.symm h]
+  | set prev idx val ih =>
+    dsimp only [fillRuntime]
+    by_cases eqK : idx = key
+    · subst idx
+      rw [ite_eq_left rfl]
+      by_cases eqI : index = key
+      · subst index; simp [NatBindings.get]
+      · simp [NatBindings.get, eqI, Ne.symm eqI]
+    · rw [ite_eq_right eqK]
+      by_cases eqI : idx = index
+      · subst index
+        rw [NatBindings.get, ite_eq_left rfl, ite_eq_right eqK, NatBindings.get, ite_eq_left rfl]
+      · rw [NatBindings.get, ite_eq_right eqI, ih]
+        by_cases eqIK : index = key
+        · subst index; rw [ite_eq_left rfl, ite_eq_left rfl, NatBindings.get, ite_eq_right eqK]
+        · rw [ite_eq_right eqIK, ite_eq_right eqIK, NatBindings.get, ite_eq_right eqI]
+
+/-- `fillRuntime` preserves every already-resident runtime binding. -/
+private theorem fillRuntimeFound {key argument runtime index value} (found : runtime index = some value) :
+    fillRuntime key argument runtime index = some value := by
+  rw [fillRuntimeGet]
+  by_cases eqK : index = key
+  · rw [ite_eq_left eqK, found]; rfl
+  · rw [ite_eq_right eqK]; exact found
+
+/-- `fillRuntime` commutes with `NatBindings.without` on any distinct key. -/
+private theorem fillRuntimeWithoutNe {key target} (different : target ≠ key) (argument : ExeVal)
+    (runtime : ExeBindings) :
+    fillRuntime key argument (runtime.without target) = (fillRuntime key argument runtime).without target := by
+  induction runtime with
+  | empty =>
+    simp [fillRuntime, NatBindings.without, beq_false_of_ne (Ne.symm different)]
+  | set prev idx val ih =>
+    dsimp only [NatBindings.without, fillRuntime]
+    by_cases eqT : idx = target
+    · subst idx
+      simp only [beq_self_eq_true, ↓reduceIte, ite_eq_right different, NatBindings.without]
+      exact ih
+    · have beqF : (idx == target) = false := beq_false_of_ne eqT
+      simp only [beqF]
+      by_cases eqK : idx = key
+      · subst idx
+        simp [fillRuntime, NatBindings.without, beqF]
+      · simp [fillRuntime, NatBindings.without, eqK, beqF, ih]
 
 /-- Recognize the ambient keys potentially used by a captured type, counting exact aliases at their target. -/
 private def capturesUseSlot (key : Nat) (captures : NatBindings CompilerTyp) : Prop :=
@@ -6752,18 +6798,6 @@ private theorem subClosureByAgreement {context leftRuntime rightRuntime leftCapt
       cases up <;> exact .sub_refl_sel_val (λ _ h => by cases h) (λ _ h => by cases h)
     | .TOnlySelection (.ref _ under) =>
       exact agreedSelection (agree under.sourceIndex.down (underIndexLe under rfl)) up
-
-/-- Lift a slot agreement across a distinct capture insertion. -/
-private theorem slotAgreementSetNe {leftRuntime rightRuntime leftCaptures rightCaptures key index leftEntry rightEntry}
-    (different : key ≠ index) (agree : slotAgreement leftRuntime rightRuntime leftCaptures rightCaptures index) :
-    slotAgreement leftRuntime rightRuntime (leftCaptures.set key leftEntry) (rightCaptures.set key rightEntry) index := by
-  cases agree with
-  | runtime left right bound =>
-    exact .runtime (by simpa only [reachesSlot, NatBindings.get, ite_eq_right different] using left)
-      (by simpa only [reachesSlot, NatBindings.get, ite_eq_right different] using right) bound
-  | member left right leftExact rightExact bound =>
-    exact .member (by simpa only [NatBindings.get, ite_eq_right different] using left)
-      (by simpa only [NatBindings.get, ite_eq_right different] using right) leftExact rightExact bound
 
 /-- Pointwise-equal runtimes yield slot agreement across any exact capture map. -/
 private theorem exactRtExtAgreement {leftRuntime rightRuntime captures}
@@ -6992,7 +7026,7 @@ private def semMaxIndex (ty : SemTyp) : Nat :=
   | .join left right => max (semMaxIndex left) (semMaxIndex right)
 
 /-- Every key in a list lies at or below `foldl max init`. -/
-private theorem memLeFoldlMax {list : List Nat} {init : Nat} {x} (mem : x ∈ list) :
+private theorem memLeFoldlMax {list : List Nat} {init x} (mem : x ∈ list) :
     x ≤ list.foldl max init := by
   induction list generalizing init with
   | nil => cases mem
@@ -7090,7 +7124,7 @@ private theorem subExactRelocate {context key slot argument runtime compiled}
   have hCapAgree : ∀ {caps : NatBindings CompilerTyp} (_ex : ExactCapturesBindings caps)
       (_noNon : ¬ capturesHaveNonAlias key caps)
       (_slotCap : runtime slot = some argument ∨ (runtime slot = none ∧ ¬ capturesUseSlot slot caps))
-      (index : Nat) (_unshadowed : caps index = none → index ≠ key ∧ (runtime slot = some argument ∨ index ≠ slot)),
+      (index : Nat) (_unshadowed : (_absent : caps index = none) → index ≠ key ∧ (runtime slot = some argument ∨ index ≠ slot)),
       slotAgreement (runtime.set key argument) (runtime.set slot argument) caps
         (replaceExactAlias key slot caps) index := by
     intro caps ex
@@ -7170,6 +7204,19 @@ private theorem subExactRelocate {context key slot argument runtime compiled}
   · exact .inl hasSlot
   · exact .inr (λ eq => by subst eq; exact noUsesSlot (.inl ⟨inScope, unsh⟩))
 
+/-- Context correspondence for substituting a closed `argBase` into hypothetical slot `key` under type map `tr`. -/
+private def substCtxMatch (key : Nat) (argBase : SemTyp) (tr : (ty : SemTyp) → SemTyp)
+    (entryRel : (target : NatBindings SemTyp) → (entry : SemTyp) → (index : Nat) → Prop)
+    (source target : NatBindings SemTyp) : Prop :=
+  ∀ (index : Nat),
+    if index = key then
+      target key = none ∧
+      ∀ (entry : SemTyp) (_found : source key = some entry), Sub target argBase (tr entry)
+    else
+      match source index with
+      | none => target index = none
+      | some entry => entryRel target entry index
+
 /-- Substituting a hypothetical slot `key` preserves `Sub`, `SameBinding`, and `Has`,
 relocating exact `memberAlias key` captures to `slot` whenever safe and keeping unused closures unchanged. -/
 private theorem substSubToSlot {key slot argument argBase}
@@ -7177,15 +7224,8 @@ private theorem substSubToSlot {key slot argument argBase}
     (argClosed : semScoped .empty argBase)
     {context targetCtx left right}
     (sub : Sub context left right)
-    (ctxMatch : ∀ (index : Nat),
-      if index = key then
-        targetCtx key = none ∧
-        ∀ (entry : SemTyp) (_found : context key = some entry),
-          Sub targetCtx argBase (substSemToSlot key slot argument entry)
-      else
-        match context index with
-        | none => targetCtx index = none
-        | some entry => targetCtx index = some (substSemToSlot key slot argument entry)) :
+    (ctxMatch : substCtxMatch key argBase (substSemToSlot key slot argument)
+      (λ c₂ entry idx => c₂ idx = some (substSemToSlot key slot argument entry)) context targetCtx) :
     Sub targetCtx (substSemToSlot key slot argument left) (substSemToSlot key slot argument right) := by
   have closedCompat : ∀ {ty : SemTyp} (_cl : semScoped .empty ty) (ctx : NatBindings SemTyp) (dir : Bool),
       directed dir ctx ty (substSemToSlot key slot argument ty) := by
@@ -7426,71 +7466,44 @@ private theorem substSubToSlot {key slot argument argBase}
       · simp only [ite_eq_right hFl]
         rw [ite_eq_right hFl] at hRt
         exact ⟨unsh, hRt⟩
+  let matchCtx := substCtxMatch key argBase (substSemToSlot key slot argument)
+    (λ c₂ entry idx => c₂ idx = some (substSemToSlot key slot argument entry))
+  have substClosureEnv : ∀ (rt : ExeBindings) {lvl} (cap : NatBindings CompilerTyp) (_witness : Typ lvl),
+      ∃ (rt' : ExeBindings) (cap' : NatBindings CompilerTyp),
+        ∀ (t : Typ lvl), substClosureToSlot key slot argument rt ⟨lvl, t, cap⟩ = .closure rt' ⟨lvl, t, cap'⟩ := by
+    intro rt lvl cap witness
+    by_cases hPl : canPlaceAt key slot argument rt ⟨lvl, witness, cap⟩
+    · refine ⟨rt.set slot argument, replaceExactAlias key slot cap, λ t => ?_⟩
+      have hPlT : canPlaceAt key slot argument rt ⟨lvl, t, cap⟩ := hPl
+      dsimp only [substClosureToSlot]; rw [ite_eq_left hPlT]
+    · by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨lvl, witness, cap⟩
+      · refine ⟨rt.set key argument, cap, λ t => ?_⟩
+        have hPlT : ¬ canPlaceAt key slot argument rt ⟨lvl, t, cap⟩ := hPl
+        have hFlT : rt key = none ∧ usesAmbientSlot key ⟨lvl, t, cap⟩ := hFl
+        dsimp only [substClosureToSlot]; rw [ite_eq_right hPlT, ite_eq_left hFlT]
+      · refine ⟨rt, cap, λ t => ?_⟩
+        have hPlT : ¬ canPlaceAt key slot argument rt ⟨lvl, t, cap⟩ := hPl
+        have hFlT : ¬ (rt key = none ∧ usesAmbientSlot key ⟨lvl, t, cap⟩) := hFl
+        dsimp only [substClosureToSlot]; rw [ite_eq_right hPlT, ite_eq_right hFlT]
   refine Sub.rec
-    (motive_1 := λ c l r _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (substSemToSlot key slot argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => c₂ index = some (substSemToSlot key slot argument entry)),
+    (motive_1 := λ c l r _ => ∀ {c₂} (_m : matchCtx c c₂),
       Sub c₂ (substSemToSlot key slot argument l) (substSemToSlot key slot argument r))
-    (motive_2 := λ c li ri l r _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (substSemToSlot key slot argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => c₂ index = some (substSemToSlot key slot argument entry)),
+    (motive_2 := λ c li ri l r _ => ∀ {c₂} (_m : matchCtx c c₂),
       SameBinding c₂ li ri (fillRuntime key argument l) (fillRuntime key argument r))
-    (motive_3 := λ c p t _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (substSemToSlot key slot argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => c₂ index = some (substSemToSlot key slot argument entry)),
+    (motive_3 := λ c p t _ => ∀ {c₂} (_m : matchCtx c c₂),
       Has c₂ (substPure p) (substSemToSlot key slot argument t))
     (motive_4 := λ _ _ _ _ _ _ _ _ => True)
     (motive_5 := λ _ _ _ _ _ _ => True)
     (t := sub) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ctxMatch
   · intro _ rt n cap r c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TBot, cap⟩
-    · rw [ite_eq_left hPl]; exact .sub_bot _
-    · rw [ite_eq_right hPl]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TBot, cap⟩
-      · rw [ite_eq_left hFl]; exact .sub_bot _
-      · rw [ite_eq_right hFl]; exact .sub_bot _
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap (.TBot : Typ n); dsimp only [substSemToSlot]; rw [eq .TBot]; exact .sub_bot _
   · intro _ rt n cap l c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TTop, cap⟩
-    · rw [ite_eq_left hPl]; exact .sub_top _
-    · rw [ite_eq_right hPl]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TTop, cap⟩
-      · rw [ite_eq_left hFl]; exact .sub_top _
-      · rw [ite_eq_right hFl]; exact .sub_top _
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap (.TTop : Typ n); dsimp only [substSemToSlot]; rw [eq .TTop]; exact .sub_top _
   · intro _ rt₁ rt₂ n₁ n₂ cap₁ cap₂ c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases h1 : canPlaceAt key slot argument rt₁ ⟨n₁, .TLit, cap₁⟩ <;>
-    · (try rw [ite_eq_left h1]); (try rw [ite_eq_right h1])
-      by_cases h2 : rt₁ key = none ∧ usesAmbientSlot key ⟨n₁, .TLit, cap₁⟩ <;>
-      · (try rw [ite_eq_left h2]); (try rw [ite_eq_right h2])
-        by_cases h3 : canPlaceAt key slot argument rt₂ ⟨n₂, .TLit, cap₂⟩ <;>
-        · (try rw [ite_eq_left h3]); (try rw [ite_eq_right h3])
-          by_cases h4 : rt₂ key = none ∧ usesAmbientSlot key ⟨n₂, .TLit, cap₂⟩ <;>
-          · (try rw [ite_eq_left h4]); (try rw [ite_eq_right h4])
-            exact .sub_lit
+    obtain ⟨_, _, eq₁⟩ := substClosureEnv rt₁ cap₁ (.TLit : Typ n₁)
+    obtain ⟨_, _, eq₂⟩ := substClosureEnv rt₂ cap₂ (.TLit : Typ n₂)
+    dsimp only [substSemToSlot]; rw [eq₁ .TLit, eq₂ .TLit]; exact .sub_lit
   · intro _ _ _ _ _ ih c₂ m; exact .sub_and11 (ih m)
   · intro _ _ _ _ _ ih c₂ m; exact .sub_and12 (ih m)
   · intro _ _ _ _ _ _ ih₁ ih₂ c₂ m; exact .sub_and2 (ih₁ m) (ih₂ m)
@@ -7498,69 +7511,17 @@ private theorem substSubToSlot {key slot argument argBase}
   · intro _ _ _ _ _ ih c₂ m; exact .sub_or22 (ih m)
   · intro _ _ _ _ _ _ ih₁ ih₂ c₂ m; exact .sub_or1 (ih₁ m) (ih₂ m)
   · intro _ rt n first second cap c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TAnd first second, cap⟩
-    · have hPl1 : canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_left hPl, ite_eq_left hPl1, ite_eq_left hPl2]; exact .sub_and_open
-    · have hPl1 : ¬ canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : ¬ canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_right hPl, ite_eq_right hPl1, ite_eq_right hPl2]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TAnd first second, cap⟩
-      · have hFl1 : rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩ := hFl
-        have hFl2 : rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩ := hFl
-        rw [ite_eq_left hFl, ite_eq_left hFl1, ite_eq_left hFl2]; exact .sub_and_open
-      · have hFl1 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩) := hFl
-        have hFl2 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩) := hFl
-        rw [ite_eq_right hFl, ite_eq_right hFl1, ite_eq_right hFl2]; exact .sub_and_open
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap first
+    dsimp only [substSemToSlot]; rw [eq (.TAnd first second), eq first, eq second]; exact .sub_and_open
   · intro _ rt n first second cap c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TAnd first second, cap⟩
-    · have hPl1 : canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_left hPl, ite_eq_left hPl1, ite_eq_left hPl2]; exact .sub_and_close
-    · have hPl1 : ¬ canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : ¬ canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_right hPl, ite_eq_right hPl1, ite_eq_right hPl2]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TAnd first second, cap⟩
-      · have hFl1 : rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩ := hFl
-        have hFl2 : rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩ := hFl
-        rw [ite_eq_left hFl, ite_eq_left hFl1, ite_eq_left hFl2]; exact .sub_and_close
-      · have hFl1 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩) := hFl
-        have hFl2 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩) := hFl
-        rw [ite_eq_right hFl, ite_eq_right hFl1, ite_eq_right hFl2]; exact .sub_and_close
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap first
+    dsimp only [substSemToSlot]; rw [eq (.TAnd first second), eq first, eq second]; exact .sub_and_close
   · intro _ rt n first second cap c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TOr first second, cap⟩
-    · have hPl1 : canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_left hPl, ite_eq_left hPl1, ite_eq_left hPl2]; exact .sub_or_open
-    · have hPl1 : ¬ canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : ¬ canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_right hPl, ite_eq_right hPl1, ite_eq_right hPl2]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TOr first second, cap⟩
-      · have hFl1 : rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩ := hFl
-        have hFl2 : rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩ := hFl
-        rw [ite_eq_left hFl, ite_eq_left hFl1, ite_eq_left hFl2]; exact .sub_or_open
-      · have hFl1 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩) := hFl
-        have hFl2 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩) := hFl
-        rw [ite_eq_right hFl, ite_eq_right hFl1, ite_eq_right hFl2]; exact .sub_or_open
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap first
+    dsimp only [substSemToSlot]; rw [eq (.TOr first second), eq first, eq second]; exact .sub_or_open
   · intro _ rt n first second cap c₂ _
-    dsimp only [substSemToSlot, substClosureToSlot]
-    by_cases hPl : canPlaceAt key slot argument rt ⟨n, .TOr first second, cap⟩
-    · have hPl1 : canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_left hPl, ite_eq_left hPl1, ite_eq_left hPl2]; exact .sub_or_close
-    · have hPl1 : ¬ canPlaceAt key slot argument rt ⟨n, first, cap⟩ := hPl
-      have hPl2 : ¬ canPlaceAt key slot argument rt ⟨n, second, cap⟩ := hPl
-      rw [ite_eq_right hPl, ite_eq_right hPl1, ite_eq_right hPl2]
-      by_cases hFl : rt key = none ∧ usesAmbientSlot key ⟨n, .TOr first second, cap⟩
-      · have hFl1 : rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩ := hFl
-        have hFl2 : rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩ := hFl
-        rw [ite_eq_left hFl, ite_eq_left hFl1, ite_eq_left hFl2]; exact .sub_or_close
-      · have hFl1 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, first, cap⟩) := hFl
-        have hFl2 : ¬ (rt key = none ∧ usesAmbientSlot key ⟨n, second, cap⟩) := hFl
-        rw [ite_eq_right hFl, ite_eq_right hFl1, ite_eq_right hFl2]; exact .sub_or_close
+    obtain ⟨_, _, eq⟩ := substClosureEnv rt cap first
+    dsimp only [substSemToSlot]; rw [eq (.TOr first second), eq first, eq second]; exact .sub_or_close
   · intro _ l a b c₂ _; exact .sub_or_elim _ _ _
   · intro _ rt₁ rt₂ n₁ n₂ i₁ i₂ cap₁ cap₂ _ _ carrier₁ carrier₂ u₁ u₂ ls rs lo ro _ ih c₂ m
     rw [substSelection, substSelection]
@@ -7633,13 +7594,7 @@ private theorem substSubToSlot {key slot argument argBase}
       exact .hypothetical (by rw [fillRuntimeGet, ite_eq_right eqKey]; exact lu)
         (by rw [fillRuntimeGet, ite_eq_right eqKey]; exact ru) mi
   · intro _ li ri l r val lf rf c₂ _
-    have lift : ∀ {rt : ExeBindings} {i : Nat}, rt i = some val → fillRuntime key argument rt i = some val := by
-      intro rt i found
-      rw [fillRuntimeGet]
-      by_cases h : i = key
-      · rw [ite_eq_left h, found]; rfl
-      · rw [ite_eq_right h]; exact found
-    exact .runtime (lift lf) (lift rf)
+    exact .runtime (fillRuntimeFound lf) (fillRuntimeFound rf)
   · intro _ index l r lu ru nc c₂ m
     by_cases eqKey : index = key
     · subst index
@@ -7723,8 +7678,8 @@ private theorem substSubToSlot {key slot argument argBase}
         have hHas : Has c₂ ⟨rt.set slot argument, n, .ref carrier under, replaceExactAlias key slot cap⟩
             (.closure (rt.set slot argument) entry) :=
           .has_cap s exact' hGet
-        have hRtSlotAgree : ∀ (idx : Nat),
-            (rt slot = some argument ∨ idx ≠ slot) → (rt.set slot argument) idx = rt idx := by
+        have hRtSlotAgree : ∀ (idx : Nat) (_ok : rt slot = some argument ∨ idx ≠ slot),
+            (rt.set slot argument) idx = rt idx := by
           intro idx ok
           rcases ok with hasSlot | neSlot
           · by_cases eqS : slot = idx
@@ -7904,7 +7859,7 @@ private theorem refBaseTyping {runtime context} {source : Parameters} {carrier}
       intro _ _ _ _ _ _ _ _ f₁ valT cl _ _ _ _ _ eq f₂
       cases Pre.AST.pure.inj eq
       cases Option.some.inj (f₁.symm.trans f₂)
-      have hExact : ∀ {s : SemTyp}, semScoped .empty s → semExact s := by
+      have hExact : ∀ {s} (_sc : semScoped .empty s), semExact s := by
         intro s
         induction s with
         | closure _ _ => intro sc; exact capScopedExact sc.1
@@ -7975,59 +7930,6 @@ private theorem valueBaseTyping {runtime ty} {value : Val n}
     | intros; exact True.intro
     | intros; rename_i eq; cases eq
   exact aux rfl value rfl
-
-/-- Insert `key ↦ argument` at the bottom of a runtime if `key` is unbound, commuting with outer distinct insertions and removals. -/
-private def fillRt (key : Nat) (argument : ExeVal) (runtime : ExeBindings) : ExeBindings :=
-  match runtime with
-  | .empty => (.empty : ExeBindings).set key argument
-  | .set previous index value =>
-    if index = key then .set previous index value else (fillRt key argument previous).set index value
-
-/-- Pointwise lookup of `fillRt` agrees with `fillRuntime`. -/
-private theorem fillRtGet (key : Nat) (argument : ExeVal) (runtime : ExeBindings) (index : Nat) :
-    fillRt key argument runtime index = fillRuntime key argument runtime index := by
-  induction runtime with
-  | empty =>
-    rw [fillRt, fillRuntimeGet]
-    by_cases h : index = key
-    · subst index; simp [NatBindings.get]
-    · simp [NatBindings.get, h, Ne.symm h]
-  | set prev idx val ih =>
-    dsimp only [fillRt]
-    by_cases eqK : idx = key
-    · subst idx
-      rw [ite_eq_left rfl, fillRuntimeGet]
-      by_cases eqI : index = key
-      · subst index; simp [NatBindings.get]
-      · simp [NatBindings.get, eqI, Ne.symm eqI]
-    · rw [ite_eq_right eqK]
-      by_cases eqI : idx = index
-      · subst index
-        rw [NatBindings.get, ite_eq_left rfl, fillRuntimeGet, ite_eq_right eqK, NatBindings.get, ite_eq_left rfl]
-      · rw [NatBindings.get, ite_eq_right eqI, ih, fillRuntimeGet, fillRuntimeGet]
-        by_cases eqIK : index = key
-        · subst index; rw [ite_eq_left rfl, ite_eq_left rfl, NatBindings.get, ite_eq_right eqK]
-        · rw [ite_eq_right eqIK, ite_eq_right eqIK, NatBindings.get, ite_eq_right eqI]
-
-/-- `fillRt` commutes with `NatBindings.without` on any distinct key. -/
-private theorem fillRtWithoutNe {key target} (different : target ≠ key) (argument : ExeVal)
-    (runtime : ExeBindings) :
-    fillRt key argument (runtime.without target) = (fillRt key argument runtime).without target := by
-  induction runtime with
-  | empty =>
-    simp [fillRt, NatBindings.without, beq_false_of_ne (Ne.symm different)]
-  | set prev idx val ih =>
-    dsimp only [NatBindings.without, fillRt]
-    by_cases eqT : idx = target
-    · subst idx
-      simp only [beq_self_eq_true, ↓reduceIte, ite_eq_right different, NatBindings.without]
-      exact ih
-    · have beqF : (idx == target) = false := beq_false_of_ne eqT
-      simp only [beqF]
-      by_cases eqK : idx = key
-      · subst idx
-        simp [fillRt, NatBindings.without, beqF]
-      · simp [fillRt, NatBindings.without, eqK, beqF, ih]
 
 /-- Predicate characterizing exact member entries with exact nested captures. -/
 private def isExactMember (entry : CompilerTyp) : Prop :=
@@ -8260,7 +8162,7 @@ private noncomputable def sanitizeCompilerTyp (compiled : CompilerTyp) : Compile
 /-- Sanitize and fill slot `key` throughout a semantic type. -/
 private noncomputable def sanitizeFill (key : Nat) (argument : ExeVal) (ty : SemTyp) : SemTyp :=
   match ty with
-  | .closure runtime compiled => .closure (fillRt key argument runtime) (sanitizeCompilerTyp compiled)
+  | .closure runtime compiled => .closure (fillRuntime key argument runtime) (sanitizeCompilerTyp compiled)
   | .meet left right => .meet (sanitizeFill key argument left) (sanitizeFill key argument right)
   | .join left right => .join (sanitizeFill key argument left) (sanitizeFill key argument right)
 
@@ -8287,7 +8189,7 @@ private noncomputable def sanitizePureVal (captures : NatBindings CompilerTyp) (
 
 /-- Sanitize and fill a `PureClosure`. -/
 private noncomputable def sanitizeFillPure (key : Nat) (argument : ExeVal) (pure : PureClosure) : PureClosure :=
-  ⟨fillRt key argument pure.runtime, pure.n, sanitizePureVal pure.captured pure.n pure.value, sanitizeCap pure.captured⟩
+  ⟨fillRuntime key argument pure.runtime, pure.n, sanitizePureVal pure.captured pure.n pure.value, sanitizeCap pure.captured⟩
 
 /-- Substituting a hypothetical slot `key` into a `HasType` derivation (with `key ≤ n`) and transporting
 to any pointwise-equal runtime preserves typing. -/
@@ -8296,21 +8198,16 @@ private theorem substHasType {key argument argBase}
     (argClosed : semScoped .empty argBase)
     {runtime targetRt context targetCtx} {term : Trm n} {ty}
     (typed : HasType runtime context term ty)
-    (sameRt : ∀ (index : Nat), fillRt key argument runtime index = targetRt index)
-    (ctxMatch : ∀ (index : Nat),
-      if index = key then
-        targetCtx key = none ∧
-        ∀ (entry : SemTyp) (_found : context key = some entry),
-          Sub targetCtx argBase (sanitizeFill key argument entry)
-      else
-        match context index with
-        | none => targetCtx index = none
-        | some entry => ∃ entry', targetCtx index = some entry' ∧
-            Sub targetCtx entry' (sanitizeFill key argument entry))
+    (sameRt : ∀ (index : Nat), fillRuntime key argument runtime index = targetRt index)
+    (ctxMatch : substCtxMatch key argBase (sanitizeFill key argument)
+      (λ c₂ entry idx => ∃ entry', c₂ idx = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
+      context targetCtx)
     (keyLe : key ≤ n)
     (bounded : ∀ (index : Nat) (_present : targetCtx index ≠ none), index ≤ n) :
     HasType targetRt targetCtx term (sanitizeFill key argument ty) := by
-  have sanitizeExactId : ∀ {c : CompilerTyp}, exactCaptures c → sanitizeCompilerTyp c = c := by
+  let matchCtx := substCtxMatch key argBase (sanitizeFill key argument)
+    (λ c₂ entry idx => ∃ entry', c₂ idx = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
+  have sanitizeExactId : ∀ {c} (_ex : exactCaptures c), sanitizeCompilerTyp c = c := by
     intro c ex
     cases c with
     | mk lvl v cap =>
@@ -8324,7 +8221,7 @@ private theorem substHasType {key argument argBase}
       intro cl ctx
       rw [sanitizeFill, sanitizeExactId (capScopedExact cl.1)]
       exact subClosedRt cl (λ idx v f => by
-        rw [fillRtGet, fillRuntimeGet]
+        rw [fillRuntimeGet]
         by_cases h : idx = key
         · rw [ite_eq_left h, f]; rfl
         · rw [ite_eq_right h]; exact f) true
@@ -8334,28 +8231,10 @@ private theorem substHasType {key argument argBase}
     | join _ _ lIH rIH =>
       intro cl ctx
       exact .sub_or1 (.sub_or21 (lIH cl.1 ctx)) (.sub_or22 (rIH cl.2 ctx))
-  have stepMatch : ∀ {c₁ c₂ : NatBindings SemTyp}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c₁ key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c₁ index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
+  have stepMatch : ∀ {c₁ c₂ : NatBindings SemTyp} (_m : matchCtx c₁ c₂)
       (fresh : Nat) (left right : SemTyp) (_neKey : fresh ≠ key) (_absent : c₂ fresh = none)
       (_rel : Sub (c₂.set fresh right) right (sanitizeFill key argument left)),
-      ∀ (index : Nat),
-        if index = key then
-          (c₂.set fresh right) key = none ∧
-          ∀ (entry : SemTyp) (_found : (c₁.set fresh left) key = some entry),
-            Sub (c₂.set fresh right) argBase (sanitizeFill key argument entry)
-        else
-          match (c₁.set fresh left) index with
-          | none => (c₂.set fresh right) index = none
-          | some entry => ∃ entry', (c₂.set fresh right) index = some entry' ∧
-              Sub (c₂.set fresh right) entry' (sanitizeFill key argument entry) := by
+      matchCtx (c₁.set fresh left) (c₂.set fresh right) := by
     intro c₁ c₂ m fresh left right neKey absent rel index
     by_cases eqKey : index = key
     · subst index
@@ -8376,7 +8255,7 @@ private theorem substHasType {key argument argBase}
           obtain ⟨e', f', s'⟩ := mi
           exact ⟨e', f', subWeaken s' (λ i e'' f'' => natBindingsSetWeaken absent f'')⟩
   let sfFn (fn : FunctionType) : FunctionType :=
-    ⟨fillRt key argument fn.runtime, sanitizeCompilerTyp fn.input,
+    ⟨fillRuntime key argument fn.runtime, sanitizeCompilerTyp fn.input,
       .mk (λ _ => sanitizeTyp fn.input.captured fn.input.n (fn.output.apply .only))⟩
   have sfFnAs : ∀ (fn : FunctionType), sanitizeFill key argument fn.asType = (sfFn fn).asType := by
     intro ⟨fRt, ⟨lvl, v, cap⟩, out⟩
@@ -8384,7 +8263,7 @@ private theorem substHasType {key argument argBase}
     rw [sanitizeTyp]
   have sfFnIn : ∀ (fn : FunctionType), sanitizeFill key argument fn.inputType = (sfFn fn).inputType := λ _ => rfl
   have sfFnOpen : ∀ (fn : FunctionType) (slot : Nat) (rt : ExeBindings),
-      sanitizeFill key argument (fn.openOutput slot rt) = (sfFn fn).openOutput slot (fillRt key argument rt) := by
+      sanitizeFill key argument (fn.openOutput slot rt) = (sfFn fn).openOutput slot (fillRuntime key argument rt) := by
     intro ⟨fRt, ⟨lvl, v, cap⟩, out⟩ slot rt
     dsimp only [FunctionType.openOutput, sanitizeFill, sanitizeCompilerTyp, sfFn, CompilerTyp.instantiate]
     have hExAl : isExactMember (CompilerTyp.memberAlias slot) := ⟨slot, _, .empty, rfl, .empty⟩
@@ -8393,7 +8272,7 @@ private theorem substHasType {key argument argBase}
     rw [hApp]
     simp only [sanitizeCap, ite_eq_left hExAl, ← sanitizeTypOpen cap lvl slot (out.apply .only)]
   let sfMem (mem : MemberType) : MemberType :=
-    ⟨fillRt key argument mem.runtime, sanitizeCompilerTyp mem.lower,
+    ⟨fillRuntime key argument mem.runtime, sanitizeCompilerTyp mem.lower,
       sanitizeTyp mem.lower.captured mem.lower.n mem.upper⟩
   have sfMemAs : ∀ (mem : MemberType), sanitizeFill key argument mem.asType = (sfMem mem).asType := by
     intro ⟨mRt, ⟨lvl, lo, cap⟩, hi⟩
@@ -8421,27 +8300,19 @@ private theorem substHasType {key argument argBase}
     | isTrue h => exact absurd h noBad
     | isFalse _ => rfl
   have activeFill : ∀ {r₁ r₂ : ExeBindings} {c₁ c₂ : NatBindings SemTyp}
-      (_sr : ∀ (i : Nat), fillRt key argument r₁ i = r₂ i)
-      (_cm : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c₁ key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c₁ index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
-      (i : Nat), closureActive r₁ c₁ .empty i → closureActive r₂ c₂ .empty i := by
+      (_sr : ∀ (i : Nat), fillRuntime key argument r₁ i = r₂ i)
+      (_cm : matchCtx c₁ c₂)
+      (i : Nat) (_act : closureActive r₁ c₁ .empty i), closureActive r₂ c₂ .empty i := by
     intro r₁ r₂ c₁ c₂ sr cm i act
     simp only [closureActive, NatBindings.get] at act ⊢
     by_cases eqK : i = key
     · subst i
       left
-      rw [← sr key, fillRtGet, fillRuntimeGet, ite_eq_left rfl]
+      rw [← sr key, fillRuntimeGet, ite_eq_left rfl]
       cases r₁ key <;> simp
     · rcases act with hr | hc
       · left
-        rw [← sr i, fillRtGet, fillRuntimeGet, ite_eq_right eqK]
+        rw [← sr i, fillRuntimeGet, ite_eq_right eqK]
         exact hr
       · right
         have mi := cm i; simp only [eqK, ↓reduceIte] at mi
@@ -8453,50 +8324,15 @@ private theorem substHasType {key argument argBase}
           rw [f']; intro h; cases h
   revert sameRt ctxMatch keyLe bounded
   apply HasType.rec
-    (motive_1 := λ c l r _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry)),
+    (motive_1 := λ c l r _ => ∀ {c₂} (_m : matchCtx c c₂),
       Sub c₂ (sanitizeFill key argument l) (sanitizeFill key argument r))
-    (motive_2 := λ c li ri l r _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry)),
-      SameBinding c₂ li ri (fillRt key argument l) (fillRt key argument r))
-    (motive_3 := λ c p t _ => ∀ {c₂}
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry)),
+    (motive_2 := λ c li ri l r _ => ∀ {c₂} (_m : matchCtx c c₂),
+      SameBinding c₂ li ri (fillRuntime key argument l) (fillRuntime key argument r))
+    (motive_3 := λ c p t _ => ∀ {c₂} (_m : matchCtx c c₂),
       Has c₂ (sanitizeFillPure key argument p) (sanitizeFill key argument t))
     (motive_4 := λ r c {lvl} a aT cal res _ => ∀ {r₂ c₂ aT'}
-      (_sr : ∀ (i : Nat), fillRt key argument r i = r₂ i)
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
+      (_sr : ∀ (i : Nat), fillRuntime key argument r i = r₂ i)
+      (_m : matchCtx c c₂)
       (_argSub : Sub c₂ aT' (sanitizeFill key argument aT))
       (_argRt : ∀ {src : Parameters} {car} {u : src.Under (SerialParams lvl)} {v : ExeVal}
         (_isRef : a = .pure (.ref car u)) (_f : r₂ u.sourceIndex.down = some v),
@@ -8504,18 +8340,10 @@ private theorem substHasType {key argument argBase}
       ∃ res', Calls r₂ c₂ a aT' (sanitizeFill key argument cal) res' ∧
         Sub c₂ res' (sanitizeFill key argument res))
     (motive_5 := λ r c {lvl} t ty _ => ∀ {r₂ c₂}
-      (_sr : ∀ (i : Nat), fillRt key argument r i = r₂ i)
-      (_m : ∀ (index : Nat),
-        if index = key then
-          c₂ key = none ∧
-          ∀ (entry : SemTyp) (_found : c key = some entry),
-            Sub c₂ argBase (sanitizeFill key argument entry)
-        else
-          match c index with
-          | none => c₂ index = none
-          | some entry => ∃ entry', c₂ index = some entry' ∧ Sub c₂ entry' (sanitizeFill key argument entry))
+      (_sr : ∀ (i : Nat), fillRuntime key argument r i = r₂ i)
+      (_m : matchCtx c c₂)
       (_kLe : key ≤ lvl)
-      (_bnd : ∀ (i : Nat), c₂ i ≠ none → i ≤ lvl),
+      (_bnd : ∀ (i : Nat) (_present : c₂ i ≠ none), i ≤ lvl),
       HasType r₂ c₂ t (sanitizeFill key argument ty))
     (t := typed)
   -- Sub cases (23)
@@ -8608,31 +8436,25 @@ private theorem substHasType {key argument argBase}
     by_cases eqK : idx = key
     · subst idx
       exact .runtime (value := argument)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, lu]; rfl)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, ru]; rfl)
+        (by rw [fillRuntimeGet, ite_eq_left rfl, lu]; rfl)
+        (by rw [fillRuntimeGet, ite_eq_left rfl, ru]; rfl)
     · have mi := m idx; simp only [eqK, ↓reduceIte, b] at mi
       obtain ⟨e', f', _⟩ := mi
-      exact .hypothetical (by rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact lu)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact ru) f'
+      exact .hypothetical (by rw [fillRuntimeGet, ite_eq_right eqK]; exact lu)
+        (by rw [fillRuntimeGet, ite_eq_right eqK]; exact ru) f'
   case runtime =>
     intro _ li ri l r val lf rf _ _
-    have lift : ∀ {rt : ExeBindings} {i : Nat}, rt i = some val → fillRt key argument rt i = some val := by
-      intro rt i f
-      rw [fillRtGet, fillRuntimeGet]
-      by_cases h : i = key
-      · rw [ite_eq_left h, f]; rfl
-      · rw [ite_eq_right h]; exact f
-    exact .runtime (lift lf) (lift rf)
+    exact .runtime (fillRuntimeFound lf) (fillRuntimeFound rf)
   case unbound =>
     intro _ idx l r lu ru nc c₂ m
     by_cases eqK : idx = key
     · subst idx
       exact .runtime (value := argument)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, lu]; rfl)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, ru]; rfl)
+        (by rw [fillRuntimeGet, ite_eq_left rfl, lu]; rfl)
+        (by rw [fillRuntimeGet, ite_eq_left rfl, ru]; rfl)
     · have mi := m idx; simp only [eqK, ↓reduceIte, nc] at mi
-      exact .unbound (by rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact lu)
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact ru) mi
+      exact .unbound (by rw [fillRuntimeGet, ite_eq_right eqK]; exact lu)
+        (by rw [fillRuntimeGet, ite_eq_right eqK]; exact ru) mi
   -- Has cases (5)
   case has_mem => intro _ _ _ _ body _ _; dsimp only [sanitizeFillPure, sanitizePureVal, sanitizeFill, sanitizeCompilerTyp]; rw [sanitizeTyp]; exact .has_mem _
   case has_var =>
@@ -8644,13 +8466,13 @@ private theorem substHasType {key argument argBase}
     by_cases eqK : idx = key
     · rw [eqK] at s unsh nr found
       have mk := m key; simp only [↓reduceIte] at mk
-      have hRtF : fillRt key argument rt key = some argument := by
-        rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, nr]; rfl
+      have hRtF : fillRuntime key argument rt key = some argument := by
+        rw [fillRuntimeGet, ite_eq_left rfl, nr]; rfl
       exact .has_sub (.has_runtime s (by rw [sanitizeCapGet, unsh]) hRtF argTyped argClosed) (mk.2 entry found)
     · have mi := m idx; simp only [eqK, ↓reduceIte, found] at mi
       obtain ⟨e', f', s'⟩ := mi
       exact .has_sub (.has_var s (by rw [sanitizeCapGet, unsh])
-        (by rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact nr) f') s'
+        (by rw [fillRuntimeGet, ite_eq_right eqK]; exact nr) f') s'
   case has_cap =>
     intro _ rt lvl m cap cap' idx _ car u body s ex' found c₂ _
     have hIsEx : isExactMember ⟨m, .TOnlyMember body body, cap'⟩ := ⟨m, body, cap', rfl, ex'⟩
@@ -8668,8 +8490,8 @@ private theorem substHasType {key argument argBase}
       rintro ⟨_, e, f, _⟩; rw [s, unsh] at f; cases f
     dsimp only [sanitizeFillPure]
     rw [sanitizePureRefUnbad noBad]
-    have hRtF : fillRt key argument rt idx = some val := by
-      rw [fillRtGet, fillRuntimeGet]
+    have hRtF : fillRuntime key argument rt idx = some val := by
+      rw [fillRuntimeGet]
       by_cases h : idx = key
       · rw [ite_eq_left h, found]; rfl
       · rw [ite_eq_right h]; exact found
@@ -8684,11 +8506,11 @@ private theorem substHasType {key argument argBase}
     · have noRtK : r key = none := by rwa [← eqK]
       have calNoRtK : cal.runtime key = none := by rwa [← eqK]
       have hRtF : r₂ u.sourceIndex.down = some argument := by
-        rw [← sr _, eqK, fillRtGet, fillRuntimeGet, ite_eq_left rfl, noRtK]; rfl
+        rw [← sr _, eqK, fillRuntimeGet, ite_eq_left rfl, noRtK]; rfl
       obtain ⟨hArgT, hArgCl⟩ := argRt rfl hRtF
       have hCalF : (sfFn cal).runtime key = some argument := by
         dsimp only [sfFn]
-        rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, calNoRtK]; rfl
+        rw [fillRuntimeGet, ite_eq_left rfl, calNoRtK]; rfl
       refine ⟨(sfFn cal).openOutput key ((sfFn cal).runtime.set key argument),
         .arrow_runtime key acc' hRtF hArgT hArgCl (.inl hCalF), ?_⟩
       rw [eqK, sfFnOpen cal key cal.runtime]
@@ -8702,10 +8524,10 @@ private theorem substHasType {key argument argBase}
     · have mi := m u.sourceIndex.down; simp only [eqK, ↓reduceIte, found] at mi
       obtain ⟨e', f', _⟩ := mi
       have hRtNone : r₂ u.sourceIndex.down = none := by
-        rw [← sr _, fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact noRt
+        rw [← sr _, fillRuntimeGet, ite_eq_right eqK]; exact noRt
       have hCalNone : (sfFn cal).runtime u.sourceIndex.down = none := by
         dsimp only [sfFn]
-        rw [fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact calNoRt
+        rw [fillRuntimeGet, ite_eq_right eqK]; exact calNoRt
       refine ⟨(sfFn cal).openOutput u.sourceIndex.down, .arrow_ref acc' hRtNone hCalNone f', ?_⟩
       rw [sfFnOpen cal u.sourceIndex.down cal.runtime]
       exact subReflExact (by
@@ -8716,7 +8538,7 @@ private theorem substHasType {key argument argBase}
     rw [sfFnAs]
     have acc' : Sub c₂ aT' (sfFn cal).inputType := .sub_trans argSub (ihAcc m)
     have hRtF : r₂ u.sourceIndex.down = some val := by
-      rw [← sr _, fillRtGet, fillRuntimeGet]
+      rw [← sr _, fillRuntimeGet]
       by_cases h : u.sourceIndex.down = key
       · rw [ite_eq_left h, found]; rfl
       · rw [ite_eq_right h]; exact found
@@ -8730,7 +8552,7 @@ private theorem substHasType {key argument argBase}
     · subst slot
       rcases calFr with hasVal | ⟨calNone, ltKey⟩
       · have hCalVal : (sfFn cal).runtime key = some val := by
-          dsimp only [sfFn]; rw [fillRtGet, fillRuntimeGet, ite_eq_left rfl, hasVal]; rfl
+          dsimp only [sfFn]; rw [fillRuntimeGet, ite_eq_left rfl, hasVal]; rfl
         refine ⟨(sfFn cal).openOutput key ((sfFn cal).runtime.set key val),
           .arrow_runtime key acc' hRtF hArgT hArgCl (.inl hCalVal), ?_⟩
         rw [sfFnOpen cal key (cal.runtime.set key val)]
@@ -8739,10 +8561,10 @@ private theorem substHasType {key argument argBase}
             (CompilerTyp.memberAlias key))
           (.set (sanitizeCapExact cal.input.captured) .empty) (λ idx => ?_) true
         dsimp only [sfFn]
-        rw [fillRtGet, fillRuntimeGet]
+        rw [fillRuntimeGet]
         by_cases eqI : key = idx
         · subst idx; simp [NatBindings.get]
-        · simp [NatBindings.get, eqI, Ne.symm eqI, fillRtGet, fillRuntimeGet]
+        · simp [NatBindings.get, eqI, Ne.symm eqI, fillRuntimeGet]
       · let freshSlot := max (max (CompilerTyp.scopeIndex cal.input + 1) key)
           ((bindingKeys (sfFn cal).runtime).foldl max 0) + 1
         have gtScope : CompilerTyp.scopeIndex (sfFn cal).input + 1 < freshSlot := by omega
@@ -8754,8 +8576,8 @@ private theorem substHasType {key argument argBase}
         refine ⟨(sfFn cal).openOutput freshSlot ((sfFn cal).runtime.set freshSlot val),
           .arrow_runtime freshSlot acc' hRtF hArgT hArgCl (.inr ⟨freshAbsent, gtScope⟩), ?_⟩
         rw [sfFnOpen cal key (cal.runtime.set key val)]
-        have fillSetEq : fillRt key argument (cal.runtime.set key val) = cal.runtime.set key val := by
-          dsimp only [fillRt]; rw [ite_eq_left rfl]
+        have fillSetEq : fillRuntime key argument (cal.runtime.set key val) = cal.runtime.set key val := by
+          dsimp only [fillRuntime]; rw [ite_eq_left rfl]
         rw [fillSetEq]
         dsimp only [FunctionType.openOutput, CompilerTyp.instantiate, sfFn, sanitizeCompilerTyp]
         refine subClosureByAgreement (sanitizeTyp cal.input.captured cal.input.n (cal.output.apply .only)) (λ idx inSc => ?_) true
@@ -8772,7 +8594,7 @@ private theorem substHasType {key argument argBase}
           have agreeInner : ∀ {caps : NatBindings CompilerTyp} (_ex : ExactCapturesBindings caps)
               (_bnd : CompilerTyp.bindingIndex caps ≤ CompilerTyp.scopeIndex cal.input) (j : Nat)
               (_jLe : j ≤ CompilerTyp.scopeIndex cal.input),
-              slotAgreement ((fillRt key argument cal.runtime).set freshSlot val) (cal.runtime.set key val) caps caps j := by
+              slotAgreement ((fillRuntime key argument cal.runtime).set freshSlot val) (cal.runtime.set key val) caps caps j := by
             intro caps ex
             induction ex with
             | empty =>
@@ -8780,7 +8602,7 @@ private theorem substHasType {key argument argBase}
               have neF : freshSlot ≠ j := by omega
               have neK : key ≠ j := by omega
               exact .runtime (.inl ⟨rfl, rfl⟩) (.inl ⟨rfl, rfl⟩)
-                (sameBindingAt (by rw [NatBindings.get, ite_eq_right neF, fillRtGet, fillRuntimeGet,
+                (sameBindingAt (by rw [NatBindings.get, ite_eq_right neF, fillRuntimeGet,
                   ite_eq_right (Ne.symm neK), NatBindings.get, ite_eq_right neK]))
             | @set prev eK depth inner body _ innerEx prevIH innerIH =>
               intro bnd j jLe
@@ -8802,13 +8624,13 @@ private theorem substHasType {key argument argBase}
     · have hCalFr' : (sfFn cal).runtime slot = some val ∨
           ((sfFn cal).runtime slot = none ∧ CompilerTyp.scopeIndex (sfFn cal).input + 1 < slot) := by
         dsimp only [sfFn]
-        rw [fillRtGet, fillRuntimeGet, ite_eq_right eqSlot]
+        rw [fillRuntimeGet, ite_eq_right eqSlot]
         exact calFr.imp_right (λ ⟨hN, hLt⟩ => ⟨hN, Nat.lt_of_le_of_lt (Nat.succ_le_succ hScopeLe) hLt⟩)
       refine ⟨(sfFn cal).openOutput slot ((sfFn cal).runtime.set slot val),
         .arrow_runtime slot acc' hRtF hArgT hArgCl hCalFr', ?_⟩
       rw [sfFnOpen cal slot (cal.runtime.set slot val)]
-      have hComm : fillRt key argument (cal.runtime.set slot val) = (fillRt key argument cal.runtime).set slot val := by
-        dsimp only [fillRt]; rw [ite_eq_right eqSlot]
+      have hComm : fillRuntime key argument (cal.runtime.set slot val) = (fillRuntime key argument cal.runtime).set slot val := by
+        dsimp only [fillRuntime]; rw [ite_eq_right eqSlot]
       rw [hComm]
       exact subReflExact (by
         have h := sanitizeFillExact key argument (cal.openOutput slot (cal.runtime.set slot val))
@@ -8874,9 +8696,9 @@ private theorem substHasType {key argument argBase}
         (sanitizeFill key argument (.closure r (uncaptured input))) := by
       rw [sanitizeFill, sanitizeExactId (c := uncaptured input) .empty]
       exact subExactRtExt (compiled := uncaptured input) .empty (λ i => (sr i).symm) true
-    have srWithout : ∀ (i : Nat), fillRt key argument (r.without (lvl + 1)) i = (r₂.without (lvl + 1)) i := by
+    have srWithout : ∀ (i : Nat), fillRuntime key argument (r.without (lvl + 1)) i = (r₂.without (lvl + 1)) i := by
       intro i
-      rw [fillRtWithoutNe neTop, natBindingsWithoutGet, natBindingsWithoutGet, sr i]
+      rw [fillRuntimeWithoutNe neTop, natBindingsWithoutGet, natBindingsWithoutGet, sr i]
     have bodyT := ih srWithout (stepMatch m (lvl + 1) (.closure r (uncaptured input))
       (.closure r₂ (uncaptured input)) neTop absentTop inSub) (Nat.le_succ_of_le kLe) (λ i hi => by
       by_cases eqTop : lvl + 1 = i
@@ -8885,12 +8707,12 @@ private theorem substHasType {key argument argBase}
         exact Nat.le_succ_of_le (bnd i hi))
     rw [sanitizeFill, sanitizeExactId (c := uncaptured (output.apply .only)) .empty] at bodyT
     have outSub : Sub (c₂.set (lvl + 1) (.closure r₂ (uncaptured input)))
-        (.closure (fillRt key argument (r.without (lvl + 1))) (uncaptured (output.apply .only)))
+        (.closure (fillRuntime key argument (r.without (lvl + 1))) (uncaptured (output.apply .only)))
         (.closure (r₂.without (lvl + 1)) (uncaptured (output.apply .only))) :=
       subExactRtExt (compiled := uncaptured (output.apply .only)) .empty srWithout true
     rw [sanitizeFill, sanitizeExactId (c := uncaptured (.TFn input output)) .empty]
     have fnSub : Sub c₂ (.closure r₂ (uncaptured (.TFn input output)))
-        (.closure (fillRt key argument r) (uncaptured (.TFn input output))) :=
+        (.closure (fillRuntime key argument r) (uncaptured (.TFn input output))) :=
       subExactRtExt (compiled := uncaptured (.TFn input output)) .empty (λ i => (sr i).symm) true
     exact .typing_sub (.typing_fn inSc' outSc' (.typing_sub bodyT outSub)) fnSub
   case typing_primitive =>
@@ -8898,7 +8720,7 @@ private theorem substHasType {key argument argBase}
     have outSc' := typScopedMono (λ i h => h.imp_right (activeFill sr m i)) outSc
     rw [sanitizeFill, sanitizeExactId (c := uncaptured (.TFn .TLit output)) .empty]
     have fnSub : Sub c₂ (.closure r₂ (uncaptured (.TFn .TLit output)))
-        (.closure (fillRt key argument r) (uncaptured (.TFn .TLit output))) :=
+        (.closure (fillRuntime key argument r) (uncaptured (.TFn .TLit output))) :=
       subExactRtExt (compiled := uncaptured (.TFn .TLit output)) .empty (λ i => (sr i).symm) true
     exact .typing_sub (.typing_primitive output op outSc') fnSub
   case typing_var =>
@@ -8908,17 +8730,17 @@ private theorem substHasType {key argument argBase}
       have foundK : c key = some ty := by rwa [← eqK]
       have mk := m key; simp only [↓reduceIte] at mk
       have hRtF : r₂ u.sourceIndex.down = some argument := by
-        rw [← sr _, eqK, fillRtGet, fillRuntimeGet, ite_eq_left rfl, noRtK]; rfl
+        rw [← sr _, eqK, fillRuntimeGet, ite_eq_left rfl, noRtK]; rfl
       exact .typing_sub (.typing_runtime hRtF argTyped argClosed) (mk.2 ty foundK)
     · have mi := m u.sourceIndex.down; simp only [eqK, ↓reduceIte, found] at mi
       obtain ⟨e', f', s'⟩ := mi
       have hRtNone : r₂ u.sourceIndex.down = none := by
-        rw [← sr _, fillRtGet, fillRuntimeGet, ite_eq_right eqK]; exact noRt
+        rw [← sr _, fillRuntimeGet, ite_eq_right eqK]; exact noRt
       exact .typing_sub (.typing_var hRtNone f') s'
   case typing_runtime =>
     intro r c lvl val ty _ car u found valT cl _ r₂ c₂ sr _ _ _
     have hRtF : r₂ u.sourceIndex.down = some val := by
-      rw [← sr _, fillRtGet, fillRuntimeGet]
+      rw [← sr _, fillRuntimeGet]
       by_cases h : u.sourceIndex.down = key
       · rw [ite_eq_left h, found]; rfl
       · rw [ite_eq_right h]; exact found
@@ -9086,48 +8908,21 @@ private def callSelectedDen (owner : CallShape CallDenotation) (depth : Nat)
   | .member body => body depth shape
   | _ => False
 
-/-- Function type denotation asserting `valCalls` on the runtime callee. -/
-private def callFnDen (argument : ExeVal) (fn : FunctionType) (_depth : Nat)
-    (shape : CallObservation _depth) : Prop :=
-  match shape with
-  | .function callee => valCalls argument callee fn
-  | _ => False
-
-/-- Interpret a syntactic type in a closure's runtime/capture scope for call preservation. -/
-private def callTypMeaning (argument : ExeVal) (runtime : ExeBindings) (captured : NatBindings CompilerTyp)
-    (scope : CallShapeEnv) {level} (typ : Typ level) : CallDenotation :=
-  match typ with
-  | .TTop => λ _ _ => True
-  | .TBot => λ _ _ => False
-  | .TLit => λ _ shape =>
-    match shape with
-    | .literal => True
-    | _ => False
-  | .TAnd left right =>
-    callCombine And (callTypMeaning argument runtime captured scope left)
-      (callTypMeaning argument runtime captured scope right)
-  | .TOr left right =>
-    callCombine Or (callTypMeaning argument runtime captured scope left)
-      (callTypMeaning argument runtime captured scope right)
-  | .TOnlyMember lower upper =>
-    callMemberDen (callTypMeaning argument runtime captured scope lower)
-      (callTypMeaning argument runtime captured scope upper)
-  | .TFn input output => callFnDen argument ⟨runtime, ⟨level, input, captured⟩, output⟩
-  | .TOnlySelection (.val (.onlyTypeDef body)) => callTypMeaning argument runtime captured scope body
-  | .TOnlySelection (.val _) => λ _ _ => False
-  | .TOnlySelection (.ref _ under) => callSelectedDen (scope under.sourceIndex.down)
-termination_by stripDepth typ (λ _ => .only)
-decreasing_by
-  all_goals simp only [stripDepth]; omega
-
-/-- Interpret a runtime value as a call-preservation shape. -/
-private def callValShape (argument : ExeVal) (runtime : ExeBindings) (captured : NatBindings CompilerTyp)
-    (scope : CallShapeEnv) {level} (value : Val level) : CallShape CallDenotation :=
-  match value with
-  | .lit _ => .literal
-  | .onlyTypeDef body => .member (callTypMeaning argument runtime captured scope body)
-  | .fn _ _
-  | .fnPrimitive _ _ => .function ⟨level, value, runtime⟩
+/-- Substitute a closed value into a singleton hypothetical context via `substSubToSlot`. -/
+private theorem substSubToSlotSingleton {key slot argument argBase entry left right}
+    (argTyped : HasType argument.captured .empty argument.value.asTrm argBase)
+    (argClosed : semScoped .empty argBase)
+    (sub : Sub ((.empty : NatBindings SemTyp).set key entry) left right)
+    (entrySub : Sub .empty argBase (substSemToSlot key slot argument entry)) :
+    Sub .empty (substSemToSlot key slot argument left) (substSemToSlot key slot argument right) :=
+  substSubToSlot argTyped argClosed sub (targetCtx := .empty) (λ idx => by
+    by_cases eqK : idx = key
+    · subst idx
+      simp only [↓reduceIte]
+      refine ⟨rfl, λ _ found => ?_⟩
+      cases Option.some.inj (by simpa [NatBindings.get] using found)
+      exact entrySub
+    · simp only [eqK, ↓reduceIte, NatBindings.get, ite_eq_right (Ne.symm eqK)])
 
 /-- Interpret each closure in a finite map using its own captured scope. -/
 private noncomputable def callBindingShapes {Tree}
@@ -9160,14 +8955,61 @@ private theorem callBindingShapesLookup {Tree entryShape fallback}
       · simp [NatBindings.get, found]
       · simpa [NatBindings.get, found] using ih
 
+section
+
+variable (argument : ExeVal)
+
+/-- Function type denotation asserting `valCalls` on the runtime callee. -/
+private def callFnDen (fn : FunctionType) (_depth : Nat)
+    (shape : CallObservation _depth) : Prop :=
+  match shape with
+  | .function callee => valCalls argument callee fn
+  | _ => False
+
+/-- Interpret a syntactic type in a closure's runtime/capture scope for call preservation. -/
+private def callTypMeaning (runtime : ExeBindings) (captured : NatBindings CompilerTyp)
+    (scope : CallShapeEnv) {level} (typ : Typ level) : CallDenotation :=
+  match typ with
+  | .TTop => λ _ _ => True
+  | .TBot => λ _ _ => False
+  | .TLit => λ _ shape =>
+    match shape with
+    | .literal => True
+    | _ => False
+  | .TAnd left right =>
+    callCombine And (callTypMeaning runtime captured scope left)
+      (callTypMeaning runtime captured scope right)
+  | .TOr left right =>
+    callCombine Or (callTypMeaning runtime captured scope left)
+      (callTypMeaning runtime captured scope right)
+  | .TOnlyMember lower upper =>
+    callMemberDen (callTypMeaning runtime captured scope lower)
+      (callTypMeaning runtime captured scope upper)
+  | .TFn input output => callFnDen argument ⟨runtime, ⟨level, input, captured⟩, output⟩
+  | .TOnlySelection (.val (.onlyTypeDef body)) => callTypMeaning runtime captured scope body
+  | .TOnlySelection (.val _) => λ _ _ => False
+  | .TOnlySelection (.ref _ under) => callSelectedDen (scope under.sourceIndex.down)
+termination_by stripDepth typ (λ _ => .only)
+decreasing_by
+  all_goals simp only [stripDepth]; omega
+
+/-- Interpret a runtime value as a call-preservation shape. -/
+private def callValShape (runtime : ExeBindings) (captured : NatBindings CompilerTyp)
+    (scope : CallShapeEnv) {level} (value : Val level) : CallShape CallDenotation :=
+  match value with
+  | .lit _ => .literal
+  | .onlyTypeDef body => .member (callTypMeaning argument runtime captured scope body)
+  | .fn _ _
+  | .fnPrimitive _ _ => .function ⟨level, value, runtime⟩
+
 /-- Interpret runtime bindings for call preservation. -/
-private noncomputable def callRuntimeShapes (argument : ExeVal) (runtime : ExeBindings)
+private noncomputable def callRuntimeShapes (runtime : ExeBindings)
     (index : Nat) : CallShape CallDenotation :=
   callBindingShapes runtime (λ value captured scope => callValShape argument captured .empty scope value)
     (λ _ => .literal) index
 
 /-- Interpret compiler captures over a runtime for call preservation. -/
-private noncomputable def callClosureShapes (argument : ExeVal) (runtime : ExeBindings)
+private noncomputable def callClosureShapes (runtime : ExeBindings)
     (captured : NatBindings CompilerTyp) (index : Nat) : CallShape CallDenotation :=
   callBindingShapes captured
     (λ value cap' scope =>
@@ -9177,50 +9019,22 @@ private noncomputable def callClosureShapes (argument : ExeVal) (runtime : ExeBi
     (callRuntimeShapes argument runtime) index
 
 /-- Interpret a semantic type in the call-preservation model. -/
-private noncomputable def callSemDenotation (argument : ExeVal) (ty : SemTyp) : CallDenotation :=
+private noncomputable def callSemDenotation (ty : SemTyp) : CallDenotation :=
   match ty with
   | .closure runtime compiled =>
     callTypMeaning argument runtime compiled.captured (callClosureShapes argument runtime compiled.captured) compiled.value
-  | .meet left right => callCombine And (callSemDenotation argument left) (callSemDenotation argument right)
-  | .join left right => callCombine Or (callSemDenotation argument left) (callSemDenotation argument right)
+  | .meet left right => callCombine And (callSemDenotation left) (callSemDenotation right)
+  | .join left right => callCombine Or (callSemDenotation left) (callSemDenotation right)
 
 /-- Interpret a pure closure in the call-preservation model. -/
-private noncomputable def callPureShape (argument : ExeVal) (pure : PureClosure) : CallShape CallDenotation :=
+private noncomputable def callPureShape (pure : PureClosure) : CallShape CallDenotation :=
   match pure.value with
   | .val value =>
     callValShape argument pure.runtime pure.captured (callClosureShapes argument pure.runtime pure.captured) value
   | .ref _ under => callClosureShapes argument pure.runtime pure.captured under.sourceIndex.down
 
-/-- Exact member shapes inhabit matching member bounds. -/
-private theorem callExactMemberDen (body : CallDenotation) :
-    callSatisfies (.member body) (callMemberDen body body) := by
-  intro depth
-  cases depth with
-  | zero => trivial
-  | succ depth => constructor <;> intro _ accepted <;> exact accepted
-
-/-- Selection bounds extracted from a member-bounded owner shape. -/
-private theorem callSelectedBounds {owner lower upper} (accepted : callSatisfies owner (callMemberDen lower upper))
-    (depth : Nat) :
-    callObsSubset (lower depth) (callSelectedDen owner depth) ∧
-      callObsSubset (callSelectedDen owner depth) (upper depth) := by
-  cases owner with
-  | member _ => exact accepted (depth + 1)
-  | _ => exact False.elim (accepted 0)
-
-/-- Unshadowed closure shapes delegate to the runtime shape map. -/
-private theorem callUnshadowedShape {argument runtime captures index} (unshadowed : captures index = none) :
-    callClosureShapes argument runtime captures index = callRuntimeShapes argument runtime index := by
-  rw [callClosureShapes, callBindingShapesLookup, unshadowed]; rfl
-
-/-- Runtime lookup in `callRuntimeShapes` evaluates the bound value in its own captured environment. -/
-private theorem callRuntimeFoundShape {argument runtime index val} (found : runtime index = some val) :
-    callRuntimeShapes argument runtime index =
-      callValShape argument val.captured .empty (callRuntimeShapes argument val.captured) val.value := by
-  rw [callRuntimeShapes, callBindingShapesLookup, found]; rfl
-
 /-- Selection denotation equals `callSelectedDen` applied to the owner's pure shape. -/
-private theorem callPureSelDen (argument : ExeVal) (pure : PureClosure) :
+private theorem callPureSelDen (pure : PureClosure) :
     callSemDenotation argument (selection pure) = callSelectedDen (callPureShape argument pure) := by
   rcases pure with ⟨rt, lvl, v, cap'⟩
   cases v with
@@ -9240,10 +9054,51 @@ private theorem callPureSelDen (argument : ExeVal) (pure : PureClosure) :
     dsimp only [selection, callSemDenotation, callPureShape]
     rw [callTypMeaning]
 
+/-- Function-type denotation unfolds directly to `callFnDen`. -/
+private theorem callFnAsType (fn : FunctionType) :
+    callSemDenotation argument fn.asType = callFnDen argument fn := by
+  rcases fn with ⟨_, ⟨_, _, _⟩, _⟩
+  dsimp only [FunctionType.asType, callSemDenotation]
+  rw [callTypMeaning]
+
+end
+
+/-- Exact member shapes inhabit matching member bounds. -/
+private theorem callExactMemberDen (body : CallDenotation) :
+    callSatisfies (.member body) (callMemberDen body body) := by
+  intro depth
+  cases depth with
+  | zero => trivial
+  | succ depth => constructor <;> intro _ accepted <;> exact accepted
+
+/-- Selection bounds extracted from a member-bounded owner shape. -/
+private theorem callSelectedBounds {owner lower upper} (accepted : callSatisfies owner (callMemberDen lower upper))
+    (depth : Nat) :
+    callObsSubset (lower depth) (callSelectedDen owner depth) ∧
+      callObsSubset (callSelectedDen owner depth) (upper depth) := by
+  cases owner with
+  | member _ => exact accepted (depth + 1)
+  | _ => exact False.elim (accepted 0)
+
+section
+
+variable {argument : ExeVal}
+
+/-- Unshadowed closure shapes delegate to the runtime shape map. -/
+private theorem callUnshadowedShape {runtime captures index} (unshadowed : captures index = none) :
+    callClosureShapes argument runtime captures index = callRuntimeShapes argument runtime index := by
+  rw [callClosureShapes, callBindingShapesLookup, unshadowed]; rfl
+
+/-- Runtime lookup in `callRuntimeShapes` evaluates the bound value in its own captured environment. -/
+private theorem callRuntimeFoundShape {runtime index val} (found : runtime index = some val) :
+    callRuntimeShapes argument runtime index =
+      callValShape argument val.captured .empty (callRuntimeShapes argument val.captured) val.value := by
+  rw [callRuntimeShapes, callBindingShapesLookup, found]; rfl
+
 mutual
 
 /-- Closed subtyping preserves call-preservation denotations. -/
-private theorem callSubDenotes {argument context left right} (sub : Sub context left right)
+private theorem callSubDenotes {context left right} (sub : Sub context left right)
     (closed : context = .empty) :
     ∀ (depth : Nat), callObsSubset (callSemDenotation argument left depth) (callSemDenotation argument right depth) := by
   match sub with
@@ -9289,7 +9144,7 @@ private theorem callSubDenotes {argument context left right} (sub : Sub context 
     intro d s acc
     rw [callPureSelDen] at acc
     exact (callSelectedBounds (by
-      have h := callHasDenotes (argument := argument) has closed
+      have h := callHasDenotes has closed
       dsimp only [MemberType.asType, callSemDenotation] at h
       rw [callTypMeaning] at h
       exact h) d).2 s acc
@@ -9297,7 +9152,7 @@ private theorem callSubDenotes {argument context left right} (sub : Sub context 
     intro d s acc
     rw [callPureSelDen]
     exact (callSelectedBounds (by
-      have h := callHasDenotes (argument := argument) has closed
+      have h := callHasDenotes has closed
       dsimp only [MemberType.asType, callSemDenotation] at h
       rw [callTypMeaning] at h
       exact h) d).1 s acc
@@ -9329,142 +9184,98 @@ private theorem callSubDenotes {argument context left right} (sub : Sub context 
         exact callSubDenotes hi closed d p ⟨fFit.2 p h, sFit.2 p h⟩
   | .sub_all (left := l) (right := r) excluded inSub outSub =>
     subst closed
-    rcases l with ⟨lRt, ⟨lN, lIn, lCap⟩, lOut⟩
-    rcases r with ⟨rRt, ⟨rN, rIn, rCap⟩, rOut⟩
     intro d sh acc
-    dsimp only [FunctionType.asType, callSemDenotation] at acc ⊢
-    rw [callTypMeaning] at acc ⊢
+    rw [callFnAsType] at acc ⊢
     cases sh with
     | function callee =>
       intro slot argTyped slotOk
-      have argTypedL : HasType argument.captured .empty argument.value.asTrm
-          (FunctionType.mk lRt ⟨lN, lIn, lCap⟩ lOut).inputType :=
+      have argTypedL : HasType argument.captured .empty argument.value.asTrm l.inputType :=
         .typing_sub argTyped inSub
       obtain ⟨argBase, hBaseT, hBaseCl, hBaseSub⟩ := valueBaseTyping argTyped
-      let allKeys := excluded ++ bindingKeys lRt ++ bindingKeys rRt
-      let fresh := max (max (max (CompilerTyp.scopeIndex ⟨lN, lIn, lCap⟩ + 1) (CompilerTyp.scopeIndex ⟨rN, rIn, rCap⟩ + 1))
-        (max slot (semMaxIndex (FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).inputType)))
+      let allKeys := excluded ++ bindingKeys l.runtime ++ bindingKeys r.runtime
+      let fresh := max (max (max (CompilerTyp.scopeIndex l.input + 1) (CompilerTyp.scopeIndex r.input + 1))
+        (max slot (semMaxIndex r.inputType)))
         (allKeys.foldl max 0) + 1
       have notEx : fresh ∉ excluded := λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ (List.mem_append_left _ mem))
         omega
-      have lf : lRt fresh = none := bindingKeysNone (λ mem => by
+      have lf : l.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ (List.mem_append_right _ mem))
         omega)
-      have rf : rRt fresh = none := bindingKeysNone (λ mem => by
+      have rf : r.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_right _ mem)
         omega)
       have neSlot : fresh ≠ slot := by omega
-      have hFreshL : CompilerTyp.scopeIndex ⟨lN, lIn, lCap⟩ + 1 < fresh := by omega
-      have hFreshR : CompilerTyp.scopeIndex ⟨rN, rIn, rCap⟩ + 1 < fresh := by omega
-      have hOut := outSub fresh notEx lf rf
-      have hInFresh : substSemToSlot fresh slot argument (FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).inputType =
-          (FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).inputType :=
-        substSemToSlotFresh (by omega)
-      have hSubst := substSubToSlot (key := fresh) (slot := slot) hBaseT hBaseCl hOut (targetCtx := .empty) (λ idx => by
-        by_cases eqF : idx = fresh
-        · subst idx
-          simp only [↓reduceIte]
-          refine ⟨rfl, λ entry found => ?_⟩
-          cases Option.some.inj (by simpa [NatBindings.get] using found)
-          rw [hInFresh]
-          exact hBaseSub
-        · simp only [eqF, ↓reduceIte, NatBindings.get, ite_eq_right (Ne.symm eqF)])
-      have hRightEq : substSemToSlot fresh slot argument ((FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).openOutput fresh) =
-          (FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).openOutput slot (rRt.set slot argument) := by
-        rcases substOpenOutputCases (fn := ⟨rRt, ⟨rN, rIn, rCap⟩, rOut⟩) (key := fresh) (slot := slot) (argument := argument)
-            hFreshR neSlot rf with ⟨eq, _⟩ | ⟨_, noOk⟩
+      have hSubst := substSubToSlotSingleton (slot := slot) hBaseT hBaseCl (outSub fresh notEx lf rf)
+        (by rw [substSemToSlotFresh (by omega)]; exact hBaseSub)
+      have hRightEq : substSemToSlot fresh slot argument (r.openOutput fresh) =
+          r.openOutput slot (r.runtime.set slot argument) := by
+        rcases substOpenOutputCases (fn := r) (argument := argument) (by omega) neSlot rf with ⟨eq, _⟩ | ⟨_, noOk⟩
         · exact eq
         · exact absurd slotOk noOk
       rw [hRightEq] at hSubst
-      rcases substOpenOutputCases (fn := ⟨lRt, ⟨lN, lIn, lCap⟩, lOut⟩) (key := fresh) (slot := slot) (argument := argument)
-          hFreshL neSlot lf with ⟨eqL, okL⟩ | ⟨eqL, _⟩
+      rcases substOpenOutputCases (fn := l) (argument := argument) (by omega) neSlot lf with ⟨eqL, okL⟩ | ⟨eqL, _⟩
       · rw [eqL] at hSubst
         exact callResultMap (acc slot argTypedL okL) (λ h => .sub_trans h hSubst)
       · rw [eqL] at hSubst
-        exact callResultMap (acc fresh argTypedL (.inr ⟨lf, notUsesAmbientSlotOfLt (by dsimp only; omega)⟩))
+        exact callResultMap (acc fresh argTypedL (.inr ⟨lf, notUsesAmbientSlotOfLt (by omega)⟩))
           (λ h => .sub_trans h hSubst)
     | _ => exact False.elim acc
   | .sub_fn_meet (left := l) (right := r) (target := t) excluded lAcc rAcc outSub =>
     subst closed
-    rcases l with ⟨lRt, ⟨lN, lIn, lCap⟩, lOut⟩
-    rcases r with ⟨rRt, ⟨rN, rIn, rCap⟩, rOut⟩
-    rcases t with ⟨tRt, ⟨tN, tIn, tCap⟩, tOut⟩
     intro d sh acc
     obtain ⟨accL, accR⟩ := acc
-    dsimp only [FunctionType.asType, callSemDenotation] at accL accR ⊢
-    rw [callTypMeaning] at accL accR ⊢
+    rw [callFnAsType] at accL accR ⊢
     cases sh with
     | function callee =>
       intro slot argTyped slotOk
-      have argTypedL : HasType argument.captured .empty argument.value.asTrm
-          (FunctionType.mk lRt ⟨lN, lIn, lCap⟩ lOut).inputType :=
+      have argTypedL : HasType argument.captured .empty argument.value.asTrm l.inputType :=
         .typing_sub argTyped lAcc
-      have argTypedR : HasType argument.captured .empty argument.value.asTrm
-          (FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).inputType :=
+      have argTypedR : HasType argument.captured .empty argument.value.asTrm r.inputType :=
         .typing_sub argTyped rAcc
       obtain ⟨argBase, hBaseT, hBaseCl, hBaseSub⟩ := valueBaseTyping argTyped
-      let allKeys := excluded ++ bindingKeys lRt ++ bindingKeys rRt ++ bindingKeys tRt
-      let fresh := max (max (max (CompilerTyp.scopeIndex ⟨lN, lIn, lCap⟩ + 1)
-        (max (CompilerTyp.scopeIndex ⟨rN, rIn, rCap⟩ + 1) (CompilerTyp.scopeIndex ⟨tN, tIn, tCap⟩ + 1)))
-        (max slot (semMaxIndex (FunctionType.mk tRt ⟨tN, tIn, tCap⟩ tOut).inputType)))
+      let allKeys := excluded ++ bindingKeys l.runtime ++ bindingKeys r.runtime ++ bindingKeys t.runtime
+      let fresh := max (max (max (CompilerTyp.scopeIndex l.input + 1)
+        (max (CompilerTyp.scopeIndex r.input + 1) (CompilerTyp.scopeIndex t.input + 1)))
+        (max slot (semMaxIndex t.inputType)))
         (allKeys.foldl max 0) + 1
       have notEx : fresh ∉ excluded := λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ mem)))
         omega
-      have lf : lRt fresh = none := bindingKeysNone (λ mem => by
+      have lf : l.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ mem)))
         omega)
-      have rf : rRt fresh = none := bindingKeysNone (λ mem => by
+      have rf : r.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ (List.mem_append_right _ mem))
         omega)
-      have tf : tRt fresh = none := bindingKeysNone (λ mem => by
+      have tf : t.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_right _ mem)
         omega)
       have neSlot : fresh ≠ slot := by omega
-      have hFreshL : CompilerTyp.scopeIndex ⟨lN, lIn, lCap⟩ + 1 < fresh := by omega
-      have hFreshR : CompilerTyp.scopeIndex ⟨rN, rIn, rCap⟩ + 1 < fresh := by omega
-      have hFreshT : CompilerTyp.scopeIndex ⟨tN, tIn, tCap⟩ + 1 < fresh := by omega
-      have hOut := outSub fresh notEx lf rf tf
-      have hInFresh : substSemToSlot fresh slot argument (FunctionType.mk tRt ⟨tN, tIn, tCap⟩ tOut).inputType =
-          (FunctionType.mk tRt ⟨tN, tIn, tCap⟩ tOut).inputType :=
-        substSemToSlotFresh (by omega)
-      have hSubst := substSubToSlot (key := fresh) (slot := slot) hBaseT hBaseCl hOut (targetCtx := .empty) (λ idx => by
-        by_cases eqF : idx = fresh
-        · subst idx
-          simp only [↓reduceIte]
-          refine ⟨rfl, λ entry found => ?_⟩
-          cases Option.some.inj (by simpa [NatBindings.get] using found)
-          rw [hInFresh]
-          exact hBaseSub
-        · simp only [eqF, ↓reduceIte, NatBindings.get, ite_eq_right (Ne.symm eqF)])
-      have hTargetEq : substSemToSlot fresh slot argument ((FunctionType.mk tRt ⟨tN, tIn, tCap⟩ tOut).openOutput fresh) =
-          (FunctionType.mk tRt ⟨tN, tIn, tCap⟩ tOut).openOutput slot (tRt.set slot argument) := by
-        rcases substOpenOutputCases (fn := ⟨tRt, ⟨tN, tIn, tCap⟩, tOut⟩) (key := fresh) (slot := slot) (argument := argument)
-            hFreshT neSlot tf with ⟨eq, _⟩ | ⟨_, noOk⟩
+      have hSubst := substSubToSlotSingleton (slot := slot) hBaseT hBaseCl (outSub fresh notEx lf rf tf)
+        (by rw [substSemToSlotFresh (by omega)]; exact hBaseSub)
+      have hTargetEq : substSemToSlot fresh slot argument (t.openOutput fresh) =
+          t.openOutput slot (t.runtime.set slot argument) := by
+        rcases substOpenOutputCases (fn := t) (argument := argument) (by omega) neSlot tf with ⟨eq, _⟩ | ⟨_, noOk⟩
         · exact eq
         · exact absurd slotOk noOk
       dsimp only [substSemToSlot] at hSubst
       rw [hTargetEq] at hSubst
-      have hCallL : callResultTyped argument callee
-          (substSemToSlot fresh slot argument ((FunctionType.mk lRt ⟨lN, lIn, lCap⟩ lOut).openOutput fresh)) := by
-        rcases substOpenOutputCases (fn := ⟨lRt, ⟨lN, lIn, lCap⟩, lOut⟩) (key := fresh) (slot := slot) (argument := argument)
-            hFreshL neSlot lf with ⟨eqL, okL⟩ | ⟨eqL, _⟩
+      have hCallL : callResultTyped argument callee (substSemToSlot fresh slot argument (l.openOutput fresh)) := by
+        rcases substOpenOutputCases (fn := l) (argument := argument) (by omega) neSlot lf with ⟨eqL, okL⟩ | ⟨eqL, _⟩
         · rw [eqL]; exact accL slot argTypedL okL
-        · rw [eqL]; exact accL fresh argTypedL (.inr ⟨lf, notUsesAmbientSlotOfLt (by dsimp only; omega)⟩)
-      have hCallR : callResultTyped argument callee
-          (substSemToSlot fresh slot argument ((FunctionType.mk rRt ⟨rN, rIn, rCap⟩ rOut).openOutput fresh)) := by
-        rcases substOpenOutputCases (fn := ⟨rRt, ⟨rN, rIn, rCap⟩, rOut⟩) (key := fresh) (slot := slot) (argument := argument)
-            hFreshR neSlot rf with ⟨eqR, okR⟩ | ⟨eqR, _⟩
+        · rw [eqL]; exact accL fresh argTypedL (.inr ⟨lf, notUsesAmbientSlotOfLt (by omega)⟩)
+      have hCallR : callResultTyped argument callee (substSemToSlot fresh slot argument (r.openOutput fresh)) := by
+        rcases substOpenOutputCases (fn := r) (argument := argument) (by omega) neSlot rf with ⟨eqR, okR⟩ | ⟨eqR, _⟩
         · rw [eqR]; exact accR slot argTypedR okR
-        · rw [eqR]; exact accR fresh argTypedR (.inr ⟨rf, notUsesAmbientSlotOfLt (by dsimp only; omega)⟩)
+        · rw [eqR]; exact accR fresh argTypedR (.inr ⟨rf, notUsesAmbientSlotOfLt (by omega)⟩)
       exact callResultMap (callResultMeet hCallL hCallR) (λ h => .sub_trans h hSubst)
     | _ => exact False.elim accL
   | .sub_trans f s =>
     intro d sh acc; exact callSubDenotes s closed d sh (callSubDenotes f closed d sh acc)
 
 /-- Closed `SameBinding` identifies runtime call shapes. -/
-private theorem callSameBindingDenotes {argument context leftIndex rightIndex left right}
+private theorem callSameBindingDenotes {context leftIndex rightIndex left right}
     (same : SameBinding context leftIndex rightIndex left right) (closed : context = .empty) :
     callRuntimeShapes argument left leftIndex = callRuntimeShapes argument right rightIndex := by
   match same with
@@ -9474,7 +9285,7 @@ private theorem callSameBindingDenotes {argument context leftIndex rightIndex le
     rw [callRuntimeShapes, callBindingShapesLookup, lu, callRuntimeShapes, callBindingShapesLookup, ru]
 
 /-- Closed `Has` derivations inhabit the call-preservation denotation of their type. -/
-private theorem callHasDenotes {argument context pure typ} (has : Has context pure typ)
+private theorem callHasDenotes {context pure typ} (has : Has context pure typ)
     (closed : context = .empty) :
     callSatisfies (callPureShape argument pure) (callSemDenotation argument typ) := by
   match has with
@@ -9495,7 +9306,7 @@ private theorem callHasDenotes {argument context pure typ} (has : Has context pu
     intro d; exact callSubDenotes s closed d _ (callHasDenotes h closed d)
 
 /-- Closed `Calls` judgments transport a depth-0 call-preserving callee and typed argument to a typed call outcome. -/
-private theorem callCallsSound {argument callee runtime context lvl argTerm argType calleeTyp result}
+private theorem callCallsSound {callee runtime context lvl argTerm argType calleeTyp result}
     (call : Calls runtime context argTerm argType calleeTyp result) (closed : context = .empty)
     (calleeDen : callSemDenotation argument calleeTyp 0
       (callObserve (callValShape argument callee.captured .empty (callRuntimeShapes argument callee.captured) callee.value) 0))
@@ -9507,12 +9318,10 @@ private theorem callCallsSound {argument callee runtime context lvl argTerm argT
   | .arrow_ref _ _ _ found => subst closed; cases found
   | .arrow_runtime (value := val) (callee := calFn) slot acc found _ _ calFr =>
     subst closed
-    rcases calFn with ⟨cRt, ⟨cN, cIn, cCap⟩, cOut⟩
     rcases callee with ⟨cLv, cVal, cCapRt⟩
     have eqVal : val = argument := Option.some.inj (found.symm.trans (argRef rfl))
     subst val
-    dsimp only [FunctionType.asType, callSemDenotation] at calleeDen
-    rw [callTypMeaning] at calleeDen
+    rw [callFnAsType] at calleeDen
     cases cVal with
     | fn _ _
     | fnPrimitive _ _ =>
@@ -9524,43 +9333,33 @@ private theorem callCallsSound {argument callee runtime context lvl argTerm argT
       exact False.elim calleeDen
   | .arrow (callee := calFn) acc excluded out =>
     subst closed
-    rcases calFn with ⟨cRt, ⟨cN, cIn, cCap⟩, cOut⟩
     rcases callee with ⟨cLv, cVal, cCapRt⟩
-    dsimp only [FunctionType.asType, callSemDenotation] at calleeDen
-    rw [callTypMeaning] at calleeDen
+    rw [callFnAsType] at calleeDen
     cases cVal with
     | fn _ _
     | fnPrimitive _ _ =>
       dsimp only [callValShape, callObserve, callFnDen] at calleeDen
-      let allKeys := excluded ++ bindingKeys cRt
-      let fresh := max (max (CompilerTyp.scopeIndex ⟨cN, cIn, cCap⟩ + 1) (max (semMaxIndex result) (semMaxIndex argType)))
+      let allKeys := excluded ++ bindingKeys calFn.runtime
+      let fresh := max (max (CompilerTyp.scopeIndex calFn.input + 1) (max (semMaxIndex result) (semMaxIndex argType)))
         (allKeys.foldl max 0) + 1
       have notEx : fresh ∉ excluded := λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_left _ mem)
         omega
-      have calFr : cRt fresh = none := bindingKeysNone (λ mem => by
+      have calFr : calFn.runtime fresh = none := bindingKeysNone (λ mem => by
         have le := memLeFoldlMax (list := allKeys) (init := 0) (List.mem_append_right _ mem)
         omega)
-      have hCall := calleeDen fresh (.typing_sub argTyped acc) (.inr ⟨calFr, notUsesAmbientSlotOfLt (by dsimp only; omega)⟩)
+      have hCall := calleeDen fresh (.typing_sub argTyped acc) (.inr ⟨calFr, notUsesAmbientSlotOfLt (by omega)⟩)
       obtain ⟨argBase, hBaseT, hBaseCl, hBaseSub⟩ := valueBaseTyping argTyped
-      have hSubst := substSubToSlot (key := fresh) (slot := fresh) hBaseT hBaseCl (out fresh notEx calFr)
-        (targetCtx := .empty) (λ idx => by
-          by_cases eqF : idx = fresh
-          · subst idx
-            simp only [↓reduceIte]
-            refine ⟨rfl, λ entry found => ?_⟩
-            cases Option.some.inj (by simpa [NatBindings.get] using found)
-            rw [substSemToSlotFresh (by omega)]
-            exact hBaseSub
-          · simp only [eqF, ↓reduceIte, NatBindings.get, ite_eq_right (Ne.symm eqF)])
-      have hOpenEq : substSemToSlot fresh fresh argument ((FunctionType.mk cRt ⟨cN, cIn, cCap⟩ cOut).openOutput fresh) =
-          (FunctionType.mk cRt ⟨cN, cIn, cCap⟩ cOut).openOutput fresh (cRt.set fresh argument) := by
+      have hSubst := substSubToSlotSingleton (slot := fresh) hBaseT hBaseCl (out fresh notEx calFr)
+        (by rw [substSemToSlotFresh (by omega)]; exact hBaseSub)
+      have hOpenEq : substSemToSlot fresh fresh argument (calFn.openOutput fresh) =
+          calFn.openOutput fresh (calFn.runtime.set fresh argument) := by
         dsimp only [FunctionType.openOutput, CompilerTyp.instantiate, substSemToSlot, substClosureToSlot]
-        have noPl : ¬ canPlaceAt fresh fresh argument cRt
-            ⟨cN + 1, cOut.apply .only, cCap.set (cN + 1) (CompilerTyp.memberAlias fresh)⟩ :=
+        have noPl : ¬ canPlaceAt fresh fresh argument calFn.runtime
+            ⟨calFn.input.n + 1, calFn.output.apply .only, calFn.input.captured.set (calFn.input.n + 1) (CompilerTyp.memberAlias fresh)⟩ :=
           λ p => p.1 rfl
         have usesF : usesAmbientSlot fresh
-            ⟨cN + 1, cOut.apply .only, cCap.set (cN + 1) (CompilerTyp.memberAlias fresh)⟩ :=
+            ⟨calFn.input.n + 1, calFn.output.apply .only, calFn.input.captured.set (calFn.input.n + 1) (CompilerTyp.memberAlias fresh)⟩ :=
           .inr (capturesUseSlotSplit.mpr (.inl (.inl rfl)))
         rw [ite_eq_right noPl, ite_eq_left ⟨calFr, usesF⟩]
       rw [hOpenEq, substSemToSlotFresh (by omega)] at hSubst
@@ -9583,7 +9382,7 @@ private theorem callCallsSound {argument callee runtime context lvl argTerm argT
     | inr hR => exact callResultMap (callCallsSound r closed hR argTyped argRef) .sub_or22
 
 /-- Closed typed values inhabit the call-preservation denotation of their type. -/
-private theorem callValDenotes {argument runtime context lvl term typ}
+private theorem callValDenotes {runtime context lvl term typ}
     (typed : HasType runtime context term typ) (closed : context = .empty)
     (val : Val lvl) (isVal : term = val.asTrm) :
     callSatisfies (callValShape argument runtime .empty (callRuntimeShapes argument runtime) val)
@@ -9612,14 +9411,10 @@ private theorem callValDenotes {argument runtime context lvl term typ}
         dsimp only [sanitizeCompilerTyp, uncaptured]
         rw [sanitizeCapExactId .empty, sanitizeTypExactId .empty]
       rw [hId]
-      exact subClosedRt (context := .empty) ⟨.empty, inSc⟩ (λ idx val found => by
-        rw [fillRtGet, fillRuntimeGet]
-        by_cases h : idx = lvl + 1
-        · rw [ite_eq_left h, found]; rfl
-        · rw [ite_eq_right h]; exact found) true
-    have hSr : ∀ (i : Nat), fillRt (lvl + 1) argument (runtime.without (lvl + 1)) i = (runtime.set (lvl + 1) argument) i := by
+      exact subClosedRt (context := .empty) ⟨.empty, inSc⟩ (λ _ _ found => fillRuntimeFound found) true
+    have hSr : ∀ (i : Nat), fillRuntime (lvl + 1) argument (runtime.without (lvl + 1)) i = (runtime.set (lvl + 1) argument) i := by
       intro i
-      rw [fillRtGet, fillRuntimeGet, natBindingsWithoutGet]
+      rw [fillRuntimeGet, natBindingsWithoutGet]
       by_cases h : i = lvl + 1
       · subst i; simp [NatBindings.get]
       · simp [NatBindings.get, h, Ne.symm h]
@@ -9638,7 +9433,7 @@ private theorem callValDenotes {argument runtime context lvl term typ}
       rw [sanitizeCapExactId .empty, sanitizeTypExactId .empty]
     rw [hOutId] at hBody
     have hBridge : Sub .empty
-        (.closure (fillRt (lvl + 1) argument (runtime.without (lvl + 1))) (uncaptured (output.apply .only)))
+        (.closure (fillRuntime (lvl + 1) argument (runtime.without (lvl + 1))) (uncaptured (output.apply .only)))
         (FunctionType.openOutput ⟨runtime, uncaptured input, output⟩ slot (runtime.set slot argument)) := by
       dsimp only [FunctionType.openOutput, uncaptured, CompilerTyp.instantiate]
       refine subScopedClosure outSc (λ idx allowed => ?_) true
@@ -9653,7 +9448,7 @@ private theorem callValDenotes {argument runtime context lvl term typ}
           cases hR : runtime idx with
           | none => simp [hR] at act
           | some vRt => exact ⟨vRt, rfl⟩
-        have hLeft : fillRt (lvl + 1) argument (runtime.without (lvl + 1)) idx = some vRt := by
+        have hLeft : fillRuntime (lvl + 1) argument (runtime.without (lvl + 1)) idx = some vRt := by
           rw [hSr, NatBindings.get, ite_eq_right (Ne.symm atB)]; exact hVRt
         have hRight : (runtime.set slot argument) idx = some vRt := by
           by_cases eqS : slot = idx
@@ -9757,22 +9552,17 @@ private theorem callValDenotes {argument runtime context lvl term typ}
             have hArgLitT : HasType argument.captured .empty argument.value.asTrm
                 (.closure .empty (uncaptured (.TLit : Typ lvl))) := by
               rw [hArgVal]; exact .typing_sub (.typing_lit repr) .sub_lit
-            have hSubstQuote := substSubToSlot (key := fresh) (slot := fresh) hArgLitT ⟨.empty, .lit⟩ hQuote
-              (targetCtx := .empty) (λ idx => by
-                by_cases eqF : idx = fresh
-                · subst idx
-                  simp only [↓reduceIte]
-                  refine ⟨rfl, λ entry found => ?_⟩
-                  cases Option.some.inj (by simpa [freshSemCtx, NatBindings.get] using found)
-                  dsimp only [substSemToSlot, substClosureToSlot]
-                  by_cases h1 : canPlaceAt fresh fresh argument .empty (uncaptured (.TLit : Typ lvl))
-                  · exact absurd rfl h1.1
-                  · rw [ite_eq_right h1]
-                    by_cases h2 : (.empty : ExeBindings) fresh = none ∧
-                        usesAmbientSlot fresh (uncaptured (.TLit : Typ lvl))
-                    · rw [ite_eq_left h2]; exact .sub_lit
-                    · rw [ite_eq_right h2]; exact .sub_lit
-                · simp only [eqF, ↓reduceIte, freshSemCtx, NatBindings.get, ite_eq_right (Ne.symm eqF)])
+            have hLitSubst : ∀ (k : Nat),
+                Sub .empty (.closure .empty (uncaptured (.TLit : Typ lvl)))
+                  (substSemToSlot k k argument (.closure .empty (uncaptured (.TLit : Typ lvl)))) := by
+              intro k
+              dsimp only [substSemToSlot, substClosureToSlot]
+              have noPl : ¬ canPlaceAt k k argument .empty (uncaptured (.TLit : Typ lvl)) := λ p => p.1 rfl
+              rw [ite_eq_right noPl]
+              by_cases hFl : (.empty : ExeBindings) k = none ∧ usesAmbientSlot k (uncaptured (.TLit : Typ lvl))
+              · rw [ite_eq_left hFl]; exact .sub_lit
+              · rw [ite_eq_right hFl]; exact .sub_lit
+            have hSubstQuote := substSubToSlotSingleton (slot := fresh) hArgLitT ⟨.empty, .lit⟩ hQuote (hLitSubst fresh)
             have hQuoteL : substSemToSlot fresh fresh argument
                 (.closure .empty ⟨lvl + 1, resolved, (.empty : NatBindings _).set (lvl + 1) (CompilerTyp.memberAlias fresh)⟩) =
                 .closure ((.empty : ExeBindings).set fresh argument)
@@ -9800,22 +9590,7 @@ private theorem callValDenotes {argument runtime context lvl term typ}
             have hWeakSub : Sub ((.empty : NatBindings _).set (lvl + 1) (.closure .empty (uncaptured (.TLit : Typ lvl))))
                 (.closure .empty actual) (.closure .empty (uncaptured resolved)) :=
               subWeaken hActualSubResolved (λ _ _ f => by cases f)
-            have hSubstAct := substSubToSlot (key := lvl + 1) (slot := lvl + 1) hArgLitT ⟨.empty, .lit⟩ hWeakSub
-              (targetCtx := .empty) (λ idx => by
-                by_cases eqB : idx = lvl + 1
-                · subst idx
-                  simp only [↓reduceIte]
-                  refine ⟨rfl, λ entry found => ?_⟩
-                  cases Option.some.inj (by simpa [NatBindings.get] using found)
-                  dsimp only [substSemToSlot, substClosureToSlot]
-                  by_cases h1 : canPlaceAt (lvl + 1) (lvl + 1) argument .empty (uncaptured (.TLit : Typ lvl))
-                  · exact absurd rfl h1.1
-                  · rw [ite_eq_right h1]
-                    by_cases h2 : (.empty : ExeBindings) (lvl + 1) = none ∧
-                        usesAmbientSlot (lvl + 1) (uncaptured (.TLit : Typ lvl))
-                    · rw [ite_eq_left h2]; exact .sub_lit
-                    · rw [ite_eq_right h2]; exact .sub_lit
-                · simp only [eqB, ↓reduceIte, NatBindings.get, ite_eq_right (Ne.symm eqB)])
+            have hSubstAct := substSubToSlotSingleton (slot := lvl + 1) hArgLitT ⟨.empty, .lit⟩ hWeakSub (hLitSubst (lvl + 1))
             have hActLeft : Sub .empty (.closure .empty actual)
                 (substSemToSlot (lvl + 1) (lvl + 1) argument (.closure .empty actual)) := by
               dsimp only [substSemToSlot, substClosureToSlot]
@@ -9896,6 +9671,8 @@ private theorem callValDenotes {argument runtime context lvl term typ}
 
 end
 
+end
+
 /-- Typed operands determine a runtime call and preserve the application type through beta or primitive validation. -/
 private theorem applyPreserves {callee argument call}
     (fnSafe : preservesTyping fn bindings callee)
@@ -9908,10 +9685,10 @@ private theorem applyPreserves {callee argument call}
     | some (.primitive validate) =>
       ∀ (result : Return ExeVal) {budget} (_validated : validate budget = .yield result),
         result.isSafe (preservesTyping (.apply fn arg) bindings) := by
-  have appTypedResult : ∀ {ty : SemTyp} (_appT : HasType bindings .empty (.apply fn arg) ty),
+  have appTypedResult : ∀ {ty} (_appT : HasType bindings .empty (.apply fn arg) ty),
       callResultTyped argument callee ty := by
     intro ty appT
-    have aux : ∀ (_cl : (.empty : NatBindings SemTyp) = .empty) (f a : Trm n) (_eq : (Pre.AST.apply fn arg : Trm n) = .apply f a)
+    have aux : ∀ (_cl : (.empty : NatBindings SemTyp) = .empty) (f a : Trm n) (_eq : (.apply fn arg : Trm n) = .apply f a)
         (_fSafe : preservesTyping f bindings callee) (_aSafe : preservesTyping a bindings argument),
         callResultTyped argument callee ty := by
       apply HasType.rec
