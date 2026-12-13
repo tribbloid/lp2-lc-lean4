@@ -362,7 +362,7 @@ decreasing_by
     exact (lookupLimits _found).2.2
 
 /-- A serial reference points at or below the current lexical index. -/
-private theorem underIndexLe {base target} (under : Parameters.Under base target) (serial : target.I = .Serial) :
+private theorem underIndexLe {base : Parameters} {target} (under : base.Under target) (serial : target.I = .Serial) :
     (serial ▸ under.sourceIndex).down ≤ (serial ▸ target.index).down := by
   induction under with
   | same => exact Nat.le_refl _
@@ -431,8 +431,8 @@ private abbrev directed (up : Bool) (ctx : NatBindings SemTyp) (left right : Sem
   if up then Sub ctx left right else Sub ctx right left
 
 /-- Equate a reference with its semantic slot, following an alias when one has been installed. -/
-private theorem referenceAlias {ctx index slot alias captured source} {carrier}
-    {under : Parameters.Under source (SerialParams n)}
+private theorem referenceAlias {ctx index slot alias captured} {source : Parameters} {carrier}
+    {under : source.Under (SerialParams n)}
     (selected : under.sourceIndex.down = index)
     (found : (captured : NatBindings CompilerTyp) index = (alias : Option Nat).map CompilerTyp.memberAlias)
     (identity : alias.getD index = slot) (available : ∃ entry, ctx slot = some entry) :
@@ -653,10 +653,11 @@ private structure stripAgreement (ctx : NatBindings SemTyp) (left right : StripS
     uncapturedOk allowed entry
 
 namespace stripAgreement
+variable {ctx left right source captures allowed} (same : stripAgreement ctx left right source captures allowed)
+include same
 
 /-- A binder contributes a new local slot while all other references keep their meaning. -/
-private theorem under {ctx left right source captures allowed}
-    (same : stripAgreement ctx left right source captures allowed) (fresh : Nat) (input : SemTyp) :
+private theorem under (fresh : Nat) (input : SemTyp) :
     stripAgreement (ctx.set fresh input) (left.under (source + 1) fresh) (right.under (source + 1) fresh)
       (source + 1) captures allowed := by
   constructor
@@ -676,9 +677,7 @@ private theorem under {ctx left right source captures allowed}
   · exact same.capturedOk
 
 /-- A captured type gets a fresh lexical scope and still sees the same free names. -/
-private theorem capture {ctx left right source captures allowed entry}
-    (same : stripAgreement ctx left right source captures allowed)
-    (ok : uncapturedOk allowed entry) :
+private theorem capture {entry} (ok : uncapturedOk allowed entry) :
     stripAgreement ctx { left with locals := λ _ => none } { right with locals := λ _ => none }
       entry.n entry.captured allowed := by
   unfold uncapturedOk at ok
@@ -805,10 +804,11 @@ private structure rawAgreement (ctx : NatBindings SemTyp) (scope : StripScope)
   remaining : ∀ (index : Nat) (_free : scope.locals index = none), raw index = captures index
 
 namespace rawAgreement
+variable {ctx scope captures raw} (same : rawAgreement ctx scope captures raw)
+include same
 
 /-- Correspondence is preserved under opening one more binder on both sides. -/
-private theorem under {ctx scope captures raw} (same : rawAgreement ctx scope captures raw)
-    (source fresh : Nat) (input : SemTyp) :
+private theorem under (source fresh : Nat) (input : SemTyp) :
     rawAgreement (ctx.set fresh input) (scope.under source fresh) captures (raw.set source (CompilerTyp.memberAlias fresh)) := by
   constructor
   · intro index slot named
@@ -835,8 +835,7 @@ private theorem under {ctx scope captures raw} (same : rawAgreement ctx scope ca
       simpa only [NatBindings.get, ite_eq_right (Ne.symm atBinder)] using same.remaining index free
 
 /-- Following a capture resets the local slots with the same ambient names still available. -/
-private theorem capture {ctx scope captures raw} (same : rawAgreement ctx scope captures raw)
-    (captured : NatBindings CompilerTyp) :
+private theorem capture (captured : NatBindings CompilerTyp) :
     rawAgreement ctx { scope with locals := λ _ => none } captured captured :=
   ⟨same.ambient, (λ _ _ found => by cases found), λ _ _ => rfl⟩
 
@@ -858,7 +857,8 @@ private theorem opaqueApprox (ctx : NatBindings SemTyp) (up : Bool) (target : Na
   · exact .sub_top _
 
 /-- An in-range stripped slot and an original reference agree if their aliases resolve to the same key. -/
-private theorem rawRefApprox {ctx source} {scope : StripScope} {carrier} {under : Parameters.Under source (SerialParams n)}
+private theorem rawRefApprox {ctx} {source : Parameters} {scope : StripScope} {carrier}
+    {under : source.Under (SerialParams n)}
     {raw slot rawAlias} (up : Bool) (fits : slot ≤ scope.target)
     (oldFound : (raw : NatBindings CompilerTyp) under.sourceIndex.down = (rawAlias : Option Nat).map CompilerTyp.memberAlias)
     (identity : rawAlias.getD under.sourceIndex.down = ((scope.aliases slot).getD ⟨slot⟩).down)
@@ -962,8 +962,8 @@ private def bindingKeys {T : Type 2} (entries : NatBindings T) : List Nat :=
   | .set previous key _ => key :: bindingKeys previous
 
 /-- Any key absent from `bindingKeys` maps to `none`. -/
-private theorem bindingKeysNone {T : Type 2} {entries index}
-    (absent : index ∉ bindingKeys (T := T) entries) : entries index = none := by
+private theorem bindingKeysNone {T : Type 2} {entries : NatBindings T} {index}
+    (absent : index ∉ bindingKeys entries) : entries index = none := by
   induction entries with
   | empty => rfl
   | set previous key _ ih =>
@@ -1570,8 +1570,8 @@ private theorem allKeysInCtxSet {bounds} (ok : allKeysInCtx context bounds)
     exact ⟨ctxEntry, by simpa only [NatBindings.get, ite_eq_right same] using hOld⟩
 
 /-- Merging a known left intersection result either keeps it or merges it with a right result. -/
-private theorem mergeResultsSome {T : Type 2} {merge a res right}
-    (found : mergeResults (T := T) false merge (.yield (some a)) right = .yield (some res)) :
+private theorem mergeResultsSome {T : Type 2} {merge} {a : T} {res right}
+    (found : mergeResults false merge (.yield (some a)) right = .yield (some res)) :
     res = a ∨ ∃ b, res = merge a b := by
   unfold mergeResults at found
   cases hR : right () with
@@ -1583,7 +1583,7 @@ private theorem mergeResultsSome {T : Type 2} {merge a res right}
     | some b => exact .inr ⟨b, (Option.some.inj (Rec.Outcome.yield.inj found)).symm⟩
 
 /-- Projecting a declared member type only tightens its endpoints. -/
-private theorem memberBoundsTightens {bounds lower upper cap fuel l₁ u₁}
+private theorem memberBoundsTightens {bounds lower upper cap l₁ u₁}
     (ok : ctxOk context targetCtx names target)
     (found : CompilerTyp.memberBounds ⟨m, .TOnlyMember lower upper, cap⟩ context bounds fuel = .yield (some (l₁, u₁))) :
     let sc := ambientScope names target
@@ -1638,149 +1638,195 @@ private theorem liftContextGet {index} :
     · rfl
     · exact ih
 
-/-- Extract a successful `subtypeWith` attempt from a top-level `CompilerTyp.subtype` acceptance. -/
-private theorem subtypeAttempt {left right fuel}
-    (accepted : CompilerTyp.subtype left right context fuel = .yield true) :
-    ∃ attempt, CompilerTyp.subtypeWith left right context context context attempt = .yield ⟨true⟩ := by
-  revert accepted
-  let step (attempt : Nat) (_state : Option (Rec.Outcome Bool) × Unit) :
-      Id (ForInStep (Option (Rec.Outcome Bool) × Unit)) :=
-    match CompilerTyp.subtypeWith left right context context context attempt with
-    | .yield ok => pure (.done (some (.yield ok.down), ()))
-    | _ =>
-      match context with
-      | .set _ _ _ =>
-        match CompilerTyp.subtypeWith left right context .empty .empty attempt with
-        | .yield ⟨false⟩ =>
-          let equivalent := CompilerTyp.viaBounds context context ⟨true⟩ (CompilerTyp.combine ⟨false⟩)
-            (λ lower bound _ =>
-              let compare (l r : CompilerTyp) := CompilerTyp.subtypeWith l r context .empty .empty attempt
-              CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
-            attempt true
-          match equivalent with
-          | .yield ⟨true⟩ => pure (.done (some (.yield false), ()))
-          | _ => pure (.yield (none, ()))
+/-- Early-exit `forIn` over `List` preserves a yielded outcome when extended and exposes its witness. -/
+private theorem forInEarlyExit {α β : Type}
+    (step : (item : α) → (state : Option β × Unit) → Id (ForInStep (Option β × Unit)))
+    (valid : ∀ (item : α) (state : Option β × Unit),
+      (∃ r, step item state = pure (.done (some r, ()))) ∨ step item state = pure (.yield (none, ())))
+    (items : List α) :
+    (∀ (suffix : List α) {r} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
+      (forIn (items ++ suffix) ((none : Option β), ()) step).run.1 = some r) ∧
+    (∀ {r} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
+      ∃ item ∈ items, step item (none, ()) = pure (.done (some r, ()))) := by
+  induction items with
+  | nil =>
+    constructor
+    · intro _ _ hit; cases hit
+    · intro _ hit; cases hit
+  | cons head tail ih =>
+    constructor
+    · intro suffix r hit
+      simp only [List.cons_append, List.forIn_cons] at hit ⊢
+      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
+      · rw [hDone] at hit ⊢; exact hit
+      · rw [hYield] at hit ⊢; exact ih.1 suffix hit
+    · intro r hit
+      simp only [List.forIn_cons] at hit
+      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
+      · rw [hDone] at hit
+        cases Option.some.inj hit
+        exact ⟨head, .head _, hDone⟩
+      · rw [hYield] at hit
+        obtain ⟨item, hMem, hItem⟩ := ih.2 hit
+        exact ⟨item, .tail _ hMem, hItem⟩
+
+/-- One fuel-attempt step of the iterative deepening loop inside `CompilerTyp.subtype`. -/
+private def subtypeStep (left right : CompilerTyp) (context : NatBindings CompilerTyp) (attempt : Nat)
+    (_state : Option (Rec.Outcome Bool) × Unit) : Id (ForInStep (Option (Rec.Outcome Bool) × Unit)) :=
+  match CompilerTyp.subtypeWith left right context context context attempt with
+  | .yield accepted => pure (.done (some (.yield accepted.down), ()))
+  | _ =>
+    match context with
+    | .set _ _ _ =>
+      match CompilerTyp.subtypeWith left right context .empty .empty attempt with
+      | .yield ⟨false⟩ =>
+        let equivalent := CompilerTyp.viaBounds context context ⟨true⟩ (CompilerTyp.combine ⟨false⟩)
+          (λ lower bound _ =>
+            let compare (l r : CompilerTyp) := CompilerTyp.subtypeWith l r context .empty .empty attempt
+            CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
+          attempt true
+        match equivalent with
+        | .yield ⟨true⟩ => pure (.done (some (.yield false), ()))
         | _ => pure (.yield (none, ()))
       | _ => pure (.yield (none, ()))
-  have hSubtypeEq : CompilerTyp.subtype left right context fuel =
+    | _ => pure (.yield (none, ()))
+
+/-- Classify the outcome of a single `subtypeStep` attempt. -/
+private theorem subtypeStepClassify (left right : CompilerTyp) (context : NatBindings CompilerTyp)
+    (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit) :
+    (∃ accepted, CompilerTyp.subtypeWith left right context context context attempt = .yield accepted ∧
+      subtypeStep left right context attempt state = pure (.done (some (.yield accepted.down), ()))) ∨
+    subtypeStep left right context attempt state = pure (.done (some (.yield false), ())) ∨
+    subtypeStep left right context attempt state = pure (.yield (none, ())) := by
+  unfold subtypeStep
+  cases CompilerTyp.subtypeWith left right context context context attempt with
+  | yield accepted => exact .inl ⟨accepted, rfl, rfl⟩
+  | outOfFuel =>
+    cases context with
+    | empty => exact .inr (.inr rfl)
+    | set prev idx val =>
+      cases CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt with
+      | outOfFuel => exact .inr (.inr rfl)
+      | yield acc =>
+        cases acc with
+        | up b =>
+          cases b with
+          | true => exact .inr (.inr rfl)
+          | false =>
+            dsimp only
+            split
+            · exact .inr (.inl rfl)
+            · exact .inr (.inr rfl)
+
+/-- Every `subtypeStep` invocation either exits with a final outcome or continues with `none`. -/
+private theorem subtypeStepValid {left right} (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit) :
+    (∃ r, subtypeStep left right context attempt state = pure (.done (some r, ()))) ∨
+      subtypeStep left right context attempt state = pure (.yield (none, ())) := by
+  rcases subtypeStepClassify left right context attempt state with
+    ⟨accepted, _, hDone⟩ | hFalse | hYield
+  · exact .inl ⟨.yield accepted.down, hDone⟩
+  · exact .inl ⟨.yield false, hFalse⟩
+  · exact .inr hYield
+
+/-- The iterative deepening loop inside `CompilerTyp.subtype` after the `.TBot` fast path. -/
+private def subtypeLoop (left right : CompilerTyp) (context : NatBindings CompilerTyp) (budget : Nat) :
+    Rec.Outcome Bool :=
+  match (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ())
+    (subtypeStep left right context)).run.1 with
+  | some r => r
+  | none => .outOfFuel
+
+/-- Rewrite `CompilerTyp.subtype` into the `.TBot` guard followed by `subtypeLoop`. -/
+private theorem subtypeEqLoop {left right} (budget : Nat) :
+    CompilerTyp.subtype left right context budget =
       match right.value with
       | .TBot =>
-        if CompilerTyp.noBottom left fuel &&
-            CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ fuel) then
+        if CompilerTyp.noBottom left budget &&
+            CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ budget) then
           .yield false
-        else
-          match (forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
-          | some r => r
-          | none => .outOfFuel
-      | _ =>
-        match (forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
-        | some r => r
-        | none => .outOfFuel := by
-    have hFun : ∀ (f : (attempt : Nat) → (state : Option (Rec.Outcome Bool) × Unit) →
-        Id (ForInStep (Option (Rec.Outcome Bool) × Unit))),
-        (∀ attempt state, f attempt state = step attempt state) →
-        forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) f =
-          forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) step := by
-      intro f hEq
-      have h : f = step := funext (λ a => funext (λ s => hEq a s))
-      rw [h]
-    unfold CompilerTyp.subtype
-    cases right.value <;> dsimp only
-    all_goals try (split; · rfl)
-    all_goals
-      rw [Std.Legacy.Range.forIn_eq_forIn_range']
-      simp only [Std.Legacy.Range.size, Nat.add_sub_cancel, Nat.div_one]
-      rw [hFun _ (λ attempt _ => by
-        dsimp only [step]
-        cases CompilerTyp.subtypeWith left right context context context attempt with
-        | yield _ => rfl
-        | outOfFuel =>
-          cases context with
-          | empty => rfl
-          | set prev idx val =>
-            cases CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt with
-            | outOfFuel => rfl
-            | yield acc =>
-              cases acc with
-              | up b =>
-                cases b with
-                | true => rfl
-                | false =>
-                  dsimp only
-                  cases CompilerTyp.viaBounds (prev.set idx val) (prev.set idx val) ⟨true⟩
-                    (CompilerTyp.combine ⟨false⟩)
-                    (λ lower bound _ =>
-                      let compare (l r : CompilerTyp) :=
-                        CompilerTyp.subtypeWith l r (prev.set idx val) .empty .empty attempt
-                      CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
-                    attempt true with
-                  | outOfFuel => rfl
-                  | yield eqAcc =>
-                    cases eqAcc with
-                    | up eb => cases eb <;> rfl)]
-      dsimp only [Bind.bind, Pure.pure, Id.run]
-      generalize (forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) step).1 = res
-      cases res <;> rfl
-  intro accepted
-  have hFromForIn : ∀ (res : Option (Rec.Outcome Bool) × Unit),
-      (match res.1 with
-        | some r => r
-        | none => .outOfFuel) = .yield true → res.1 = some (.yield true) := by
-    intro res h
-    cases h1 : res.1 with
-    | none => rw [h1] at h; cases h
-    | some r => rw [h1] at h; exact congrArg some h
-  have hLoop : (forIn (List.range' 1 fuel 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 =
-      some (.yield true) := by
-    rw [hSubtypeEq] at accepted
+        else subtypeLoop left right context budget
+      | _ => subtypeLoop left right context budget := by
+  have hFun : ∀ (f : (attempt : Nat) → (state : Option (Rec.Outcome Bool) × Unit) →
+      Id (ForInStep (Option (Rec.Outcome Bool) × Unit)))
+      (_hEq : ∀ (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit),
+        f attempt state = subtypeStep left right context attempt state),
+      forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) f =
+        forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ())
+          (subtypeStep left right context) := by
+    intro f hEq
+    have h : f = subtypeStep left right context := funext (λ a => funext (λ s => hEq a s))
+    rw [h]
+  unfold CompilerTyp.subtype
+  cases right.value <;> dsimp only
+  all_goals try (split; · rfl)
+  all_goals
+    rw [Std.Legacy.Range.forIn_eq_forIn_range']
+    simp only [Std.Legacy.Range.size, Nat.add_sub_cancel, Nat.div_one]
+    rw [hFun _ (λ attempt _ => by
+      dsimp only [subtypeStep]
+      cases CompilerTyp.subtypeWith left right context context context attempt with
+      | yield _ => rfl
+      | outOfFuel =>
+        cases context with
+        | empty => rfl
+        | set prev idx val =>
+          cases CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt with
+          | outOfFuel => rfl
+          | yield acc =>
+            cases acc with
+            | up b =>
+              cases b with
+              | true => rfl
+              | false =>
+                dsimp only
+                cases CompilerTyp.viaBounds (prev.set idx val) (prev.set idx val) ⟨true⟩
+                  (CompilerTyp.combine ⟨false⟩)
+                  (λ lower bound _ =>
+                    let compare (l r : CompilerTyp) :=
+                      CompilerTyp.subtypeWith l r (prev.set idx val) .empty .empty attempt
+                    CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
+                  attempt true with
+                | outOfFuel => rfl
+                | yield eqAcc =>
+                  cases eqAcc with
+                  | up eb => cases eb <;> rfl)]
+    dsimp only [subtypeLoop, Bind.bind, Pure.pure, Id.run]
+    cases (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ())
+      (subtypeStep left right context)).1 <;> rfl
+
+/-- Extract a successful `subtypeWith` attempt whenever `subtypeLoop` yields `true`. -/
+private theorem subtypeLoopAttempt {left right budget}
+    (accepted : subtypeLoop left right context budget = .yield true) :
+    ∃ attempt, CompilerTyp.subtypeWith left right context context context attempt = .yield ⟨true⟩ := by
+  unfold subtypeLoop at accepted
+  cases hFor : (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ())
+      (subtypeStep left right context)).run.1 with
+  | none => rw [hFor] at accepted; cases accepted
+  | some r =>
+    rw [hFor] at accepted
+    dsimp only at accepted
+    subst r
+    obtain ⟨attempt, _, hHit⟩ := (forInEarlyExit (subtypeStep left right context) subtypeStepValid _).2 hFor
+    rcases subtypeStepClassify left right context attempt (none, ()) with
+      ⟨ok, hSub, hDone⟩ | hFalse | hCont
+    · rw [hDone] at hHit
+      have hTrue : ok.down = true :=
+        Rec.Outcome.yield.inj (Option.some.inj (Prod.mk.inj (ForInStep.done.inj hHit)).1)
+      cases ok; cases hTrue
+      exact ⟨attempt, hSub⟩
+    · rw [hFalse] at hHit; cases hHit
+    · rw [hCont] at hHit; cases hHit
+
+/-- Extract a successful `subtypeWith` attempt from a top-level `CompilerTyp.subtype` acceptance. -/
+private theorem subtypeAttempt {left right}
+    (accepted : CompilerTyp.subtype left right context fuel = .yield true) :
+    ∃ attempt, CompilerTyp.subtypeWith left right context context context attempt = .yield ⟨true⟩ := by
+  have hLoop : subtypeLoop left right context fuel = .yield true := by
+    rw [subtypeEqLoop] at accepted
     cases hVal : right.value <;> rw [hVal] at accepted
     all_goals try (dsimp only at accepted; split at accepted; · cases accepted)
-    all_goals exact hFromForIn _ accepted
-  have hStepClassify : ∀ (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit),
-      (∃ accepted, CompilerTyp.subtypeWith left right context context context attempt = .yield accepted ∧
-        step attempt state = pure (.done (some (.yield accepted.down), ()))) ∨
-      step attempt state = pure (.done (some (.yield false), ())) ∨
-      step attempt state = pure (.yield (none, ())) := by
-    intro attempt _
-    dsimp only [step]
-    cases hS : CompilerTyp.subtypeWith left right context context context attempt with
-    | yield accepted => exact .inl ⟨accepted, rfl, rfl⟩
-    | outOfFuel =>
-      cases context with
-      | empty => exact .inr (.inr rfl)
-      | set prev idx val =>
-        cases CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt with
-        | outOfFuel => exact .inr (.inr rfl)
-        | yield acc =>
-          cases acc with
-          | up b =>
-            cases b with
-            | true => exact .inr (.inr rfl)
-            | false =>
-              dsimp only
-              split
-              · exact .inr (.inl rfl)
-              · exact .inr (.inr rfl)
-  have hScan : ∀ (xs : List Nat),
-      (forIn xs ((none : Option (Rec.Outcome Bool)), ()) step).run.1 = some (.yield true) →
-      ∃ attempt, CompilerTyp.subtypeWith left right context context context attempt = .yield ⟨true⟩ := by
-    intro xs
-    induction xs with
-    | nil => intro h; cases h
-    | cons head tail ih =>
-      intro h
-      rw [List.forIn_cons] at h
-      rcases hStepClassify head (none, ()) with ⟨ok, hSub, hDone⟩ | hFalse | hCont
-      · rw [hDone] at h
-        dsimp only [Bind.bind, Pure.pure, Id.run] at h
-        have hTrue : ok.down = true := Rec.Outcome.yield.inj (Option.some.inj h)
-        cases ok; cases hTrue
-        exact ⟨head, hSub⟩
-      · rw [hFalse] at h
-        cases h
-      · rw [hCont] at h
-        exact ih h
-  exact hScan _ hLoop
+    all_goals exact accepted
+  exact subtypeLoopAttempt hLoop
 
 /-- Exactness of captures is preserved by `mergeTypes`. -/
 private theorem exactCapturesMergeTypes {union left right}
@@ -1848,8 +1894,8 @@ private theorem combineFalse {left : Rec.Outcome CompilerTyp.Subtyping} {right}
         cases b <;> cases accepted
 
 /-- Unpack `withResult` when its result differs from the absent fallback. -/
-private theorem withResultSome {T R : Type 2} {res absent target next}
-    (found : withResult (T := T) (R := R) res absent next = .yield target)
+private theorem withResultSome {T R : Type 2} {res : Rec.Outcome (Option T)} {absent : R} {target next}
+    (found : withResult res absent next = .yield target)
     (diff : absent ≠ target) : ∃ value, res = .yield (some value) ∧ next value = .yield target := by
   unfold withResult at found
   cases hRes : res with
@@ -1861,8 +1907,8 @@ private theorem withResultSome {T R : Type 2} {res absent target next}
     | some val => exact ⟨val, rfl, found⟩
 
 /-- Decompose `mergeResults false` yielding `some res`. -/
-private theorem mergeResultsFalse {T : Type 2} {merge res left right}
-    (found : mergeResults (T := T) false merge left right = .yield (some res)) :
+private theorem mergeResultsFalse {T : Type 2} {merge} {res : T} {left right}
+    (found : mergeResults false merge left right = .yield (some res)) :
     left = .yield (some res) ∨ right () = .yield (some res) ∨
       ∃ a b, left = .yield (some a) ∧ right () = .yield (some b) ∧ res = merge a b := by
   unfold mergeResults at found
@@ -1889,8 +1935,8 @@ private theorem mergeResultsFalse {T : Type 2} {merge res left right}
           exact .inr (.inr ⟨a, b, rfl, rfl, (Option.some.inj (Rec.Outcome.yield.inj found)).symm⟩)
 
 /-- Decompose `mergeResults true` yielding `some res`. -/
-private theorem mergeResultsTrue {T : Type 2} {merge res left right}
-    (found : mergeResults (T := T) true merge left right = .yield (some res)) :
+private theorem mergeResultsTrue {T : Type 2} {merge} {res : T} {left right}
+    (found : mergeResults true merge left right = .yield (some res)) :
     ∃ a b, left = .yield (some a) ∧ right () = .yield (some b) ∧ res = merge a b := by
   unfold mergeResults at found
   cases hL : left with
@@ -2099,7 +2145,7 @@ section
 variable {context targetCtx names target}
 
 /-- Soundness of `withSelection` given `memberBounds` soundness at strictly smaller fuel. -/
-private theorem withSelectionSound {T : Type 2} {captures bounds fuel value absent res use alternatives}
+private theorem withSelectionSound {T : Type 2} {captures bounds value absent res use alternatives}
     (ihMem : ∀ (k : Nat) (_lt : k < fuel), memberBoundsSoundAt k)
     (ok : ctxOk context targetCtx names target) (capExact : ExactCapturesBindings captures)
     (boundsInCtx : allKeysInCtx context bounds)
@@ -2107,7 +2153,7 @@ private theorem withSelectionSound {T : Type 2} {captures bounds fuel value abse
       (_eq : alternatives = some merge) (a : Rec.Outcome T) (b : (_unit : Unit) → Rec.Outcome T)
       (_hit : merge a b = .yield res), a = .yield res ∨ b () = .yield res)
     (diff : absent ≠ res)
-    (found : CompilerTyp.withSelection (T := T) value captures context bounds absent use fuel alternatives = .yield res) :
+    (found : CompilerTyp.withSelection value captures context bounds absent use fuel alternatives = .yield res) :
     ∃ interval,
       exactCaptures interval.1 ∧ exactCaptures interval.2 ∧
       (∀ (allowed : KeyPred) (_selfOk : uncapturedOk allowed ⟨m, .TOnlySelection value, captures⟩)
@@ -2227,7 +2273,7 @@ private theorem withSelectionSound {T : Type 2} {captures bounds fuel value abse
             exact .sub_sel2 hasInt
 
 /-- Soundness of `viaBounds.emit` for any predicate preserved by `empty`, `.outOfFuel`, `merge`, and `use`. -/
-private theorem emitSound {T : Type 2} {empty merge use declared remaining fuel}
+private theorem emitSound {T : Type 2} {empty merge use declared remaining}
     {P : (outcome : Rec.Outcome T) → Prop}
     (ih : ∀ (k : Nat) (_le : k ≤ fuel), subtypeSoundAt k)
     (ok : ctxOk context targetCtx names target)
@@ -2407,7 +2453,7 @@ private theorem emitSound {T : Type 2} {empty merge use declared remaining fuel}
         exact hDirect
 
 /-- Soundness of `viaBounds` across all candidate bindings in `context`. -/
-private theorem viaBoundsSound {T : Type 2} {bounds empty merge use declared fuel}
+private theorem viaBoundsSound {T : Type 2} {bounds empty merge use declared}
     {P : (outcome : Rec.Outcome T) → Prop}
     (ih : ∀ (k : Nat) (_le : k ≤ fuel), subtypeSoundAt k)
     (ok : ctxOk context targetCtx names target)
@@ -2473,7 +2519,7 @@ private theorem viaBoundsSound {T : Type 2} {bounds empty merge use declared fue
     · exact ihCands hPrevInCtx
 
 /-- Soundness of `splitLattice` in both source-union (`union = true`) and target-intersection (`union = false`) modes. -/
-private theorem splitLatticeSound {bounds union check fuel self}
+private theorem splitLatticeSound {bounds union check self}
     (ihMem : ∀ (k : Nat) (_lt : k < fuel), memberBoundsSoundAt k)
     (ok : ctxOk context targetCtx names target) (boundsInCtx : allKeysInCtx context bounds)
     (selfExact : exactCaptures self)
@@ -2671,7 +2717,7 @@ private theorem splitLatticeSound {bounds union check fuel self}
     | TFn _ _ => cases accepted
 
 /-- Soundness of `applyFnType` with empty bounds as used in `compareFunction`. -/
-private theorem applyFnTypeSound {fresh inputTyp fuel self body}
+private theorem applyFnTypeSound {fresh inputTyp self body}
     {accept : (domain : CompilerTyp) → Rec.Outcome CompilerTyp.Subtyping}
     (ihMem : ∀ (k : Nat) (_lt : k < fuel), memberBoundsSoundAt k)
     (ok : ctxOk context targetCtx names target)
@@ -6024,38 +6070,6 @@ private theorem noBotSound (budget : Nat) : noBotSoundAt budget := by
       cases lowerVal <;> cases upperVal <;> dsimp only <;> first | exact hEmp | exact hBody
     exact ⟨mbS, splitS, subS, emS, viaFrom mbS emS⟩
 
-/-- Early-exit `forIn` over `List` preserves a yielded outcome when extended and exposes its witness. -/
-private theorem forInEarlyExit {α β : Type}
-    (step : (item : α) → (state : Option β × Unit) → Id (ForInStep (Option β × Unit)))
-    (valid : ∀ (item : α) (state : Option β × Unit),
-      (∃ r, step item state = pure (.done (some r, ()))) ∨ step item state = pure (.yield (none, ())))
-    (items : List α) :
-    (∀ (suffix : List α) {r} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
-      (forIn (items ++ suffix) ((none : Option β), ()) step).run.1 = some r) ∧
-    (∀ {r} (_hit : (forIn items ((none : Option β), ()) step).run.1 = some r),
-      ∃ item ∈ items, step item (none, ()) = pure (.done (some r, ()))) := by
-  induction items with
-  | nil =>
-    constructor
-    · intro _ _ hit; cases hit
-    · intro _ hit; cases hit
-  | cons head tail ih =>
-    constructor
-    · intro suffix r hit
-      simp only [List.cons_append, List.forIn_cons] at hit ⊢
-      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
-      · rw [hDone] at hit ⊢; exact hit
-      · rw [hYield] at hit ⊢; exact ih.1 suffix hit
-    · intro r hit
-      simp only [List.forIn_cons] at hit
-      rcases valid head (none, ()) with ⟨r', hDone⟩ | hYield
-      · rw [hDone] at hit
-        cases Option.some.inj hit
-        exact ⟨head, .head _, hDone⟩
-      · rw [hYield] at hit
-        obtain ⟨item, hMem, hItem⟩ := ih.2 hit
-        exact ⟨item, .tail _ hMem, hItem⟩
-
 /-- `noBottomBounds` is monotone in its element predicate. -/
 private theorem noBottomBoundsMono {entries check₁ check₂}
     (step : ∀ (typ : CompilerTyp) (_ok : check₁ typ = true), check₂ typ = true)
@@ -6090,127 +6104,21 @@ private theorem noBottomMonotone {self} (ok : CompilerTyp.noBottom self less = t
 /-- Fuel monotonicity of `CompilerTyp.subtype`. -/
 private theorem subtypeMonotone (self upper : CompilerTyp) (context : NatBindings CompilerTyp) :
     refines (self.subtype upper context less) (self.subtype upper context more) := by
-  let step (attempt : Nat) (_state : Option (Rec.Outcome Bool) × Unit) :
-      Id (ForInStep (Option (Rec.Outcome Bool) × Unit)) :=
-    match CompilerTyp.subtypeWith self upper context context context attempt with
-    | .yield accepted => pure (.done (some (.yield accepted.down), ()))
-    | _ =>
-      match context with
-      | .set _ _ _ =>
-        match CompilerTyp.subtypeWith self upper context .empty .empty attempt with
-        | .yield ⟨false⟩ =>
-          let equivalent := CompilerTyp.viaBounds context context ⟨true⟩ (CompilerTyp.combine ⟨false⟩)
-            (λ lower bound _ =>
-              let compare (left right : CompilerTyp) :=
-                CompilerTyp.subtypeWith left right context .empty .empty attempt
-              CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
-            attempt true
-          match equivalent with
-          | .yield ⟨true⟩ => pure (.done (some (.yield false), ()))
-          | _ => pure (.yield (none, ()))
-        | _ => pure (.yield (none, ()))
-      | _ => pure (.yield (none, ()))
-  have hStepClassify (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit) :
-      (∃ accepted, CompilerTyp.subtypeWith self upper context context context attempt = .yield accepted ∧
-        step attempt state = pure (.done (some (.yield accepted.down), ()))) ∨
-      step attempt state = pure (.done (some (.yield false), ())) ∨
-      step attempt state = pure (.yield (none, ())) := by
-    dsimp only [step]
-    cases CompilerTyp.subtypeWith self upper context context context attempt with
-    | yield accepted => exact .inl ⟨accepted, rfl, rfl⟩
-    | outOfFuel =>
-      cases hC : context with
-      | empty => exact .inr (.inr rfl)
-      | set prev idx val =>
-        cases CompilerTyp.subtypeWith self upper (prev.set idx val) .empty .empty attempt with
-        | outOfFuel => exact .inr (.inr rfl)
-        | yield acc =>
-          cases acc with
-          | up b =>
-            cases b with
-            | true => exact .inr (.inr rfl)
-            | false =>
-              dsimp only
-              split
-              · exact .inr (.inl rfl)
-              · exact .inr (.inr rfl)
-  have hStepValid (attempt : Nat) (state : Option (Rec.Outcome Bool) × Unit) :
-      (∃ r, step attempt state = pure (.done (some r, ()))) ∨ step attempt state = pure (.yield (none, ())) := by
-    rcases hStepClassify attempt state with ⟨accepted, _, hDone⟩ | hFalse | hYield
-    · exact .inl ⟨.yield accepted.down, hDone⟩
-    · exact .inl ⟨.yield false, hFalse⟩
-    · exact .inr hYield
-  let loop (budget : Nat) : Rec.Outcome Bool :=
-    match (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
-    | some r => r
-    | none => .outOfFuel
-  have hSubtypeEq (budget : Nat) :
-      self.subtype upper context budget =
-        match upper.value with
-        | .TBot =>
-          if CompilerTyp.noBottom self budget &&
-              CompilerTyp.noBottomBounds context (λ typ => CompilerTyp.noBottom typ budget) then
-            .yield false
-          else loop budget
-        | _ => loop budget := by
-    unfold CompilerTyp.subtype
-    cases upper.value <;> dsimp only
-    all_goals try (split; · rfl)
-    all_goals
-      rw [Std.Legacy.Range.forIn_eq_forIn_range']
-      simp only [Std.Legacy.Range.size, Nat.add_sub_cancel, Nat.div_one]
-      have hFun : ∀ (f : (attempt : Nat) → (state : Option (Rec.Outcome Bool) × Unit) →
-          Id (ForInStep (Option (Rec.Outcome Bool) × Unit))),
-          (∀ attempt state, f attempt state = step attempt state) →
-          forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) f =
-            forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step := by
-        intro f hEq
-        have h : f = step := funext (λ a => funext (λ s => hEq a s))
-        rw [h]
-      rw [hFun _ (λ attempt _ => by
-        dsimp only [step]
-        cases CompilerTyp.subtypeWith self upper context context context attempt with
-        | yield _ => rfl
-        | outOfFuel =>
-          cases hC : context with
-          | empty => rfl
-          | set prev idx val =>
-            cases CompilerTyp.subtypeWith self upper (prev.set idx val) .empty .empty attempt with
-            | outOfFuel => rfl
-            | yield acc =>
-              cases acc with
-              | up b =>
-                cases b with
-                | true => rfl
-                | false =>
-                  dsimp only
-                  cases CompilerTyp.viaBounds (prev.set idx val) (prev.set idx val) ⟨true⟩
-                    (CompilerTyp.combine ⟨false⟩)
-                    (λ lower bound _ =>
-                      let compare (left right : CompilerTyp) :=
-                        CompilerTyp.subtypeWith left right (prev.set idx val) .empty .empty attempt
-                      CompilerTyp.combine ⟨false⟩ (compare lower bound) (λ _ => compare bound lower))
-                    attempt true with
-                  | outOfFuel => rfl
-                  | yield eqv =>
-                    cases eqv with
-                    | up b => cases b <;> rfl)]
-      dsimp only [loop, Bind.bind, Pure.pure, Id.run]
-      cases (forIn (List.range' 1 budget 1) ((none : Option (Rec.Outcome Bool)), ()) step).1 <;> rfl
-  have hLoopMono : refines (loop less) (loop more) := by
+  have hLoopMono : refines (subtypeLoop self upper context less) (subtypeLoop self upper context more) := by
     intro value hit
-    dsimp only [loop] at hit ⊢
-    cases hFor : (forIn (List.range' 1 less 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
+    unfold subtypeLoop at hit ⊢
+    cases hFor : (forIn (List.range' 1 less 1) ((none : Option (Rec.Outcome Bool)), ())
+        (subtypeStep self upper context)).run.1 with
     | none => rw [hFor] at hit; cases hit
     | some r =>
       rw [hFor] at hit
       have hList : List.range' 1 more 1 = List.range' 1 less 1 ++ List.range' (1 + 1 * less) (more - less) 1 := by
         rw [List.range'_append, Nat.add_sub_cancel' le]
-      rw [hList, (forInEarlyExit step hStepValid _).1 _ hFor]
+      rw [hList, (forInEarlyExit (subtypeStep self upper context) subtypeStepValid _).1 _ hFor]
       exact hit
   intro result yielded
-  rw [hSubtypeEq less] at yielded
-  rw [hSubtypeEq more]
+  rw [subtypeEqLoop less] at yielded
+  rw [subtypeEqLoop more]
   cases hUpper : upper.value with
   | TBot =>
     rw [hUpper] at yielded
@@ -6240,35 +6148,17 @@ private theorem subtypeMonotone (self upper : CompilerTyp) (context : NatBinding
         cases result with
         | false => rfl
         | true =>
-          dsimp only [loop] at yielded
-          cases hFor : (forIn (List.range' 1 less 1) ((none : Option (Rec.Outcome Bool)), ()) step).run.1 with
-          | none => rw [hFor] at yielded; cases yielded
-          | some r =>
-            rw [hFor] at yielded
-            dsimp only at yielded
-            subst r
-            obtain ⟨attempt, _, hHit⟩ := (forInEarlyExit step hStepValid _).2 hFor
-            rcases hStepClassify attempt (none, ()) with ⟨accepted, hSub, hDone⟩ | hFalse | hYield
-            · rw [hDone] at hHit
-              have hAcc : accepted.down = true :=
-                Rec.Outcome.yield.inj (Option.some.inj (Prod.mk.inj (ForInStep.done.inj hHit)).1)
-              cases accepted with
-              | up acc =>
-                dsimp only at hAcc
-                subst hAcc
-                rw [Bool.and_eq_true] at hMoreNb
-                have hSelfSafe := noBottomSafe hMoreNb.1
-                have hCtxSafe := noBottomBoundsSafe hMoreNb.2
-                have hUpperNb : nonBot upper = false := by
-                  rcases upper with ⟨_, val, _⟩
-                  dsimp only at hUpper
-                  rw [hUpper]
-                  simp [nonBot]
-                exact ((noBotSound attempt).subtypeWith hCtxSafe hCtxSafe hSelfSafe.1 hSelfSafe.2
-                  (.inl hUpper) hUpperNb hSub).elim
-            · rw [hFalse] at hHit
-              cases Rec.Outcome.yield.inj (Option.some.inj (Prod.mk.inj (ForInStep.done.inj hHit)).1)
-            · rw [hYield] at hHit; cases hHit
+          obtain ⟨attempt, hSub⟩ := subtypeLoopAttempt yielded
+          rw [Bool.and_eq_true] at hMoreNb
+          have hSelfSafe := noBottomSafe hMoreNb.1
+          have hCtxSafe := noBottomBoundsSafe hMoreNb.2
+          have hUpperNb : nonBot upper = false := by
+            rcases upper with ⟨_, val, _⟩
+            dsimp only at hUpper
+            rw [hUpper]
+            simp [nonBot]
+          exact ((noBotSound attempt).subtypeWith hCtxSafe hCtxSafe hSelfSafe.1 hSelfSafe.2
+            (.inl hUpper) hUpperNb hSub).elim
   | _ =>
     rw [hUpper] at yielded
     exact hLoopMono result yielded
