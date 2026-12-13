@@ -279,18 +279,343 @@ theorem subtypeSound {left right context}
 theorem inferSound {self : Trm n} (inferred : self.infer cap fuel = .yield (some typ)) :
     HasType cap .empty self (.closure .empty typ) := sorry
 
-theorem notBottom : ¬ HasType cap .empty val.asTrm (.closure rt ⟨m, .TBot, capT⟩) := sorry
+/-- Literals, functions, and type members are the value shapes observed by canonical forms. -/
+private inductive Shape (Member : Type 1) : Type 1 where
+  | literal
+  | function
+  | member (body : Member)
+
+/-- Depth zero observes the member tag. Each successor also observes the alias at the preceding depth. -/
+private def MemberObservation (depth : Nat) : Type 1 :=
+  match depth with
+  | 0 => PUnit
+  | depth + 1 => (shape : Shape (MemberObservation depth)) → Prop
+
+/-- The observable part of a value shape at a fixed depth. -/
+private abbrev Observation (depth : Nat) := Shape (MemberObservation depth)
+
+/-- A type's interpretation at every observation depth. -/
+private abbrev Denotation := (depth : Nat) → (shape : Observation depth) → Prop
+
+/-- Lookup of a denoted value by lexical slot. -/
+private abbrev ShapeEnv := (index : Nat) → Shape Denotation
+
+/-- Reduce a value's alias to the observation depth. -/
+private def observe (value : Shape Denotation) (depth : Nat) : Observation depth :=
+  match value with
+  | .literal => .literal
+  | .function => .function
+  | .member body =>
+    .member (match depth with
+      | 0 => PUnit.unit
+      | depth + 1 => body depth)
+
+/-- Inclusion of two predicates at the same depth. -/
+private def observationSubset {depth} (left right : (shape : Observation depth) → Prop) : Prop :=
+  ∀ (shape : Observation depth) (_accepted : left shape), right shape
+
+/-- Subtyping preserves every observation. -/
+private def denotationSubset (left right : Denotation) : Prop :=
+  ∀ (depth : Nat), observationSubset (left depth) (right depth)
+
+/-- Membership of a value requires all its observations to belong to the type. -/
+private def satisfies (value : Shape Denotation) (typ : Denotation) : Prop :=
+  ∀ (depth : Nat), typ depth (observe value depth)
+
+/-- Lift a logical connective to combine two denotations pointwise. -/
+private def combineDenotation (combine : (left right : Prop) → Prop) (left right : Denotation)
+    (depth : Nat) (shape : Observation depth) : Prop :=
+  combine (left depth shape) (right depth shape)
+
+/-- A member alias lies between the bounds at each depth where its contents can be observed. -/
+private def memberDenotation (lower upper : Denotation) (depth : Nat)
+    (shape : Observation depth) : Prop :=
+  match shape with
+  | .member body =>
+    match depth with
+    | 0 => True
+    | depth + 1 => observationSubset (lower depth) body ∧ observationSubset body (upper depth)
+  | _ => False
+
+/-- A selection denotes the owner's exact alias. -/
+private def selectedDenotation (owner : Shape Denotation) (depth : Nat)
+    (shape : Observation depth) : Prop :=
+  match owner with
+  | .member body => body depth shape
+  | _ => False
+
+/-- The semantic result for each syntactic category. Computations carry no shape. -/
+private abbrev SyntaxMeaning (label : Label) : Type 1 :=
+  match label with
+  | .typ => Denotation
+  | .trm => PUnit
+  | _ => Shape Denotation
+
+/-- Interpret type syntax and its pure owners using the same lexical scope. -/
+private def syntaxMeaning {parameters label}
+    (scope : (index : parameters.I.Index) → Shape Denotation) (term : Pre.AST parameters label) :
+    SyntaxMeaning label :=
+  match term with
+  | .TBot => λ _depth _shape => False
+  | .TTop => λ _depth _shape => True
+  | .TLit => λ _depth shape => shape = .literal
+  | .TFn _ _ => λ _depth shape => shape = .function
+  | .TAnd left right => combineDenotation And (syntaxMeaning scope left) (syntaxMeaning scope right)
+  | .TOr left right => combineDenotation Or (syntaxMeaning scope left) (syntaxMeaning scope right)
+  | .TOnlyMember lower upper => memberDenotation (syntaxMeaning scope lower) (syntaxMeaning scope upper)
+  | .TOnlySelection owner => selectedDenotation (syntaxMeaning scope owner)
+  | .val value => syntaxMeaning (label := .val) scope value
+  | .ref _ under => scope under.sourceIndex
+  | .lit _ => .literal
+  | .fn _ _ => .function
+  | .fnPrimitive _ _ => .function
+  | .onlyTypeDef body => .member (syntaxMeaning scope body)
+  | .pure _ => PUnit.unit
+  | .apply _ _ => PUnit.unit
+termination_by structural term
+
+/-- Adapt the serial source index to the finite maps' natural-number keys. -/
+private def serialMeaning {label} (scope : ShapeEnv) (term : SysDDiamond.AST n label) : SyntaxMeaning label :=
+  syntaxMeaning (λ index => scope (ULift.down index)) term
+
+/-- Interpret each closure with its own captures, using the fallback for absent slots. -/
+private noncomputable def bindingShapes {Tree}
+    (bindings : NatBindings (Closure Tree))
+    (entryShape : ∀ {index} (_value : Tree index) (_scope : ShapeEnv), Shape Denotation)
+    (fallback : ShapeEnv) (index : Nat) : Shape Denotation :=
+  Closure.rec_1
+    (motive_1 := λ _entry => Shape Denotation)
+    (motive_2 := λ _entries => ShapeEnv)
+    (λ _index value _captured scope => entryShape value scope)
+    fallback
+    (λ _previous key _entry prior value slot => if key = slot then value else prior slot)
+    bindings index
+
+/-- Looking up a denoted binding interprets exactly the closure found by the original map. -/
+private theorem bindingShapesLookup {Tree entryShape fallback}
+    (bindings : NatBindings (Closure Tree)) (index : Nat) :
+    bindingShapes bindings entryShape fallback index =
+      (bindings index).elim (fallback index)
+        (λ entry => entryShape entry.value (bindingShapes entry.captured entryShape fallback)) := by
+  induction bindings with
+  | empty => rfl
+  | set previous key entry ih =>
+    cases entry with
+    | mk depth value captured =>
+      change (if key = index then entryShape value (bindingShapes captured entryShape fallback)
+        else bindingShapes previous entryShape fallback index) = _
+      by_cases found : key = index
+      · simp [NatBindings.get, found]
+      · simpa [NatBindings.get, found] using ih
+
+/-- Runtime bindings use their own captured scopes. An absent slot has no selectable member. -/
+private noncomputable def runtimeShapes (runtime : ExeBindings) (index : Nat) : Shape Denotation :=
+  bindingShapes runtime (λ value scope => serialMeaning scope value) (λ _index => .literal) index
+
+/-- Compiler captures shadow runtime slots and keep the runtime available inside aliases.
+A captured member exposes its upper bound, which is its exact alias in `Has.has_cap`. -/
+private noncomputable def closureShapes (runtime : ExeBindings) (captured : NatBindings CompilerTyp) (index : Nat) :
+    Shape Denotation :=
+  bindingShapes captured
+    (λ value scope =>
+      match value with
+      | .TOnlyMember _ body => .member (serialMeaning scope body)
+      | _ => .literal)
+    (runtimeShapes runtime) index
+
+/-- Interpret each semantic type using its own runtime and compiler captures. -/
+private noncomputable def semDenotation (ty : SemTyp) : Denotation :=
+  match ty with
+  | .closure runtime compiled => serialMeaning (closureShapes runtime compiled.captured) compiled.value
+  | .meet left right => combineDenotation And (semDenotation left) (semDenotation right)
+  | .join left right => combineDenotation Or (semDenotation left) (semDenotation right)
+
+/-- An exact alias inhabits a member with the same lower and upper bounds. -/
+private theorem exactMemberDenotes (body : Denotation) : satisfies (.member body) (memberDenotation body body) := by
+  intro depth
+  cases depth with
+  | zero => trivial
+  | succ depth =>
+    constructor <;> intro _shape accepted <;> exact accepted
+
+/-- Observing the owner one level deeper bounds its selected type at the requested depth. -/
+private theorem selectedBounds {owner lower upper} (accepted : satisfies owner (memberDenotation lower upper))
+    (depth : Nat) :
+    observationSubset (lower depth) (selectedDenotation owner depth) ∧
+      observationSubset (selectedDenotation owner depth) (upper depth) := by
+  cases owner with
+  | member _body => exact accepted (depth + 1)
+  | _ => exact False.elim (accepted 0)
+
+/-- An unshadowed compiler slot takes its value from the runtime. -/
+private theorem unshadowedShape {index} (unshadowed : capT index = none) :
+    closureShapes rt capT index = runtimeShapes rt index := by
+  rw [closureShapes, bindingShapesLookup, unshadowed]
+  rfl
+
+/-- A runtime slot denotes the stored value in the stored closure's own lexical scope. -/
+private theorem runtimeShapeFound {index value} (found : cap index = some value) :
+    runtimeShapes cap index = serialMeaning (runtimeShapes value.captured) value.value := by
+  rw [runtimeShapes, bindingShapesLookup, found]
+  rfl
+
+/-- Closed value typing preserves observations. The mutual induction uses function shape
+without inspecting function bodies or dependent result types. -/
+private theorem valueDenotes (typed : HasType cap .empty val.asTrm typ) :
+    satisfies (serialMeaning (runtimeShapes cap) val) (semDenotation typ) := by
+  apply HasType.rec
+    (motive_1 := λ context left right _sub =>
+      ∀ (_closed : context = .empty), denotationSubset (semDenotation left) (semDenotation right))
+    (motive_2 := λ context leftIndex rightIndex left right _binding =>
+      ∀ (_closed : context = .empty), runtimeShapes left leftIndex = runtimeShapes right rightIndex)
+    (motive_3 := λ context pure ty _has =>
+      ∀ (_closed : context = .empty),
+        satisfies (serialMeaning (closureShapes pure.runtime pure.captured) pure.value) (semDenotation ty))
+    (motive_4 := λ _runtime _context {_index} _arg _argType _callee _result _call => True)
+    (motive_5 := λ runtime context {index} term ty _typed =>
+      ∀ (_closed : context = .empty) (value : Val index) (_isValue : term = value.asTrm),
+        satisfies (serialMeaning (runtimeShapes runtime) value) (semDenotation ty))
+    (t := typed)
+  case sub_and11 =>
+    intro _context _first _second _right _sub ih closed depth shape accepted
+    exact ih closed depth shape accepted.1
+  case sub_and12 =>
+    intro _context _first _second _right _sub ih closed depth shape accepted
+    exact ih closed depth shape accepted.2
+  case sub_and2 =>
+    intro _context _left _first _second _toFirst _toSecond firstIH secondIH closed depth shape accepted
+    exact ⟨firstIH closed depth shape accepted, secondIH closed depth shape accepted⟩
+  case sub_or21 =>
+    intro _context _left _first _second _sub ih closed depth shape accepted
+    exact Or.inl (ih closed depth shape accepted)
+  case sub_or22 =>
+    intro _context _left _first _second _sub ih closed depth shape accepted
+    exact Or.inr (ih closed depth shape accepted)
+  case sub_or1 =>
+    intro _context _first _second _right _fromFirst _fromSecond firstIH secondIH closed depth shape accepted
+    exact accepted.elim (firstIH closed depth shape) (secondIH closed depth shape)
+  case sub_or_elim =>
+    intro _context _left _first _second _closed _depth _shape accepted
+    exact accepted.2.elim (λ first => Or.inl ⟨accepted.1, first⟩) (λ second => Or.inr ⟨accepted.1, second⟩)
+  case sub_refl_sel =>
+    intro _context leftRuntime rightRuntime _leftN _rightN _leftIndex _rightIndex leftCaptured rightCaptured
+      _leftSource _rightSource _leftCarrier _rightCarrier leftUnder rightUnder leftSlot rightSlot
+      leftOpen rightOpen _bound same closed
+    change denotationSubset
+      (selectedDenotation (closureShapes leftRuntime leftCaptured leftUnder.sourceIndex.down))
+      (selectedDenotation (closureShapes rightRuntime rightCaptured rightUnder.sourceIndex.down))
+    rw [leftSlot, rightSlot, unshadowedShape leftOpen, unshadowedShape rightOpen, same closed]
+    intro _depth _shape accepted
+    exact accepted
+  case sub_sel1 =>
+    intro _context _pure _member _has ih closed depth
+    exact (selectedBounds (ih closed) depth).2
+  case sub_sel2 =>
+    intro _context _pure _member _has ih closed depth
+    exact (selectedBounds (ih closed) depth).1
+  case sub_mem =>
+    intro _context _left _right _lower _upper lowerIH upperIH closed depth shape accepted
+    cases shape <;> try exact accepted
+    cases depth with
+    | zero => trivial
+    | succ depth =>
+      exact ⟨λ point allowed => accepted.1 point (lowerIH closed depth point allowed),
+        λ point allowed => upperIH closed depth point (accepted.2 point allowed)⟩
+  case sub_mem_meet =>
+    intro _context _left _right _first _second _target _firstMember _secondMember _lower _upper
+      firstIH secondIH lowerIH upperIH closed depth shape accepted
+    have firstFits := firstIH closed depth shape accepted.1
+    have secondFits := secondIH closed depth shape accepted.2
+    cases shape <;> try exact firstFits
+    cases depth with
+    | zero => trivial
+    | succ depth =>
+      constructor
+      · intro point allowed
+        cases lowerIH closed depth point allowed with
+        | inl left => exact firstFits.1 point left
+        | inr right => exact secondFits.1 point right
+      · intro point allowed
+        exact upperIH closed depth point ⟨firstFits.2 point allowed, secondFits.2 point allowed⟩
+  case sub_fn_meet =>
+    intro _context _left _right _target _excluded _leftAccepts _rightAccepts _output _leftIH _rightIH _outputIH
+      _closed _depth _shape accepted
+    exact accepted.1
+  case sub_trans =>
+    intro _context _left _middle _right _first _second firstIH secondIH closed depth shape accepted
+    exact secondIH closed depth shape (firstIH closed depth shape accepted)
+  case hypothetical | has_var =>
+    intros
+    rename_i found closed
+    cases closed
+    cases found
+  case runtime =>
+    intro _context _leftIndex _rightIndex _left _right _value _typ leftFound rightFound _typed _ih _closed
+    exact (runtimeShapeFound leftFound).trans (runtimeShapeFound rightFound).symm
+  case has_mem =>
+    intro _context _runtime _index _captured _body _closed
+    exact exactMemberDenotes _
+  case has_cap =>
+    intro _context runtime _n _m captured _captured' _index _source _carrier under _typ slot _exact found _closed
+    change satisfies (closureShapes runtime captured under.sourceIndex.down) _
+    rw [slot, closureShapes, bindingShapesLookup, found]
+    exact exactMemberDenotes _
+  case has_runtime =>
+    intro _context runtime _n captured _index value _typ _source _carrier under slot unshadowed found _typed ih _closed
+    change satisfies (closureShapes runtime captured under.sourceIndex.down) _
+    rw [slot, unshadowedShape unshadowed, runtimeShapeFound found]
+    exact ih rfl value.value rfl
+  case has_sub =>
+    intro _context _pure _left _right _has _sub hasIH subIH closed depth
+    exact subIH closed depth _ (hasIH closed depth)
+  case typing_and =>
+    intro _runtime _context _index _term _first _second _left _right firstIH secondIH closed value isValue depth
+    exact ⟨firstIH closed value isValue depth, secondIH closed value isValue depth⟩
+  case typing_sub =>
+    intro _runtime _context _index _term _left _right _typed _sub typedIH subIH closed value isValue depth
+    exact subIH closed depth _ (typedIH closed value isValue depth)
+  -- The remaining cases reduce to lattice bounds, identities, or the constructors of a value.
+  all_goals first
+  | rfl
+  | repeat intro
+    first
+    | exact True.intro
+    | assumption
+    | contradiction
+  | intros
+    rename_i isValue
+    cases Pre.AST.pure.inj isValue <;> first
+    | exact exactMemberDenotes _
+    | intro _depth
+      rfl
+
+theorem notBottom : ¬ HasType cap .empty val.asTrm (.closure rt ⟨m, .TBot, capT⟩) := by
+  intro typed
+  exact valueDenotes typed 0
 
 theorem canonicalLit (typed : HasType cap .empty val.asTrm (.closure rt ⟨m, .TLit, capT⟩)) :
-    ∃ repr, val = .lit repr := sorry
+    ∃ repr, val = .lit repr := by
+  have shape := valueDenotes typed 0
+  cases val with
+  | lit repr => exact ⟨repr, rfl⟩
+  | _ => cases shape
 
 theorem canonicalMember {lower upper}
     (typed : HasType cap .empty val.asTrm (.closure rt ⟨m, .TOnlyMember lower upper, capT⟩)) :
-    ∃ body, val = .onlyTypeDef body := sorry
+    ∃ body, val = .onlyTypeDef body := by
+  have shape := valueDenotes typed 0
+  cases val with
+  | onlyTypeDef body => exact ⟨body, rfl⟩
+  | _ => cases shape
 
 theorem canonicalFn {input output}
     (typed : HasType cap .empty val.asTrm (.closure rt ⟨m, .TFn input output, capT⟩)) :
-    (∃ input' body, val = .fn input' body) ∨ (∃ output' op, val = .fnPrimitive output' op) := sorry
+    (∃ input' body, val = .fn input' body) ∨ (∃ output' op, val = .fnPrimitive output' op) := by
+  have shape := valueDenotes typed 0
+  cases val with
+  | fn input' body => exact Or.inl ⟨input', body, rfl⟩
+  | fnPrimitive output' op => exact Or.inr ⟨output', op, rfl⟩
+  | _ => cases shape
 
 private abbrev RuntimeResult := Option (Return ExeVal)
 
