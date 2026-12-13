@@ -24,13 +24,6 @@ variable {n}
 
 private def uncaptured (typ : Typ n) : CompilerTyp := ⟨n, typ, .empty⟩
 
-private def withoutExe (entries : ExeBindings) (target : Nat) : ExeBindings :=
-  match entries with
-  | .empty => .empty
-  | .set previous index entry =>
-    let previous := withoutExe previous target
-    if index == target then previous else previous.set index entry
-
 private abbrev SerialParams (n : Nat) : Parameters := { B := String, I := .Serial, index := ⟨n⟩ }
 
 /-- Each operand keeps its lexical runtime when types from different scopes are combined. -/
@@ -62,9 +55,9 @@ def asType : SemTyp :=
 
 def inputType : SemTyp := .closure self.runtime self.input
 
-def openOutput (replacement : CompilerTyp) : SemTyp :=
-  .closure self.runtime (CompilerTyp.instantiate
-    ⟨self.input.n + 1, self.output.apply .only, self.input.captured⟩ replacement)
+def openOutput (slot : Nat) (runtime : ExeBindings := self.runtime) : SemTyp :=
+  .closure runtime (CompilerTyp.instantiate
+    ⟨self.input.n + 1, self.output.apply .only, self.input.captured⟩ (CompilerTyp.memberAlias slot))
 
 end FunctionType
 
@@ -118,12 +111,12 @@ inductive Sub : (context : NatBindings SemTyp) → (left right : SemTyp) → Pro
         (.closure runtime ⟨n, .TOr first second, captured⟩)
   | sub_or_elim {context} (left first second : SemTyp) :
       Sub context (.meet left (.join first second)) (.join (.meet left first) (.meet left second))
-  | sub_refl_sel {context runtime runtime' n m index captured captured'}
+  | sub_refl_sel {context runtime runtime' n m leftIndex rightIndex captured captured'}
       {source source' : Parameters} {carrier carrier'}
       {under : source.Under (SerialParams n)} {under' : source'.Under (SerialParams m)}
-      (leftIndex : under.sourceIndex.down = index) (rightIndex : under'.sourceIndex.down = index)
-      (leftOpen : captured index = none) (rightOpen : captured' index = none)
-      (bound : SameBinding context index runtime runtime') :
+      (leftSlot : under.sourceIndex.down = leftIndex) (rightSlot : under'.sourceIndex.down = rightIndex)
+      (leftOpen : captured leftIndex = none) (rightOpen : captured' rightIndex = none)
+      (bound : SameBinding context leftIndex rightIndex runtime runtime') :
       Sub context (selection ⟨runtime, n, .ref carrier under, captured⟩)
         (selection ⟨runtime', m, .ref carrier' under', captured'⟩)
   | sub_sel1 {context pure} {member : MemberType} (has : Has context pure member.asType) :
@@ -142,8 +135,7 @@ inductive Sub : (context : NatBindings SemTyp) → (left right : SemTyp) → Pro
       (input : Sub context right.inputType left.inputType)
       (output : ∀ (fresh : Nat) (_available : fresh ∉ excluded)
         (_leftFresh : left.runtime fresh = none) (_rightFresh : right.runtime fresh = none),
-        let alias := CompilerTyp.memberAlias fresh
-        Sub (context.set fresh right.inputType) (left.openOutput alias) (right.openOutput alias)) :
+        Sub (context.set fresh right.inputType) (left.openOutput fresh) (right.openOutput fresh)) :
       Sub context left.asType right.asType
   /-- Restrict both functions to the same target domain before intersecting their outputs. -/
   | sub_fn_meet {context} {left right target : FunctionType} (excluded : List Nat)
@@ -151,21 +143,21 @@ inductive Sub : (context : NatBindings SemTyp) → (left right : SemTyp) → Pro
       (output : ∀ (fresh : Nat) (_available : fresh ∉ excluded)
         (_leftFresh : left.runtime fresh = none) (_rightFresh : right.runtime fresh = none)
         (_targetFresh : target.runtime fresh = none),
-        let alias := CompilerTyp.memberAlias fresh
         Sub (context.set fresh target.inputType)
-          (.meet (left.openOutput alias) (right.openOutput alias)) (target.openOutput alias)) :
+          (.meet (left.openOutput fresh) (right.openOutput fresh)) (target.openOutput fresh)) :
       Sub context (.meet left.asType right.asType) target.asType
   | sub_trans {context left middle right} (first : Sub context left middle) (second : Sub context middle right) :
       Sub context left right
 
-inductive SameBinding : (context : NatBindings SemTyp) → (index : Nat) → (left right : ExeBindings) → Prop where
+inductive SameBinding : (context : NatBindings SemTyp) → (leftIndex rightIndex : Nat) →
+    (left right : ExeBindings) → Prop where
   | hypothetical {context index left right typ}
       (leftUnbound : left index = none) (rightUnbound : right index = none) (bound : context index = some typ) :
-      SameBinding context index left right
-  | runtime {context index left right value typ}
-      (leftFound : left index = some value) (rightFound : right index = some value)
+      SameBinding context index index left right
+  | runtime {context leftIndex rightIndex left right value typ}
+      (leftFound : left leftIndex = some value) (rightFound : right rightIndex = some value)
       (typed : HasType value.captured .empty value.value.asTrm typ) :
-      SameBinding context index left right
+      SameBinding context leftIndex rightIndex left right
 
 inductive Has : (context : NatBindings SemTyp) → (pure : PureClosure) → (typ : SemTyp) → Prop where
   | has_mem {context runtime n captured} (typ : Typ n) :
@@ -195,14 +187,20 @@ inductive Calls : (runtime : ExeBindings) → (context : NatBindings SemTyp) →
       (noRuntime : runtime under.sourceIndex.down = none) (calleeNoRuntime : callee.runtime under.sourceIndex.down = none)
       (found : context under.sourceIndex.down = some entry) :
       Calls runtime context (.pure (.ref carrier under)) argType callee.asType
-        (callee.openOutput (CompilerTyp.memberAlias under.sourceIndex.down))
-  | arrow {runtime context n} {arg : Trm n} {argType} {callee : FunctionType} {result : Typ n}
+        (callee.openOutput under.sourceIndex.down)
+  | arrow_runtime {runtime context n argType value} {source : Parameters} {carrier}
+      {under : source.Under (SerialParams n)} {callee : FunctionType} (slot : Nat)
+      (accepts : Sub context argType callee.inputType)
+      (found : runtime under.sourceIndex.down = some value)
+      (valueTyped : HasType value.captured .empty value.value.asTrm argType)
+      (calleeFresh : callee.runtime slot = none ∨ callee.runtime slot = some value) :
+      Calls runtime context (.pure (.ref carrier under)) argType callee.asType
+        (callee.openOutput slot (callee.runtime.set slot value))
+  | arrow {runtime context n} {arg : Trm n} {argType} {callee : FunctionType} {result}
       (accepts : Sub context argType callee.inputType) (excluded : List Nat)
-      (output : ∀ (fresh : Nat) (_available : fresh ∉ excluded) (_outside : n < fresh)
-        (_calleeFresh : callee.runtime fresh = none) (_runtimeFresh : runtime fresh = none),
-        Sub (context.set fresh argType) (callee.openOutput (CompilerTyp.memberAlias fresh))
-          (.closure runtime (uncaptured result))) :
-      Calls runtime context arg argType callee.asType (.closure runtime (uncaptured result))
+      (output : ∀ (fresh : Nat) (_available : fresh ∉ excluded) (_calleeFresh : callee.runtime fresh = none),
+        Sub (context.set fresh argType) (callee.openOutput fresh) result) :
+      Calls runtime context arg argType callee.asType result
   | bottom {runtime context n} {arg : Trm n} {argType calleeRuntime m captured} :
       Calls runtime context arg argType (.closure calleeRuntime ⟨m, .TBot, captured⟩)
         (.closure runtime (uncaptured (.TBot : Typ n)))
@@ -223,9 +221,9 @@ inductive HasType : (runtime : ExeBindings) → (context : NatBindings SemTyp) �
   | typing_mem {runtime context n} (typ : Typ n) :
       HasType runtime context (Val.asTrm (.onlyTypeDef typ)) (.closure runtime (uncaptured (.TOnlyMember typ typ)))
   | typing_fn {runtime context n input body} {output : Binder n .typ}
-      (bodyTyped : HasType (withoutExe runtime (n + 1))
+      (bodyTyped : HasType (runtime.without (n + 1))
         (context.set (n + 1) (.closure runtime (uncaptured input)))
-        (body.apply .only) (.closure (withoutExe runtime (n + 1)) (uncaptured (output.apply .only)))) :
+        (body.apply .only) (.closure (runtime.without (n + 1)) (uncaptured (output.apply .only)))) :
       HasType runtime context (Val.asTrm (.fn input body)) (.closure runtime (uncaptured (.TFn input output)))
   | typing_primitive {runtime context n} (output : Binder n .typ) (op : (repr : String) → Val n) :
       HasType runtime context (Val.asTrm (.fnPrimitive output op)) (.closure runtime (uncaptured (.TFn .TLit output)))
@@ -261,7 +259,7 @@ private def liftContext (context : NatBindings CompilerTyp) : NatBindings SemTyp
   | .empty => .empty
   | .set previous index entry => (liftContext previous).set index (.closure .empty entry)
 
-variable {m fuel typ} {cap rt : ExeBindings} {val : Val n} {capT}
+variable {m fuel typ rt capT} {cap : ExeBindings} {val : Val n}
 
 theorem subtypeSound {left right context}
     (leftExact : exactCaptures left) (rightExact : exactCaptures right)
@@ -339,7 +337,7 @@ private def preservesTyping (self : Trm n) (bindings : ExeBindings) (value : Exe
 private abbrev hasSomeType (self : Trm n) (bindings : ExeBindings) : Prop :=
   ∃ typ, HasType bindings .empty self typ
 
-variable {bindings : ExeBindings} {fn arg : Trm n}
+variable {bindings} {fn arg : Trm n}
 
 private theorem lookupPreserves {source : Parameters} {carrier}
     {under : source.Under (SerialParams n)} {found}
