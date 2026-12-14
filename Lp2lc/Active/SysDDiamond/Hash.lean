@@ -28,6 +28,8 @@ private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index
   | .onlyTypeDef typ => .arr #["typeDef", visit typ get sig]
   | .ref _ under => .arr #["ref", sig (.inl under.sourceIndex)]
   | .val value => .arr #["val", visit value get sig]
+  | .TLater typ => .arr #["later", visit typ get sig]
+  | .skip term => .arr #["skip", visit term get sig]
   | .pure value => .arr #["pure", visit value get sig]
   | .apply fnTerm arg => .arr #["apply", visit fnTerm get sig, visit arg get sig]
 
