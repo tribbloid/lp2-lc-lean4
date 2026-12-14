@@ -68,9 +68,9 @@ theorem fundamental_soundness (ht : Typed Γ e T) : SemTyped Γ e T := by sorry
 variable {e : Trm} {T : Typ}
 
 theorem systemD_diamond_soundness (ht : Typed .empty e T) (fuel : Nat) :
-    eval fuel .empty e ≠ .error := by sorry
+    eval .empty e fuel ≠ .yield none := by sorry
 
 theorem systemD_diamond_value_soundness {v : ExeVal} (ht : Typed .empty e T) {fuel : Nat}
-    (hok : eval fuel .empty e = .ok v) (j : Nat) : (semVal .empty T v).holds j := by sorry
+    (hok : eval .empty e fuel = .yield (some v)) (j : Nat) : (semVal .empty T v).holds j := by sorry
 
 end Lp2lc.Active.SysDDiamond

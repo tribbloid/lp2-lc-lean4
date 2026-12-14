@@ -2,48 +2,37 @@ import «Lp2lc».Active.SysDDiamond.Serial.Def
 
 namespace Lp2lc.Active.SysDDiamond
 
-inductive EvalResult (α : Type 2) where
-  | timeout
-  | error
-  | ok (val : α)
+open Util
 
-variable {n}
-
-def evalPure (ρ : ExeBindings) (p : Pure n) : EvalResult ExeVal :=
+def evalPure {n} (ρ : ExeBindings) (p : Pure n) : Option ExeVal :=
   match p with
-  | .val v => .ok ⟨n, v, ρ⟩
-  | .ref _ under =>
-    match ρ under.sourceIndex.down with
-    | some v => .ok v
-    | none => .error
+  | .val v => some ⟨n, v, ρ⟩
+  | .ref _ under => ρ under.sourceIndex.down
 
-/-- Invoke a closure using the caller's remaining depth for its body. -/
-def applyVal (run : ∀ {m}, ExeBindings → Trm m → EvalResult ExeVal)
-    (vf va : ExeVal) : EvalResult ExeVal :=
-  match vf.value, va.value with
-  | .fn _ body, _ => run (vf.captured.set (vf.n + 1) va) (body.apply .only)
-  | .fnPrimitive _ op, .lit b => .ok ⟨vf.n, op b, vf.captured⟩
-  | _, _ => .error
+mutual
 
-private def EvalResult.bind (self : EvalResult ExeVal) (next : ExeVal → EvalResult ExeVal) :
-    EvalResult ExeVal :=
-  match self with
-  | .timeout => .timeout
-  | .error => .error
-  | .ok v => next v
-
-/-- Call by value with tree-depth fuel. Sibling computations get the same budget. -/
-def eval (fuel : Nat) {n} (ρ : ExeBindings) (e : Trm n) : EvalResult ExeVal :=
+/-- Tree-depth fuel bounds each branch. A yielded `none` means execution got stuck. -/
+def eval {n} (ρ : ExeBindings) (e : Trm n) : RecOpt ExeVal := λ fuel =>
   match fuel with
-  | 0 => .timeout
+  | 0 => .outOfFuel
   | k + 1 =>
     match e with
-    | .pure p => evalPure ρ p
-    | .skip term => eval k ρ term
+    | .pure p => .yield (evalPure ρ p)
+    | .skip term => eval ρ term k
     | .apply fn arg =>
-      (eval k ρ fn).bind (λ vf => (eval k ρ arg).bind (applyVal (eval k) vf))
+      let proceed (t : Trm n) (next : ExeVal → Rec.Outcome (Option ExeVal)) :=
+        (eval ρ t k).flatMap (λ result => result.elim (.yield none) next)
+      proceed fn (λ vf => proceed arg (λ va => applyVal vf va k))
 
-theorem eval_fuel_mono {k₁ k₂ : Nat} (hle : k₁ ≤ k₂) {ρ : ExeBindings} {e : Trm n} {v : ExeVal}
-    (hok : eval k₁ ρ e = .ok v) : eval k₂ ρ e = .ok v := by sorry
+/-- Invoke a closure using the caller's remaining depth for its body. -/
+def applyVal (vf va : ExeVal) : RecOpt ExeVal := λ fuel =>
+  match vf.value, va.value with
+  | .fn _ body, _ => eval (vf.captured.set (vf.n + 1) va) (body.apply .only) fuel
+  | .fnPrimitive _ op, .lit b => .yield (some ⟨vf.n, op b, vf.captured⟩)
+  | _, _ => .yield none
+
+end
+
+theorem eval_fuel_mono {n} (ρ : ExeBindings) (e : Trm n) : (eval ρ e).Monotone := by sorry
 
 end Lp2lc.Active.SysDDiamond

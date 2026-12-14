@@ -35,7 +35,7 @@ def SemSub (S T : Typ n) : Prop := ∀ ρ, semCtx Γ ρ ⊢ SemSubEnv ρ S T
 
 /-- Stable paths must resolve even at index zero, where EvalSafe alone is vacuous. -/
 def SemPure (p : Pure n) (T : Typ n) : Prop :=
-  ∀ ρ, semCtx Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = .ok v⌝ ∧ semVal ρ T v
+  ∀ ρ, semCtx Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
 
 def SemTyped (e : Trm n) (T : Typ n) : Prop :=
   ∀ ρ, semCtx Γ ρ ⊢ EvalSafe (semVal ρ T) ρ e
@@ -43,11 +43,11 @@ def SemTyped (e : Trm n) (T : Typ n) : Prop :=
 /-- A call-site judgment shares the argument across all matching overloads. -/
 def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
   ∀ ρ, semCtx Γ ρ ⊢ EvalSafe (λ a =>
-    iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (λ k => applyVal (eval k) f a))) ρ arg
+    iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (applyVal f a))) ρ arg
 
 /-- Substitute a stable argument by interpreting the opened output in the extended environment. -/
 def Instantiates (out : Binder n .typ) (p : Pure n) (R : Typ n) : Prop :=
-  ∀ ρ a, evalPure ρ p = .ok a → semVal (ρ.set (n + 1) a) (out.apply .only) = semVal ρ R
+  ∀ ρ a, evalPure ρ p = some a → semVal (ρ.set (n + 1) a) (out.apply .only) = semVal ρ R
 
 /-- A primitive sees the literal payload, while its result annotation sees the whole argument. -/
 def PrimitiveSound (out : Binder n .typ) (op : String → Val n) : Prop :=
@@ -145,9 +145,9 @@ theorem compat_call (fn : SemTyped Γ e F) (call : SemCall Γ F a R) :
 variable {Φ : SemPred} {ρ : ExeBindings}
 
 theorem evalSafe_adequacy (h : ⊢ EvalSafe Φ ρ e) (fuel : Nat) :
-    eval fuel ρ e ≠ .error := by sorry
+    eval ρ e fuel ≠ .yield none := by sorry
 
 theorem evalSafe_adequacy_val {v : ExeVal} (h : ⊢ EvalSafe Φ ρ e) {fuel : Nat}
-    (hok : eval fuel ρ e = .ok v) (j : Nat) : (Φ v).holds j := by sorry
+    (hok : eval ρ e fuel = .yield (some v)) (j : Nat) : (Φ v).holds j := by sorry
 
 end Lp2lc.Active.SysDDiamond

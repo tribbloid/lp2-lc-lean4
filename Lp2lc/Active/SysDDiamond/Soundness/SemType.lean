@@ -9,16 +9,16 @@ open Iris Iris.BI Util
 abbrev SemPred := ExeVal → SiProp
 
 /-- Each application splits the depth budget between function, argument and body. -/
-def safe (Φ : SemPred) (run : Nat → EvalResult ExeVal) : SiProp where
+def safe (Φ : SemPred) (run : RecOpt ExeVal) : SiProp where
   holds j := ∀ k : Nat, 3 ^ k ≤ j →
     match run k with
-    | .timeout => True
-    | .error => False
-    | .ok v => (Φ v).holds (j - 3 ^ k)
+    | .outOfFuel => True
+    | .yield none => False
+    | .yield (some v) => (Φ v).holds (j - 3 ^ k)
   closed := by sorry
 
 def EvalSafe {n} (Φ : SemPred) (ρ : ExeBindings) (e : Trm n) : SiProp :=
-  safe Φ (λ k => eval k ρ e)
+  safe Φ (eval ρ e)
 
 /-- Expose the universe hidden by UAST to Iris's pointwise COFE instance. -/
 private abbrev TypDomain (n : Nat) : Type 2 := Typ n
@@ -51,7 +51,7 @@ def semValF (rec : SemValFn) : SemValFn := λ ρ T =>
         let next := congrArg Parameters.Next serial
         let result := output ((congrArg Parameters.TRef next).mpr .only)
         let post (a : ExeVal) := visit result (m := m + 1) next (env.set (m + 1) a)
-        iprop(∀ a, visit input serial env a → safe (post a) (λ k => applyVal (eval k) v a))
+        iprop(∀ a, visit input serial env a → safe (post a) (applyVal v a))
       | _ => iprop(False)
     | .TOnlyMember lower upper =>
       match v.value with
@@ -63,7 +63,7 @@ def semValF (rec : SemValFn) : SemValFn := λ ρ T =>
     | .TOnlySelection p =>
       let path : Pure m := (congrArg (λ Q => Pre.AST Q .pure) serial).mp p
       match evalPure env path with
-      | .ok ⟨_, .onlyTypeDef S, captured⟩ => iprop(▷ (rec captured S v))
+      | some ⟨_, .onlyTypeDef S, captured⟩ => iprop(▷ (rec captured S v))
       | _ => iprop(False)
     | .TLater U => iprop(▷ (visit U serial env v))
     | _ => iprop(False)
