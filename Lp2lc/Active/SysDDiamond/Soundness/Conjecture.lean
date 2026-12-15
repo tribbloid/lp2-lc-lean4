@@ -12,7 +12,7 @@ namespace Lp2lc.Active.SysDDiamond
 
 mutual
 
-inductive Sub : {n : Nat} → Ctx n → Typ n → Typ n → Prop where
+inductive Sub : {n : Nat} → Ctx → Typ n → Typ n → Prop where
   | refl : Sub Γ T T
   | trans (left : Sub Γ S T) (right : Sub Γ T U) : Sub Γ S U
   | top : Sub Γ T .TTop
@@ -32,7 +32,7 @@ inductive Sub : {n : Nat} → Ctx n → Typ n → Typ n → Prop where
   | selLower (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
   | selUpper (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
 
-inductive PureTyped : {n : Nat} → Ctx n → Pure n → Typ n → Prop where
+inductive PureTyped : {n : Nat} → Ctx → Pure n → Typ n → Prop where
   | var (h : Γ.HasVar p T) : PureTyped Γ p T
   | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
   | fn {body : Binder n .trm} (h : Typed (Γ.extend S) (body.apply .only) (D.apply .only)) :
@@ -42,7 +42,7 @@ inductive PureTyped : {n : Nat} → Ctx n → Pure n → Typ n → Prop where
   | onlyTypeDef : PureTyped Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T)
   | sub (h : PureTyped Γ p S) (sub : Sub Γ S T) : PureTyped Γ p T
 
-inductive Call : {n : Nat} → Ctx n → Typ n → Trm n → Typ n → Prop where
+inductive Call : {n : Nat} → Ctx → Typ n → Trm n → Typ n → Prop where
   | pure (arg : PureTyped Γ p S) (inst : Instantiates D p R) : Call Γ (.TFn S D) (.pure p) R
   | avoid {wide : Typ (n + 1)} (arg : Typed Γ a A) (domain : Sub Γ A S)
       (avoid : Sub (Γ.extend A) (D.apply .only) wide) (fresh : Weakens R wide) :
@@ -51,7 +51,7 @@ inductive Call : {n : Nat} → Ctx n → Typ n → Trm n → Typ n → Prop wher
   | and (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TAnd F G) a (.TAnd S T)
   | or (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TOr F G) a (.TOr S T)
 
-inductive Typed : {n : Nat} → Ctx n → Trm n → Typ n → Prop where
+inductive Typed : {n : Nat} → Ctx → Trm n → Typ n → Prop where
   | pure (h : PureTyped Γ p T) : Typed Γ (.pure p) T
   | apply (fn : Typed Γ e F) (call : Call Γ F a R) : Typed Γ (.apply e a) R
   | skip (h : Typed Γ e (.TLater T)) : Typed Γ (.skip e) T
@@ -59,7 +59,7 @@ inductive Typed : {n : Nat} → Ctx n → Trm n → Typ n → Prop where
 
 end
 
-variable {n : Nat} {Γ : Ctx n} {S T : Typ n} {e : Trm n}
+variable {n : Nat} {Γ : Ctx} {S T : Typ n} {e : Trm n}
 
 theorem fundamental_subtyping (h : Sub Γ S T) : SemSub Γ S T := by sorry
 

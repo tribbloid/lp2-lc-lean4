@@ -4,13 +4,10 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Lp2lc.Active.Util
 
-/-- A source type with its lexical context and captured type bindings. -/
-abbrev CompilerTyp := Closure (Typ ·)
-
 /-- Runtime imports seed inference and lambda parameters introduce hypothetical types. -/
 structure CompilerBindings where
   runtime : ExeBindings
-  types : NatBindings CompilerTyp
+  types : Ctx
 
 def ExeBindings.asCompilerBindings (self : ExeBindings) : CompilerBindings := ⟨self, .empty⟩
 

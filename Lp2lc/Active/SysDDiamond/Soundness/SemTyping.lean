@@ -4,45 +4,43 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Iris Iris.BI Util
 
-inductive Ctx : Nat → Type 2 where
-  | empty : Ctx 0
-  | extend {n} (Γ : Ctx n) (input : Typ n) : Ctx (n + 1)
-
 variable {n m}
 
 /-- Re-express an earlier annotation in a deeper serial scope without changing its meaning. -/
 def Weakens (S : Typ m) (T : Typ n) : Prop := m ≤ n ∧ ∀ ρ, semVal ρ S = semVal ρ T
 
-def Ctx.Binds {n} (Γ : Ctx n) (index : Nat) (T : Typ m) : Prop :=
-  match Γ with
-  | .empty => False
-  | .extend (n := i) prev S => (index = i + 1 ∧ Weakens S T) ∨ prev.Binds index T
+def Ctx.Binds (Γ : Ctx) (index : Nat) (T : Typ m) : Prop :=
+  ∃ entry, Γ index = some entry ∧ Weakens entry.value T
 
-def semCtx {n} (Γ : Ctx n) (ρ : ExeBindings) : SiProp :=
-  match Γ with
-  | .empty => iprop(True)
-  | .extend (n := i) prev S =>
-    iprop(semCtx prev ρ ∧ ∃ v, ⌜ρ (i + 1) = some v⌝ ∧ semVal ρ S v)
+/-- Each annotation captures exactly the preceding context. Its free references are
+realized by the corresponding earlier slots of the runtime environment. -/
+def semCtx (depth : Nat) (Γ : Ctx) (ρ : ExeBindings) : SiProp :=
+  match depth, Γ with
+  | 0, .empty => iprop(True)
+  | i + 1, .set prev key entry =>
+    iprop(⌜key = i + 1 ∧ entry.n = i ∧ entry.captured = prev⌝ ∧
+      semCtx i prev ρ ∧ ∃ v, ⌜ρ key = some v⌝ ∧ semVal ρ entry.value v)
+  | _, _ => iprop(False)
 
-def Ctx.HasVar (Γ : Ctx n) (p : Pure n) (T : Typ n) : Prop :=
+def Ctx.HasVar (Γ : Ctx) (p : Pure n) (T : Typ n) : Prop :=
   match p with
   | .ref _ under => Γ.Binds under.sourceIndex.down T
   | .val _ => False
 
-variable (Γ : Ctx n)
+variable (Γ : Ctx)
 
-def SemSub (S T : Typ n) : Prop := ∀ ρ, semCtx Γ ρ ⊢ SemSubEnv ρ S T
+def SemSub (S T : Typ n) : Prop := ∀ ρ, semCtx n Γ ρ ⊢ SemSubEnv ρ S T
 
 /-- Stable paths must resolve even at index zero, where EvalSafe alone is vacuous. -/
 def SemPure (p : Pure n) (T : Typ n) : Prop :=
-  ∀ ρ, semCtx Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
+  ∀ ρ, semCtx n Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
 
 def SemTyped (e : Trm n) (T : Typ n) : Prop :=
-  ∀ ρ, semCtx Γ ρ ⊢ EvalSafe (semVal ρ T) ρ e
+  ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (semVal ρ T) ρ e
 
 /-- A call-site judgment shares the argument across all matching overloads. -/
 def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
-  ∀ ρ, semCtx Γ ρ ⊢ EvalSafe (λ a =>
+  ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (λ a =>
     iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (applyVal f a))) ρ arg
 
 /-- Substitute a stable argument by interpreting the opened output in the extended environment. -/
@@ -51,7 +49,7 @@ def Instantiates (out : Binder n .typ) (p : Pure n) (R : Typ n) : Prop :=
 
 /-- A primitive sees the literal payload, while its result annotation sees the whole argument. -/
 def PrimitiveSound (out : Binder n .typ) (op : String → Val n) : Prop :=
-  ∀ ρ i captured b, semCtx Γ ρ ⊢
+  ∀ ρ i captured b, semCtx n Γ ρ ⊢
     semVal (ρ.set (n + 1) ⟨i, .lit b, captured⟩) (out.apply .only) ⟨n, op b, ρ⟩
 
 variable {Γ} {S T U A B F G R : Typ n} {out : Binder n .typ} {p : Pure n} {e a : Trm n}
@@ -109,7 +107,7 @@ theorem compat_pure_sub (h : SemPure Γ p S) (sub : SemSub Γ S T) : SemPure Γ 
 
 theorem compat_pure (h : SemPure Γ p T) : SemTyped Γ (.pure p) T := by sorry
 
-theorem compat_lit (b : String) : SemPure Γ (.val (.lit b)) .TLit := by sorry
+theorem compat_lit (b : String) : SemPure (n := n) Γ (.val (.lit b)) .TLit := by sorry
 
 theorem compat_fn {body : Binder n .trm}
     (h : SemTyped (Γ.extend S) (body.apply .only) (out.apply .only)) :

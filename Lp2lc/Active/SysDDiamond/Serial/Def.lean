@@ -25,6 +25,10 @@ end Val
 /-- A source value together with the bindings captured when it was evaluated. -/
 abbrev ExeVal := Closure (Val ·)
 
+/-- A source type with its lexical context and captured type bindings. -/
+abbrev CompilerTyp := Closure (Typ ·)
+
 abbrev ExeBindings := NatBindings ExeVal
+abbrev Ctx := NatBindings CompilerTyp
 
 end Lp2lc.Active.SysDDiamond
