@@ -4,7 +4,16 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Iris Iris.BI Util
 
-variable {n}
+variable {n} (Γ : Ctx)
+
+/-- Stable paths must resolve even at index zero, where EvalSafe alone is vacuous. -/
+def SemPure (p : Pure n) (T : Typ n) : Prop :=
+  ∀ ρ, semCtx n Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
+
+/-- A call-site judgment shares the argument across all matching overloads. -/
+def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
+  ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (λ a =>
+    iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (applyVal f a))) ρ arg
 
 theorem semVal_unfold : Eq (α := SemValFn) semVal (semValF semVal) := by sorry
 

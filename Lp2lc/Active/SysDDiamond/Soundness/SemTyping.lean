@@ -33,17 +33,8 @@ variable (Γ : Ctx)
 
 def SemSub (S T : Typ n) : Prop := ∀ ρ, semCtx n Γ ρ ⊢ SemSubEnv ρ S T
 
-/-- Stable paths must resolve even at index zero, where EvalSafe alone is vacuous. -/
-def SemPure (p : Pure n) (T : Typ n) : Prop :=
-  ∀ ρ, semCtx n Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
-
 def SemTyped (e : Trm n) (T : Typ n) : Prop :=
   ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (semVal ρ T) ρ e
-
-/-- A call-site judgment shares the argument across all matching overloads. -/
-def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
-  ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (λ a =>
-    iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (applyVal f a))) ρ arg
 
 /-- Substitute a stable argument by interpreting the opened output in the extended environment. -/
 def Instantiates (out : Binder n .typ) (p : Pure n) (R : Typ n) : Prop :=
