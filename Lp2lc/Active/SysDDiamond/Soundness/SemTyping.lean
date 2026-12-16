@@ -4,6 +4,8 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Iris Iris.BI Util
 
+local stepindex Nat
+
 variable {n m}
 
 /-- Re-express an earlier annotation in a deeper serial scope without changing its meaning. -/

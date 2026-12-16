@@ -6,6 +6,8 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Iris Iris.BI Util
 
+local stepindex Nat
+
 abbrev SemPred := ExeVal → SiProp
 
 /-- Each application splits the depth budget between function, argument and body. -/
