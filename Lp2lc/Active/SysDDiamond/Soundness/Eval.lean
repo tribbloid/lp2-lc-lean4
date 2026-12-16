@@ -33,6 +33,4 @@ def applyVal (vf va : ExeVal) : RecOpt ExeVal := λ fuel =>
 
 end
 
-theorem eval_fuel_mono {n} (ρ : ExeBindings) (e : Trm n) : (eval ρ e).Monotone := by sorry
-
 end Lp2lc.Active.SysDDiamond

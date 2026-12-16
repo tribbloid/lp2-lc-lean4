@@ -76,13 +76,8 @@ instance semValF_contractive : OFE.Contractive semValF := by sorry
 
 def semVal : SemValFn := Iris.fixpoint (α := SemValFn) semValF
 
-theorem semVal_unfold : Eq (α := SemValFn) semVal (semValF semVal) := by sorry
-
 variable {n} (ρ : ExeBindings)
 
 def SemSubEnv (S T : Typ n) : SiProp := SemPred.sub (semVal ρ S) (semVal ρ T)
-
-theorem semVal_badBounds_uninhabited (v : ExeVal) :
-    semVal (n := n) ρ (.TOnlyMember .TTop .TBot) v ⊢ ▷ False := by sorry
 
 end Lp2lc.Active.SysDDiamond
