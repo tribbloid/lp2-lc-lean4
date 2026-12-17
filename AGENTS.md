@@ -34,6 +34,12 @@ assessment.
 
 ### Do
 
+- Inspect existing abstractions and reuse them directly when they express the required semantics. Before adding a new
+      abstraction, identify a concrete property or behavior that existing abstractions cannot express or enforce.
+      Inline aliases and wrappers that merely restate an existing abstraction, even if used more than once.
+- Keep examples faithful to the original definition's generality, case names, type indices, and dependencies.
+      Verify that the example actually relies on the property it illustrates. If removing that property leaves the
+      example valid, revise it. Compilation and variance checks alone do not establish semantic correspondence.
 - Build after every revision. Do not proceed while compiler/LSP errors remain; final Lean changes must pass `lake build`
       without errors. Existing `sorry`-backed scaffolds may remain only when the current task is not discharging them;
       do not introduce new production `sorry` unless the task is explicitly Conjecture Scaffolding.
@@ -135,7 +141,6 @@ When working on an issue that contains multiple subtasks:
             - prove anything; all introduced theorems should be assigned `sorry`
             - if any of the above is absolutely necessary, commit your work, then STOP IMMEDIATELY and ask for human approval.
         - Prefer laconic, succinct code.
-        - Prefer predefined shared concept & abstraction.
     - **Proving/Discharging/Refuting** proves an existing proposition.
         - DO NOT remove or modify type of main, public theorems (AKA propositions).
         - Introduce relevant lemma (reusable private theorem) on-demand, but new lemma should always be documented for
