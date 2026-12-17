@@ -2,6 +2,12 @@ package Example
 
 object Conjecture {
 
+  import Preamble.DepFn
+
+  type Member = { type Type }
+  type AcceptsString = { type Type >: String }
+  type Read[-X <: Member] = DepFn[X] { def apply(p: X): p.Type }
+
   object Subtyping {
 
     /* Every type is a subtype of itself */
@@ -48,8 +54,10 @@ object Conjecture {
     }
 
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
-    def fn =
-      summon[((p: { type Type }) => p.Type & String) <:< ({ type Type >: String } => String)]
+    def fn = {
+      type Source = DepFn[Member] { def apply(p: Member): p.Type & String }
+      summon[Source <:< Read[AcceptsString]]
+    }
 
     /* The declared lower bound is a subtype of p.Type */
     def selLower[S](p: { type Type >: S }) = summon[S <:< p.Type]
@@ -67,7 +75,9 @@ object Conjecture {
     val lit: String = "hello"
 
     /* The parameter p determines the input and result types of the inner function */
-    val fn: (p: { type Type }) => p.Type => p.Type = p => x => x
+    object fn extends DepFn[Member] {
+      def apply(p: Member): p.Type => p.Type = x => x
+    }
 
     /* Boolean negation returns a Boolean for every Boolean input */
     val fnPrimitive: Boolean => Boolean = b => !b
@@ -82,12 +92,14 @@ object Conjecture {
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure(p: { type Type }, f: (x: { type Type }) => x.Type): p.Type = f(p)
+    def pure(p: Member, f: Read[Member]): p.Type = f(p)
 
     /* Widen the result to avoid referring to make(). The returned function accepts
        String because String is a lower bound of its input type x.Type. */
-    def avoid(make: () => { type Type >: String }, f: (x: { type Type }) => x.Type => Int): String => Int =
-      f(make())
+    def avoid(
+        make: () => AcceptsString,
+        f: DepFn[AcceptsString] { def apply(x: AcceptsString): x.Type => Int }
+    ): String => Int = f(make())
 
     /* Use the intersection branch that accepts a String */
     def sub(f: (String => Int) & (Boolean => String)): Int = f("abc")
