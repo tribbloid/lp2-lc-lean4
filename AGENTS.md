@@ -74,7 +74,8 @@ Tests/AGENTS.md are not exhaustive.
 
 #### Do
 
-- Temporary Lean proof scaffolding must be placed in a `__Scaffold` subdirectory of its module.
+- Place temporary Lean proof scaffolding and any definitions used only by that scaffolding in the module's
+      `__Scaffold` subdirectory. Unused declarations are allowed there. Exclude them from dangling-definition audits.
 - Core proof and calculus modules should move executable checks to `Tests`. Tutorial/demo modules may contain `example`,
       `#eval`, `#check`, or `#rfl` commands when those commands are the point of the demonstration.
 - Function definitions (including type and case constructors) should:
