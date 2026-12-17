@@ -4,8 +4,11 @@ object Conjecture {
 
   import Preamble.DepFn
 
-  type Member = { type Type }
-  type AcceptsString = { type Type >: String }
+  type Member[-S, +U] = { type Type >: S <: U }
+
+  /* D maps the singleton type of the argument to the result type. */
+  type TFn[-S, +D[_ <: S]] = DepFn[S] { def apply(p: S): D[p.type] }
+  type Callable[-A, +R] = TFn[A, [P] =>> R]
 
   object Subtyping {
 
@@ -40,88 +43,88 @@ object Conjecture {
     def orElim[U, S <: U, T <: U] = summon[(S | T) <:< U]
 
     /* Widen a member declaration by lowering its lower bound and raising its upper bound */
-    def member[T, S >: T, A >: S, B >: A] =
-      summon[{ type Type >: S <: A } <:< { type Type >: T <: B }]
+    def member[T, S >: T, A, B >: A] = summon[Member[S, A] <:< Member[T, B]]
 
     /* Combine bounds on the same member by joining the lower bounds and meeting the upper bounds */
-    def tighten[L1, L2, U1 >: L1 | L2, U2 >: L1 | L2]: Unit = {
-      type A = { type Type >: L1 <: U1 } & { type Type >: L2 <: U2 }
-      type B = { type Type >: L1 | L2 <: U1 & U2 }
+    def tighten[`L₁`, `L₂`, `U₁`, `U₂`] = {
+      type A = Member[`L₁`, `U₁`] & Member[`L₂`, `U₂`]
+      type B = Member[`L₁` | `L₂`, `U₁` & `U₂`]
       summon[A <:< B]
       summon[B <:< A]
       summon[A =:= B]
     }
 
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
-    def fn = {
-      type Source = DepFn[Member] { def apply(p: Member): p.Type & String }
-      summon[Source <:< (DepFn[AcceptsString] { def apply(p: AcceptsString): p.Type })]
-    }
+    def fn[S, T <: S, D[_ <: S], other[X <: T] >: D[X]]: TFn[S, D] <:< TFn[T, other] =
+      summon[TFn[S, D] <:< TFn[T, other]]
 
     /* The declared lower bound is a subtype of p.Type */
-    def selLower[S](p: { type Type >: S }) = summon[S <:< p.Type]
+    def selLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
 
     /* The selected type p.Type is a subtype of its declared upper bound */
-    def selUpper[U](p: { type Type <: U }) = summon[p.Type <:< U]
+    def selUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
   }
 
   object PureTyping {
 
-    /* The captured variable x retains its type inside the nested function */
-    def `var`[T](x: T): Int => T = i => x
+    /* The captured variable p retains its type inside the nested function */
+    def `var`[T](p: T): () => T = () => p
 
-    /* A string literal has type String */
-    val lit: String = "hello"
+    /* The payload b has the chosen literal type TLit */
+    def lit[TLit](b: TLit): TLit = b
 
-    /* The parameter p determines the input and result types of the inner function */
-    object fn extends DepFn[Member] {
-      def apply(p: Member): p.Type => p.Type = x => x
-    }
+    /* Check the body at the singleton type of the bound argument */
+    def fn[S, D[_ <: S]](body: [P <: S] => P => D[P]): TFn[S, D] =
+      new DepFn[S] {
+        def apply(p: S): D[p.type] = body[p.type](p)
+      }
 
-    /* Boolean negation returns a Boolean for every Boolean input */
-    val fnPrimitive: Boolean => Boolean = b => !b
+    /* The primitive must produce its declared result for every literal input */
+    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]): TFn[TLit, D] =
+      fn[TLit, D](op)
 
-    /* A type alias fixes both member bounds to String */
-    val onlyTypeDef: { type Type = String } = new { type Type = String }
+    /* A type alias fixes both member bounds to T */
+    def onlyTypeDef[T]: Member[T, T] = new { type Type = T }
 
-    /* Widen the member bounds while keeping a stable path for type selection */
-    val sub: { type Type <: CharSequence } = onlyTypeDef
+    /* Widen a stable path from S to T */
+    def sub[S, T >: S](p: S): T = p
   }
 
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure(p: Member, f: DepFn[Member] { def apply(x: Member): x.Type }): p.Type = f(p)
+    def pure[S, D[_ <: S], R](p: S, f: TFn[S, D])(using inst: D[p.type] =:= R): R = inst(f(p))
 
-    /* Widen the result to avoid referring to make(). The returned function accepts
-       String because String is a lower bound of its input type x.Type. */
-    def avoid(
-        make: () => AcceptsString,
-        f: DepFn[AcceptsString] { def apply(x: AcceptsString): x.Type => Int }
-    ): String => Int = f(make())
+    /* Evaluate a once. Widen the dependent result under A so only R escapes the local scope. */
+    def avoid[S, A <: S, R, D[_ <: S], wide[X <: A] >: D[X] <: R](a: => A, f: TFn[S, D]): R = {
+      val x = a
+      val result: wide[x.type] = f(x)
+      result
+    }
 
-    /* Use the intersection branch that accepts a String */
-    def sub(f: (String => Int) & (Boolean => String)): Int = f("abc")
+    /* Call a callee of type F through its supertype G */
+    def sub[A, R, G <: Callable[A, R], F <: G](f: F, a: A): R = (f: G)(a)
 
     /* Both branches accept the argument, so the result satisfies both result types */
-    def and[A, B, S, T](f: (A => S) & (B => T), a: A & B): S & T = f(a)
+    def and[A, S, T, F <: Callable[A, S], G <: Callable[A, T]](f: F & G, a: A): S & T = f(a)
 
     /* Both alternatives must accept the argument, and either result type is possible */
-    def or[A, B, S, T](f: (A => S) | (B => T), a: A & B): S | T = f(a)
+    def or[A, S, T, F <: Callable[A, S], G <: Callable[A, T]](f: F | G, a: A): S | T =
+      (f: Callable[A, S | T])(a)
   }
 
   object Typing {
 
     /* Use a stable expression as a term of the same type */
-    def pure[T](x: T): T = x
+    def pure[T](p: T): T = p
 
-    /* The result of the first call has the input type required by the second */
-    def apply[A](f: A => A, x: A): A = f(f(x))
+    /* Apply the callee e of type F to a and return the call result R */
+    def apply[A, R, F <: Callable[A, R]](e: F, a: A): R = e(a)
 
-    /* The upper bound of p.Type lets us pass x directly to a function expecting String */
-    def skip(p: { type Type <: String })(x: p.Type, use: String => Int): Int = use(x)
+    /* Evaluate the delayed expression e to obtain a value of type T */
+    def skip[T](e: => T): T = e
 
-    /* Widen the result of a call from String to CharSequence */
-    def sub(f: Int => String): CharSequence = f(42)
+    /* Widen the result of an expression from S to T */
+    def sub[S, T >: S](e: => S): T = e
   }
 }
