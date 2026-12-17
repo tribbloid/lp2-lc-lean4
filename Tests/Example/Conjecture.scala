@@ -6,7 +6,6 @@ object Conjecture {
 
   type Member = { type Type }
   type AcceptsString = { type Type >: String }
-  type Read[-X <: Member] = DepFn[X] { def apply(p: X): p.Type }
 
   object Subtyping {
 
@@ -56,7 +55,7 @@ object Conjecture {
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
     def fn = {
       type Source = DepFn[Member] { def apply(p: Member): p.Type & String }
-      summon[Source <:< Read[AcceptsString]]
+      summon[Source <:< (DepFn[AcceptsString] { def apply(p: AcceptsString): p.Type })]
     }
 
     /* The declared lower bound is a subtype of p.Type */
@@ -92,7 +91,7 @@ object Conjecture {
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure(p: Member, f: Read[Member]): p.Type = f(p)
+    def pure(p: Member, f: DepFn[Member] { def apply(x: Member): x.Type }): p.Type = f(p)
 
     /* Widen the result to avoid referring to make(). The returned function accepts
        String because String is a lower bound of its input type x.Type. */
