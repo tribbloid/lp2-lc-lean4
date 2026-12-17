@@ -6,9 +6,7 @@ object Conjecture {
 
   type Member[-S, +U] = { type Type >: S <: U }
 
-  /* D maps the singleton type of the argument to the result type. */
-  type TFn[-S, +D[_ <: S]] = DepFn[S] { def apply(p: S): D[p.type] }
-  type Callable[-A, +R] = TFn[A, [P] =>> R]
+  type Callable[-A, +R] = DepFn[A] { def apply(p: A): R }
 
   object Subtyping {
 
@@ -55,8 +53,8 @@ object Conjecture {
     }
 
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
-    def fn[S, T <: S, D[_ <: S], other[X <: T] >: D[X]]: TFn[S, D] <:< TFn[T, other] =
-      summon[TFn[S, D] <:< TFn[T, other]]
+    def fn[S, T <: S, D[_ <: S], other[X <: T] >: D[X]] =
+      implicitly[(DepFn[S] { def apply(p: S): D[p.type] }) <:< (DepFn[T] { def apply(p: T): other[p.type] })]
 
     /* The declared lower bound is a subtype of p.Type */
     def selLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
@@ -73,14 +71,15 @@ object Conjecture {
     /* The payload b has the chosen literal type TLit */
     def lit[TLit](b: TLit): TLit = b
 
-    /* Check the body at the singleton type of the bound argument */
-    def fn[S, D[_ <: S]](body: [P <: S] => P => D[P]): TFn[S, D] =
+    /* Check the body at the bound argument's singleton type p.type, with result D[p.type] */
+    def fn[S, D[_ <: S]](body: [P <: S] => P => D[P]): DepFn[S] { def apply(p: S): D[p.type] } =
       new DepFn[S] {
         def apply(p: S): D[p.type] = body[p.type](p)
       }
 
     /* The primitive must produce its declared result for every literal input */
-    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]): TFn[TLit, D] =
+    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]):
+        DepFn[TLit] { def apply(p: TLit): D[p.type] } =
       fn[TLit, D](op)
 
     /* A type alias fixes both member bounds to T */
@@ -93,10 +92,14 @@ object Conjecture {
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure[S, D[_ <: S], R](p: S, f: TFn[S, D])(using inst: D[p.type] =:= R): R = inst(f(p))
+    def pure[S, D[_ <: S], R](p: S, f: DepFn[S] { def apply(x: S): D[x.type] })(using inst: D[p.type] =:= R): R =
+      inst(f(p))
 
     /* Evaluate a once. Widen the dependent result under A so only R escapes the local scope. */
-    def avoid[S, A <: S, R, D[_ <: S], wide[X <: A] >: D[X] <: R](a: => A, f: TFn[S, D]): R = {
+    def avoid[S, A <: S, R, D[_ <: S], wide[X <: A] >: D[X] <: R](
+        a: => A,
+        f: DepFn[S] { def apply(p: S): D[p.type] }
+    ): R = {
       val x = a
       val result: wide[x.type] = f(x)
       result
