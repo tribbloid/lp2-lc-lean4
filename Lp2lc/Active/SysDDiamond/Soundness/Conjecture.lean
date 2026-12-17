@@ -66,6 +66,7 @@ inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ 
   | fn {other : Binder n .typ} (domain : Sub Γ T S)
       (codomain : Sub (Γ.extend T) (D.apply .only) (other.apply .only)) :
       Sub Γ (.TFn S D) (.TFn T other)
+
   /-- Use the declared lower bound `S` as a subtype of `p.Type`.
   `def selLower[S](p: { type Type >: S }) = summon[S <:< p.Type]` -/
   | selLower (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
