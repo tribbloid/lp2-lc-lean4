@@ -45,5 +45,4 @@ def PrimitiveSound (out : Binder n .typ) (op : String → Val n) : Prop :=
   ∀ ρ i captured b, semCtx n Γ ρ ⊢
     semVal (ρ.set (n + 1) ⟨i, .lit b, captured⟩) (out.apply .only) ⟨n, op b, ρ⟩
 
-
 end Lp2lc.Active.SysDDiamond
