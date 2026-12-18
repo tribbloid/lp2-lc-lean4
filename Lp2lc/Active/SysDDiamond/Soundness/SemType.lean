@@ -22,6 +22,7 @@ def safe (Φ : SemPred) (run : RecOpt ExeVal) : SiProp where
 def EvalSafe {n} (Φ : SemPred) (ρ : ExeBindings) (e : Trm n) : SiProp :=
   safe Φ (eval ρ e)
 
+-- TODO: this is garbage alias that only serve to increase clutter, inline it
 /-- Expose the universe hidden by UAST to Iris's pointwise COFE instance. -/
 private abbrev TypDomain (n : Nat) : Type 2 := Typ n
 
