@@ -17,7 +17,7 @@ def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
 
 theorem semVal_unfold : Eq (α := SemValFn) semVal (semValF semVal) := by sorry
 
-variable {Γ} {S T U A B F G R : Typ n} {out : Binder n .typ} {p : Pure n} {e a : Trm n}
+variable {Γ} {S T U A B F G R : Typ n} {out : Binded n .typ} {p : Pure n} {e a : Trm n}
 
 theorem semSub_refl : SemSub Γ T T := by sorry
 
@@ -48,7 +48,7 @@ theorem semSub_and_member_tighten {L₁ L₂ U₁ U₂ : Typ n} :
 theorem semSub_member (lo : SemSub Γ T S) (hi : SemSub Γ A B) :
     SemSub Γ (.TOnlyMember S A) (.TOnlyMember T B) := by sorry
 
-theorem semSub_fn {other : Binder n .typ} (domain : SemSub Γ T S)
+theorem semSub_fn {other : Binded n .typ} (domain : SemSub Γ T S)
     (codomain : SemSub (Γ.extend T) (out.apply .only) (other.apply .only)) :
     SemSub Γ (.TFn S out) (.TFn T other) := by sorry
 
@@ -68,7 +68,7 @@ theorem compat_pure (h : SemPure Γ p T) : SemTyped Γ (.pure p) T := by sorry
 
 theorem compat_lit (b : String) : SemPure (n := n) Γ (.val (.lit b)) .TLit := by sorry
 
-theorem compat_fn {body : Binder n .trm}
+theorem compat_fn {body : Binded n .trm}
     (h : SemTyped (Γ.extend S) (body.apply .only) (out.apply .only)) :
     SemPure Γ (.val (.fn S out body)) (.TFn S out) := by sorry
 

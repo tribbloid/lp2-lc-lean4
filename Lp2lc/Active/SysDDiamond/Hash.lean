@@ -9,7 +9,7 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Lean (Json)
 
-@[match_pattern] private abbrev bind := @Pre.Binder.mk
+@[match_pattern] private abbrev bind := @Pre.Binded.mk
 
 private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
     (sig : P.I.Index ⊕ P.B → Json) : Json :=

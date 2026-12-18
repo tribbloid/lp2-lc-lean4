@@ -37,11 +37,11 @@ def SemTyped (e : Trm n) (T : Typ n) : Prop :=
   ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (semVal ρ T) ρ e
 
 /-- Substitute a stable argument by interpreting the opened output in the extended environment. -/
-def Instantiates (out : Binder n .typ) (p : Pure n) (R : Typ n) : Prop :=
+def Instantiates (out : Binded n .typ) (p : Pure n) (R : Typ n) : Prop :=
   ∀ ρ a, evalPure ρ p = some a → semVal (ρ.set (n + 1) a) (out.apply .only) = semVal ρ R
 
 /-- A primitive sees the literal payload, while its result annotation sees the whole argument. -/
-def PrimitiveSound (out : Binder n .typ) (op : String → Val n) : Prop :=
+def PrimitiveSound (out : Binded n .typ) (op : String → Val n) : Prop :=
   ∀ ρ i captured b, semCtx n Γ ρ ⊢
     semVal (ρ.set (n + 1) ⟨i, .lit b, captured⟩) (out.apply .only) ⟨n, op b, ρ⟩
 

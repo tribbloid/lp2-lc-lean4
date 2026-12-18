@@ -8,8 +8,8 @@ open Lp2lc.Active.Util
 abbrev AST (n : Nat := 0) (l : Label) :=
   Pre.AST { B := String, I := IndexEncoding.Serial, index := ⟨n⟩ } l
 
-abbrev Binder (n : Nat := 0) (l : Label) :=
-  Pre.Binder { B := String, I := IndexEncoding.Serial, index := ⟨n⟩ } l
+abbrev Binded (n : Nat := 0) (l : Label) :=
+  Pre.Binded { B := String, I := IndexEncoding.Serial, index := ⟨n⟩ } l
 
 abbrev Val (n : Nat := 0) := AST n .val
 abbrev Pure (n : Nat := 0) := AST n .pure

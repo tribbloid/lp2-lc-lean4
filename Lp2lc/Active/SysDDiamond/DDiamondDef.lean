@@ -60,11 +60,9 @@ namespace Pre
 
 mutual
 
--- TODO: this name is accurate, binder only contains the variable, not binded body.
---  actual name should be "Binded", this rename affects all definitions depending on it
-/-- A single lexical binder for functions and dependent result types. -/
-inductive Binder : (P : Parameters) → (l : Label) → UAST where
-| private body {P l} (body : (carrier : P.Next.TRef) → AST P.Next l) : Binder P l
+/-- A body bound by one lexical variable, as in `(x: S) => x`. -/
+inductive Binded : (P : Parameters) → (l : Label) → UAST where
+| private body {P l} (body : (carrier : P.Next.TRef) → AST P.Next l) : Binded P l
 
 /-- System D_<> (`D_diamond`): `DSub` (`DSubSup`) extended with intersection and union types
 to form a bounded subtyping lattice over the single unnamed type member.
@@ -86,10 +84,10 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | TLit {P} : AST P .typ
 | lit {P} (repr : P.B) : AST P .val
 
-| TFn {P} (tIn : AST P .typ) (tOut : Binder P .typ) : AST P .typ
+| TFn {P} (tIn : AST P .typ) (tOut : Binded P .typ) : AST P .typ
 /-- `def keep(x: { type Type }): x.Type => x.Type = y => y` -/
-| fn {P} (tIn : AST P .typ) (tOut : Binder P .typ) (body : Binder P .trm) : AST P .val
-| fnPrimitive {P} (tOut : Binder P .typ) (op : (repr : P.B) → AST P .val) : AST P .val
+| fn {P} (tIn : AST P .typ) (tOut : Binded P .typ) (body : Binded P .trm) : AST P .val
+| fnPrimitive {P} (tOut : Binded P .typ) (op : (repr : P.B) → AST P .val) : AST P .val
 
 /-- `{ type Type >: L <: U }` -/
 | TOnlyMember {P} (lower upper : AST P .typ) : AST P .typ
@@ -112,16 +110,16 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 
 end
 
-namespace Binder
+namespace Binded
 
 def mk := @body
 
-/-- Open a binder under the index encoding's reference contract. -/
-def apply {P l} (self : Binder P l) (carrier : P.Next.TRef) : AST P.Next l :=
+/-- Open a bound body under the index encoding's reference contract. -/
+def apply {P l} (self : Binded P l) (carrier : P.Next.TRef) : AST P.Next l :=
   match self with
   | .body code => code carrier
 
-end Binder
+end Binded
 
 end Pre
 

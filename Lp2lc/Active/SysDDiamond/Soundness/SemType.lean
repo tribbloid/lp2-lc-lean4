@@ -29,7 +29,7 @@ abbrev SemValFn := {n : Nat} → ExeBindings → TypDomain n → SemPred
 
 def SemPred.sub (S T : SemPred) : SiProp := iprop(∀ v, S v → T v)
 
-@[match_pattern] private abbrev bind := @Pre.Binder.mk
+@[match_pattern] private abbrev bind := @Pre.Binded.mk
 
 /-- Follow syntax structurally through binders. Only a stored type restarts interpretation,
 under a guard and in the environment captured by its definition. -/
