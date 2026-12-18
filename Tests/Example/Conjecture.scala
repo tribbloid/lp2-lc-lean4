@@ -6,7 +6,7 @@ object Conjecture {
 
   type Member[-S, +U] = { type Type >: S <: U }
 
-  type Callable[-A, +R] = DepFn[A] { def apply(p: A): R }
+  type Callable[-A, +R] = DepFn[A] & (A => R)
 
   object Subtyping {
 
@@ -52,6 +52,7 @@ object Conjecture {
       summon[A =:= B]
     }
 
+    // TODO: D_<> doesn't have type constructor, so this feature is strictly forbidden
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
     def fn[S, T <: S, D[_ <: S], other[X <: T] >: D[X]] =
       implicitly[(DepFn[S] { def apply(p: S): D[p.type] }) <:< (DepFn[T] { def apply(p: T): other[p.type] })]
@@ -78,8 +79,7 @@ object Conjecture {
       }
 
     /* The primitive must produce its declared result for every literal input */
-    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]):
-        DepFn[TLit] { def apply(p: TLit): D[p.type] } =
+    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]): DepFn[TLit] { def apply(p: TLit): D[p.type] } =
       fn[TLit, D](op)
 
     /* A type alias fixes both member bounds to T */
@@ -92,7 +92,10 @@ object Conjecture {
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure[S, D[_ <: S], R](p: S, f: DepFn[S] { def apply(x: S): D[x.type] })(using inst: D[p.type] =:= R): R =
+    def pure[S, D[_ <: S], R](p: S, f: DepFn[S] { def apply(x: S): D[x.type] })(
+        using
+        inst: D[p.type] =:= R
+    ): R =
       inst(f(p))
 
     /* Evaluate a once. Widen the dependent result under A so only R escapes the local scope. */

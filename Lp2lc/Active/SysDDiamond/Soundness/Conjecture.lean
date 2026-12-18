@@ -16,9 +16,9 @@ namespace Lp2lc.Active.SysDDiamond
 
 mutual
 
-/-- `Sub Γ S T` means that a value of type `S` can be used at type `T` in context `Γ`.
-Scala's `summon` asks the compiler for evidence of subtyping.
-`def evidence[T, S <: T] = summon[S <:< T]` -/
+/- following rules are explained in the companion "Conjecture.scala" -/
+
+/-- `Sub Γ S T` means that a value of type `S` can be used at type `T` in context `Γ`.-/
 inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ n) → Prop where
   | refl : Sub Γ T T
   | trans (left : Sub Γ S T) (right : Sub Γ T U) : Sub Γ S U
@@ -35,9 +35,14 @@ inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ 
   | orElim (left : Sub Γ S U) (right : Sub Γ T U) : Sub Γ (.TOr S T) U
 
   | member (lo : Sub Γ T S) (hi : Sub Γ A B) : Sub Γ (.TOnlyMember S A) (.TOnlyMember T B)
-  | tighten {L₁ L₂ U₁ U₂ : Typ n} : Sub Γ (.TAnd (.TOnlyMember L₁ U₁) (.TOnlyMember L₂ U₂))
-      (.TOnlyMember (.TOr L₁ L₂) (.TAnd U₁ U₂))
+  | tighten {L₁ L₂ U₁ U₂ : Typ n} :
+      Sub Γ (.TAnd (.TOnlyMember L₁ U₁) (.TOnlyMember L₂ U₂)) (.TOnlyMember (.TOr L₁ L₂) (.TAnd U₁ U₂))
 
+/-
+ TODO: rename:
+ S -> S1, T -> S2,
+ D -> D1, other -> D2
+-/
   | fn {other : Binder n .typ} (domain : Sub Γ T S)
       (codomain : Sub (Γ.extend T) (D.apply .only) (other.apply .only)) :
       Sub Γ (.TFn S D) (.TFn T other)
