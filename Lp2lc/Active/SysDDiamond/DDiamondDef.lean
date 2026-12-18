@@ -60,6 +60,8 @@ namespace Pre
 
 mutual
 
+-- TODO: this name is accurate, binder only contains the variable, not binded body.
+--  actual name should be "Binded", this rename affects all definitions depending on it
 /-- A single lexical binder for functions and dependent result types. -/
 inductive Binder : (P : Parameters) → (l : Label) → UAST where
 | private body {P l} (body : (carrier : P.Next.TRef) → AST P.Next l) : Binder P l
