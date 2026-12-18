@@ -14,8 +14,6 @@ abbrev Binded (n : Nat := 0) (l : Label) :=
 abbrev Val (n : Nat := 0) := AST n .val
 abbrev Pure (n : Nat := 0) := AST n .pure
 abbrev Trm (n : Nat := 0) := AST n .trm
-
-/-- Expose the universe hidden by UAST to Iris's pointwise COFE instance. -/
 abbrev Typ (n : Nat := 0) : Type 2 := AST n .typ
 
 namespace Val

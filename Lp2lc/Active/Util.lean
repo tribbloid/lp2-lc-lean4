@@ -3,7 +3,7 @@ import «Lp2lc».Active.NatBindings
 
 namespace Lp2lc.Active.Util
 
-
+/-- Keep the AST universe reducible so instance search can match domains of type `Type 2`. -/
 abbrev UAST := Type 2
 
 /-- Indexed syntax together with its lexical context and recursively captured bindings. -/
