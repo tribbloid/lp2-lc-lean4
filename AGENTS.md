@@ -37,6 +37,9 @@ assessment.
 - Inspect existing abstractions and reuse them directly when they express the required semantics. Before adding a new
       abstraction, identify a concrete property or behavior that existing abstractions cannot express or enforce.
       Inline aliases and wrappers that merely restate an existing abstraction, even if used more than once.
+- Define fixed dependencies before the declarations that use them. Group only mutually dependent declarations
+      in a `mutual` block. Turn a dependency into a variable or parameter only when the design requires it to vary,
+      never just to work around declaration order or split a recursive group.
 - Keep examples faithful to the original definition's generality, case names, type indices, and dependencies.
       Verify that the example actually relies on the property it illustrates. If removing that property leaves the
       example valid, revise it. Compilation and variance checks alone do not establish semantic correspondence.
@@ -55,6 +58,8 @@ assessment.
 ### Don't
 
 - DO NOT ask questions like "what to do next".
+- DO NOT shadow an in-scope variable with a parameter, local binding, or pattern variable. End the earlier scope
+      before reusing the name, or choose a distinct name.
 - DO NOT repeat code! Avoid duplicated implementation and names; import namespaces/packages used multiple times.
 - DO NOT change Lake/build config or toolchain files (`lakefile.lean`, `lake-manifest.json`, `lean-toolchain`) unless
       asked to.
