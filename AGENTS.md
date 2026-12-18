@@ -88,7 +88,9 @@ Tests/AGENTS.md are not exhaustive.
     - Use binder/parameter style if applicable instead of arrow style.
     - Name all arguments.
 - Multiple functions with the same namespace prefix should be grouped into as few explicit namespace blocks as possible.
-- If multiple functions in a namespace block can be shortened with shared section variables, they should be.
+- Use shared section variables when they shorten multiple declarations. Enclose each `variable` declaration
+      in the smallest explicit `section` … `end` block that covers its uses. Close the section before unrelated
+      declarations or before reusing a variable name, even if Lean accepts the shadowing.
 - Shorten function calls with dot notation when possible.
 - Inline trivial functions or wrappers that are used only once.
 - Every implicit coercion must wrap an explicit conversion method callable with dot notation and no explicit arguments
