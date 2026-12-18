@@ -8,27 +8,38 @@ namespace Trm
 
 variable {n}
 
-private def lambda (input : Typ n) (body : (x : IndexEncoding.SerialProxy (n + 1)) → Trm (n + 1)) : Trm n :=
-  .pure (.val (.fn input (.mk body)))
+private def lambda (input : Typ n) (output : Typ (n + 1))
+    (body : (x : IndexEncoding.SerialProxy (n + 1)) → Trm (n + 1)) : Trm n :=
+  .pure (.val (.fn input (.mk (λ _ => output)) (.mk body)))
+
+private def curried (input : Typ n) (parameter : Typ (n + 1)) (result : Typ (n + 2))
+    (body : (x : IndexEncoding.SerialProxy (n + 1)) → (y : IndexEncoding.SerialProxy (n + 2)) → Trm (n + 2)) : Trm n :=
+  lambda input (Typ.arrow parameter result) (λ x => lambda parameter result (body x))
 
 private def outerRef (x : IndexEncoding.SerialProxy n) : Lp2lc.Active.SysDDiamond.Pure (n + 1) :=
   .ref (P' := { B := String, I := .Serial, index := ⟨n⟩ }) x (.lower .same)
 
-private def identityFn (input : Typ n) : Trm n :=
-  lambda input (λ x => .pure (.ref x .same))
+private def identityFn (typ : {depth : Nat} → Typ depth) : Trm n :=
+  lambda typ typ (λ x => .pure (.ref x .same))
 
-/-- Encode a result annotation with an identity function at the annotated type. -/
-private def ascribed (term : Trm n) (typ : Typ n) : Trm n :=
-  .apply (identityFn typ) term
+/-- The innermost parameter's `x.Type` in a serial result annotation. -/
+private def selected : Typ (n + 1) := .TOnlySelection (.ref (IndexEncoding.SerialProxy.only) .same)
+
+/-- With `x` in slot one and a second parameter in scope, `(y: x.Type) => y` still refers to `x`. -/
+private def capturedIdentity : Typ 2 × Trm 2 :=
+  let input : Typ 2 := .TOnlySelection (outerRef .only)
+  let output : Typ 3 := .TOnlySelection
+    (.ref (P' := { B := String, I := .Serial, index := ⟨1⟩ }) .only (.lower (.lower .same)))
+  (Typ.arrow input output, lambda input output (λ y => .pure (.ref y .same)))
 
 def primitiveIdFn : Trm := Val.idFn.asTrm
 
 def primitiveIdFnOnFalse : Trm := .apply primitiveIdFn vFalse.asTrm
 
 def get1st : Trm :=
-  lambda .TLit (λ first => lambda .TLit (λ _ => .pure (outerRef first)))
+  curried .TLit .TLit .TLit (λ first _ => .pure (outerRef first))
 
-def get2nd : Trm := lambda .TLit (λ _ => identityFn .TLit)
+def get2nd : Trm := curried .TLit .TLit .TLit (λ _ y => .pure (.ref y .same))
 
 def get1stOnFalse : Trm := .apply get1st vFalse.asTrm
 
@@ -36,7 +47,7 @@ def get1stOnTuple : Trm := .apply get1stOnFalse vTrue.asTrm
 
 def get2ndOnTuple : Trm := .apply (.apply get2nd vFalse.asTrm) vTrue.asTrm
 
-def primitiveTrueFn : Trm := lambda .TLit (λ _ => .pure (.val (.lit bTrue)))
+def primitiveTrueFn : Trm := lambda .TLit .TLit (λ _ => .pure (.val (.lit bTrue)))
 
 def primitiveTrueFnOnFalse : Trm := .apply primitiveTrueFn vFalse.asTrm
 
@@ -90,28 +101,27 @@ def selectedFnId : Trm := identityFn Typ.InDSub.selectedFn
 def selectedFnApplication : Trm := .apply (.apply selectedFnId primitiveIdFn) vTrue.asTrm
 
 def dependentId : Trm :=
-  lambda Typ.InDSub.abstractMember (λ x => identityFn (.TOnlySelection (.ref x .same)))
+  curried Typ.InDSub.abstractMember selected (.TOnlySelection (outerRef .only)) (λ _ y => .pure (.ref y .same))
 
 def dependentApplication : Trm := .apply (.apply dependentId boolType) vFalse.asTrm
 
 def dependentType : Trm :=
-  lambda Typ.InDSub.abstractMember (λ x => .pure (.val (.onlyTypeDef (.TOnlySelection (.ref x .same)))))
+  lambda Typ.InDSub.abstractMember (.TOnlyMember selected selected)
+    (λ x => .pure (.val (.onlyTypeDef (.TOnlySelection (.ref x .same)))))
 
 def dependentTypeApplication : Trm := .apply dependentType boolType
 
 def dependentFnTypeApplication : Trm := .apply dependentType fnType
 
 def capturedId : Trm :=
-  lambda Typ.InDSub.abstractMember (λ x =>
-    lambda Typ.InDSub.abstractMember (λ _ => identityFn (.TOnlySelection (outerRef x))))
+  curried Typ.InDSub.abstractMember Typ.InDSub.abstractMember capturedIdentity.1 (λ _ _ => capturedIdentity.2)
 
 def capturedApplication : Trm := .apply (.apply (.apply capturedId boolType) fnType) vFalse.asTrm
 
 def capturedFnApplication : Trm := .apply (.apply (.apply capturedId fnType) boolType) primitiveIdFn
 
 def boundedDependentId : Trm :=
-  lambda Typ.InDSub.boundedMember (λ x =>
-    lambda (.TOnlySelection (.ref x .same)) (λ value => ascribed (.pure (.ref value .same)) .TLit))
+  curried Typ.InDSub.boundedMember selected .TLit (λ _ value => .pure (.ref value .same))
 
 def boundedDependentApplication : Trm := .apply (.apply boundedDependentId boolType) vTrue.asTrm
 
@@ -135,58 +145,55 @@ namespace InSysDDiamond
 
 open Typ.InSysDDiamond
 
-private def callWith (callee : Typ) (parameter : Typ 1) (argument : (arg : Trm 2) → Trm 2 := id) : Trm :=
-  lambda callee (λ f =>
-    lambda parameter (λ x => .apply (.pure (outerRef f)) (argument (.pure (.ref x .same)))))
+private def callWith (callee : Typ) (parameter : Typ 1) (result : Typ 2)
+    (argument : (arg : Trm 2) → Trm 2 := id) : Trm :=
+  curried callee parameter result (λ f x => .apply (.pure (outerRef f)) (argument (.pure (.ref x .same))))
 
-def applyAndLeft : Trm := callWith fnAnd .TLit
+def applyAndLeft : Trm := callWith fnAnd .TLit b1
 
-def applyAndRight : Trm := callWith fnAnd Typ.idFn
+def applyAndRight : Trm := callWith fnAnd Typ.idFn b2
 
-def applyAndBoth : Trm := callWith fnAnd aAnd
+def applyAndBoth : Trm := callWith fnAnd aAnd (.TAnd b1 b2)
 
-def applyOrBoth : Trm := callWith fnOr aAnd
+def applyOrBoth : Trm := callWith fnOr aAnd (.TOr b1 b2)
 
-def applyDepAnd : Trm := callWith depAnd mAnd
+def applyDepAnd : Trm := callWith depAnd mAnd (.TAnd selected b2)
 
-def applyDepOr : Trm := callWith depOr mAnd
+def applyDepOr : Trm := callWith depOr mAnd (.TOr selected b2)
 
 def bottomMeet : Trm := identityFn (.TAnd .TBot m1)
 
-private def callComputed (callee : Typ) (produced : Typ 2) : Trm :=
-  callWith callee (Typ.arrow .TLit produced) (λ make => .apply make (.pure (.val (.lit bFalse))))
+private def callComputed (callee : Typ) (produced result : Typ 2) : Trm :=
+  callWith callee (Typ.arrow .TLit produced) result (λ make => .apply make (.pure (.val (.lit bFalse))))
 
-def avoidCovariant : Trm := callComputed depCov m1
+def avoidCovariant : Trm := callComputed depCov m1 b1
 
-def avoidContravariant : Trm := callComputed depContra m1
+def avoidContravariant : Trm := callComputed depContra m1 Typ.idFn
 
-def avoidInvariant : Trm := callComputed depInv m1
+def avoidInvariant : Trm := callComputed depInv m1 m1
 
-def avoidInvertedMember : Trm := callComputed depContraInv m1
+def avoidInvertedMember : Trm := callComputed depContraInv m1 (Typ.arrow .TBot .TLit)
 
-def avoidCorrelated : Trm := callComputed depSelf m1
+def avoidCorrelated : Trm := callComputed depSelf m1 (Typ.arrow .TLit b1)
 
-def avoidIntersected : Trm := callComputed depSelf mAnd
+def avoidIntersected : Trm := callComputed depSelf mAnd wideMeetResult
 
-def avoidUnion : Trm := callComputed depSelf mOr
+def avoidUnion : Trm := callComputed depSelf mOr (Typ.arrow aAnd (.TOr b1 b2))
 
-def strictBottom : Trm := callComputed Typ.idFn .TBot
+def strictBottom : Trm := callComputed Typ.idFn .TBot .TBot
 
-def pureReference : Trm := callWith depCov m1
+def pureReference : Trm := callWith depCov m1 selected
 
 private def selectMember (member : Typ) (lower : Typ 1) (upper : Typ 2) : Trm :=
-  lambda member (λ x =>
-    lambda lower (λ value =>
-      ascribed (.apply (identityFn (.TOnlySelection (outerRef x))) (.pure (.ref value .same))) upper))
+  curried member lower upper (λ _ value => .apply capturedIdentity.2 (.pure (.ref value .same)))
 
 def selectAnd : Trm := selectMember mAnd aOr (.TAnd b1 b2)
 
 def selectOr : Trm := selectMember mOr aAnd (.TOr b1 b2)
 
 private def composeMember (member : Typ) (upper : Typ 3) : Trm :=
-  lambda member (λ x =>
-    lambda (.TOnlyMember .TBot (.TOnlySelection (.ref x .same))) (λ y =>
-      lambda (.TOnlySelection (.ref y .same)) (λ value => ascribed (.pure (.ref value .same)) upper)))
+  curried member (.TOnlyMember .TBot selected) (Typ.arrow selected upper)
+    (λ _ _ => lambda selected upper (λ value => .pure (.ref value .same)))
 
 def composeAnd : Trm := composeMember mAnd (.TAnd b1 b2)
 
@@ -198,28 +205,27 @@ def badTypeDef : Trm n := .pure (.val (.onlyTypeDef badMember))
 
 def badUnionParam : Trm := identityFn (.TOr badMember .TLit)
 
-def conflictingCall : Trm := callWith conflictingFns .TLit
+def conflictingCall : Trm := callWith conflictingFns .TLit badMember
 
-def bottomBadBounds : Trm := lambda .TBot (λ _ => badTypeDef)
+def bottomBadBounds : Trm := lambda .TBot (.TOnlyMember badMember badMember) (λ _ => badTypeDef)
 
-def meetBadBounds : Trm := lambda mAnd (λ _ => badTypeDef)
+def meetBadBounds : Trm := lambda mAnd (.TOnlyMember badMember badMember) (λ _ => badTypeDef)
 
 def badMemberNarrowing : Trm :=
-  lambda nestedBoolType (λ _ =>
-    lambda dependentOverload (λ f => .apply (.pure (.ref f .same)) (.pure (.val (.lit bFalse)))))
+  curried nestedBoolType dependentOverload .TLit (λ _ f => .apply (.pure (.ref f .same)) (.pure (.val (.lit bFalse))))
 
 namespace Malformed
 
-def applyAndToUnion : Trm := callWith fnAnd aOr
+def applyAndToUnion : Trm := callWith fnAnd aOr (.TAnd b1 b2)
 
-def applyOrToLeft : Trm := callWith fnOr .TLit
+def applyOrToLeft : Trm := callWith fnOr .TLit (.TOr b1 b2)
 
 def inhabitBadParam : Trm := .apply badParam InDSub.boolType
 
-def bottomUnboundRef : Trm := lambda .TBot (λ _ => .pure (outerRef .only))
+def bottomUnboundRef : Trm := lambda .TBot .TBot (λ _ => .pure (outerRef .only))
 
 def bottomIllTypedApp : Trm :=
-  lambda .TBot (λ _ => .apply (.pure (.val (.lit bFalse))) (.pure (.val (.lit bTrue))))
+  lambda .TBot .TLit (λ _ => .apply (.pure (.val (.lit bFalse))) (.pure (.val (.lit bTrue))))
 
 end Malformed
 

@@ -70,7 +70,7 @@ theorem compat_lit (b : String) : SemPure (n := n) Γ (.val (.lit b)) .TLit := b
 
 theorem compat_fn {body : Binder n .trm}
     (h : SemTyped (Γ.extend S) (body.apply .only) (out.apply .only)) :
-    SemPure Γ (.val (.fn S body)) (.TFn S out) := by sorry
+    SemPure Γ (.val (.fn S out body)) (.TFn S out) := by sorry
 
 theorem compat_fnPrimitive {op : String → Val n} (h : PrimitiveSound Γ out op) :
     SemPure Γ (.val (.fnPrimitive out op)) (.TFn .TLit out) := by sorry

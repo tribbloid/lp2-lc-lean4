@@ -85,7 +85,8 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | lit {P} (repr : P.B) : AST P .val
 
 | TFn {P} (tIn : AST P .typ) (tOut : Binder P .typ) : AST P .typ
-| fn {P} (tIn : AST P .typ) (body : Binder P .trm) : AST P .val
+/-- `def keep(x: { type Type }): x.Type => x.Type = y => y` -/
+| fn {P} (tIn : AST P .typ) (tOut : Binder P .typ) (body : Binder P .trm) : AST P .val
 | fnPrimitive {P} (tOut : Binder P .typ) (op : (repr : P.B) → AST P .val) : AST P .val
 
 /-- `{ type Type >: L <: U }` -/

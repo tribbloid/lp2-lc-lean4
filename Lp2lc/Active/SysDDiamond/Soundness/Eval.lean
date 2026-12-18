@@ -27,7 +27,7 @@ def eval {n} (ρ : ExeBindings) (e : Trm n) : RecOpt ExeVal := λ fuel =>
 /-- Invoke a closure using the caller's remaining depth for its body. -/
 def applyVal (vf va : ExeVal) : RecOpt ExeVal := λ fuel =>
   match vf.value, va.value with
-  | .fn _ body, _ => eval (vf.captured.set (vf.n + 1) va) (body.apply .only) fuel
+  | .fn _ _ body, _ => eval (vf.captured.set (vf.n + 1) va) (body.apply .only) fuel
   | .fnPrimitive _ op, .lit b => .yield (some ⟨vf.n, op b, vf.captured⟩)
   | _, _ => .yield none
 

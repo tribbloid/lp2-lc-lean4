@@ -56,8 +56,9 @@ inductive PureTyped : {n : Nat} → (Γ : Ctx) → (path : Pure n) → (typ : Ty
   | var (h : Γ.HasVar p T) : PureTyped Γ p T
   | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
 
-  | fn {body : Binder n .trm} (h : Typed (Γ.extend S) (body.apply .only) (D.apply .only)) :
-      PureTyped Γ (.val (.fn S body)) (.TFn S D)
+  | fn {body : Binder n .trm}
+      (h : Typed (Γ.extend S) (body.apply .only) (D.apply .only)) :
+      PureTyped Γ (.val (.fn S D body)) (.TFn S D)
   | fnPrimitive {op : (repr : String) → Val n} (h : PrimitiveSound Γ D op) :
       PureTyped Γ (.val (.fnPrimitive D op)) (.TFn .TLit D)
 

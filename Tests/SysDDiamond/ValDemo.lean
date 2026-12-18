@@ -15,7 +15,7 @@ def vTrue : Val := .lit bTrue
 namespace Val
 
 def idFn : Val :=
-  .fn .TLit (.mk (λ x => .pure (.ref x .same)))
+  .fn .TLit (.mk (λ _ => .TLit)) (.mk (λ x => .pure (.ref x .same)))
 
 end Val
 

@@ -48,7 +48,7 @@ def semValF (rec : SemValFn) : SemValFn := λ ρ T =>
       | _ => iprop(False)
     | .TFn input (bind output) =>
       match v.value with
-      | .fn _ _
+      | .fn _ _ _
       | .fnPrimitive _ _ =>
         let next := congrArg Parameters.Next serial
         let result := output ((congrArg Parameters.TRef next).mpr .only)
