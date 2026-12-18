@@ -14,44 +14,7 @@ step to remove that guard.
 
 namespace Lp2lc.Active.SysDDiamond
 
-namespace Pre
-
-/- Keep depth and context as indices so nested derivations can extend both under a binder. -/
-set_option inductive.autoPromoteIndices false
-
-variable (Sub : {n : Nat} → (Γ : Ctx) → (S T : Typ n) → Prop)
-
-/-- `PureTyped Γ p T` reads a stable path's type. An ordinary function contributes only
-its declared signature here, even as a call argument. `Typed.pure` checks the body.
-`def keep(p: { type Type })(x: p.Type): p.Type = x` -/
-inductive PureTyped : {n : Nat} → (Γ : Ctx) → (path : Pure n) → (typ : Typ n) → Prop where
-  | var (h : Γ.HasVar p T) : PureTyped Γ p T
-  | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
-
-  | fn : PureTyped Γ (.val (.fn S D body)) (.TFn S D)
-  | fnPrimitive {op : (repr : String) → Val n} (h : PrimitiveSound Γ D op) :
-      PureTyped Γ (.val (.fnPrimitive D op)) (.TFn .TLit D)
-
-  | onlyTypeDef : PureTyped Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T)
-
-  | sub (h : PureTyped Γ p S) (sub : Sub Γ S T) : PureTyped Γ p T
-
-variable (Typed : {n : Nat} → (Γ : Ctx) → (e : Trm n) → (T : Typ n) → Prop)
-
-/-- `Call Γ F a R` assigns result type `R` to a call on a callee of type `F` with argument `a`.
-`def call[A, R](f: A => R, a: A): R = f(a)` -/
-inductive Call : {n : Nat} → (Γ : Ctx) → (callee : Typ n) → (arg : Trm n) → (result : Typ n) → Prop where
-  | pure (arg : Typed Γ (.pure p) S) (inst : Instantiates D p R) : Call Γ (.TFn S D) (.pure p) R
-  | avoid {wide : Typ (n + 1)} (arg : Typed Γ a A) (domain : Sub Γ A S)
-      (avoid : Sub (Γ.extend A) (D.apply .only) wide) (fresh : Weakens R wide) :
-      Call Γ (.TFn S D) a R
-
-  | sub (sub : Sub Γ F G) (call : Call Γ G a R) : Call Γ F a R
-
-  | and (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TAnd F G) a (.TAnd S T)
-  | or (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TOr F G) a (.TOr S T)
-
-end Pre
+mutual
 
 /-- `Sub Γ S T` means that a value of type `S` can be used at type `T` in context `Γ`. -/
 inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ n) → Prop where
@@ -82,10 +45,40 @@ inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ 
       (codomain : Sub (Γ.extend T) (D.apply .only) (other.apply .only)) :
       Sub Γ (.TFn S D) (.TFn T other)
 
-  | selLower (h : Pre.PureTyped @Sub Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
-  | selUpper (h : Pre.PureTyped @Sub Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
+  | selLower (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
+  | selUpper (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
 
-abbrev PureTyped := @Pre.PureTyped @Sub
+/-- `PureTyped Γ p T` reads a stable path's type. An ordinary function contributes only
+its declared signature here, even as a call argument. `Typed.pure` checks the body.
+`def keep(p: { type Type })(x: p.Type): p.Type = x` -/
+inductive PureTyped : {n : Nat} → (Γ : Ctx) → (path : Pure n) → (typ : Typ n) → Prop where
+  | var (h : Γ.HasVar p T) : PureTyped Γ p T
+  | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
+
+  | fn : PureTyped Γ (.val (.fn S D body)) (.TFn S D)
+  | fnPrimitive {op : (repr : String) → Val n} (h : PrimitiveSound Γ D op) :
+      PureTyped Γ (.val (.fnPrimitive D op)) (.TFn .TLit D)
+
+  | onlyTypeDef : PureTyped Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T)
+
+  | sub (h : PureTyped Γ p S) (sub : Sub Γ S T) : PureTyped Γ p T
+
+end
+
+mutual
+
+/-- `Call Γ F a R` assigns result type `R` to a call on a callee of type `F` with argument `a`.
+`def call[A, R](f: A => R, a: A): R = f(a)` -/
+inductive Call : {n : Nat} → (Γ : Ctx) → (callee : Typ n) → (arg : Trm n) → (result : Typ n) → Prop where
+  | pure (arg : Typed Γ (.pure p) S) (inst : Instantiates D p R) : Call Γ (.TFn S D) (.pure p) R
+  | avoid {wide : Typ (n + 1)} (arg : Typed Γ a A) (domain : Sub Γ A S)
+      (avoid : Sub (Γ.extend A) (D.apply .only) wide) (fresh : Weakens R wide) :
+      Call Γ (.TFn S D) a R
+
+  | sub (sub : Sub Γ F G) (call : Call Γ G a R) : Call Γ F a R
+
+  | and (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TAnd F G) a (.TAnd S T)
+  | or (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TOr F G) a (.TOr S T)
 
 /-- `Typed Γ e T` derives type `T` for a term `e` in context `Γ`.
 `val result: Int = ((x: Int) => x)(42)` -/
@@ -94,12 +87,12 @@ inductive Typed : {n : Nat} → (Γ : Ctx) → (term : Trm n) → (typ : Typ n) 
       (check : ∀ {S D body} (_isFn : p = .val (.fn S D body)),
         Typed (Γ.extend S) (body.apply .only) (D.apply .only)) :
       Typed Γ (.pure p) T
-  | apply (fn : Typed Γ e F) (call : Pre.Call @Sub @Typed Γ F a R) : Typed Γ (.apply e a) R
+  | apply (fn : Typed Γ e F) (call : Call Γ F a R) : Typed Γ (.apply e a) R
 
   | skip (h : Typed Γ e (.TLater T)) : Typed Γ (.skip e) T
   | sub (h : Typed Γ e S) (sub : Sub Γ S T) : Typed Γ e T
 
-abbrev Call := @Pre.Call @Sub @Typed
+end
 
 variable {n : Nat} {Γ : Ctx} {S T : Typ n} {e : Trm n}
 
