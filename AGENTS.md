@@ -36,7 +36,10 @@ assessment.
 
 - Inspect existing abstractions and reuse them directly when they express the required semantics. Before adding a new
       abstraction, identify a concrete property or behavior that existing abstractions cannot express or enforce.
-      Inline aliases and wrappers that merely restate an existing abstraction, even if used more than once.
+- Always inline trivial abbreviations, aliases, and wrappers, regardless of how often they are used.
+      A declaration that merely renames an existing abstraction or forwards its arguments unchanged is trivial.
+      If inlining breaks inference, fix the underlying cause (such as reducibility) and verify the direct use.
+      Remove any annotations or instances made redundant by the fix.
 - Define fixed dependencies before the declarations that use them. Group only mutually dependent declarations
       in a `mutual` block. Turn a dependency into a variable or parameter only when the design requires it to vary,
       never just to work around declaration order or split a recursive group.
@@ -97,7 +100,7 @@ Tests/AGENTS.md are not exhaustive.
       in the smallest explicit `section` … `end` block that covers its uses. Close the section before unrelated
       declarations or before reusing a variable name, even if Lean accepts the shadowing.
 - Shorten function calls with dot notation when possible.
-- Inline trivial functions or wrappers that are used only once.
+- Inline trivial functions that are used only once.
 - Every implicit coercion must wrap an explicit conversion method callable with dot notation and no explicit arguments
       beyond the receiver.
 - If an implicit coercion fails, including failure to infer a type or index parameter, use its explicit conversion
