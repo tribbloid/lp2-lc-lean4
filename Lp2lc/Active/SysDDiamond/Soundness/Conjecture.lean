@@ -36,14 +36,9 @@ inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ 
   | tighten {L₁ L₂ U₁ U₂ : Typ n} :
       Sub Γ (.TAnd (.TOnlyMember L₁ U₁) (.TOnlyMember L₂ U₂)) (.TOnlyMember (.TOr L₁ L₂) (.TAnd U₁ U₂))
 
-/-
- TODO: rename:
- S -> S1, T -> S2,
- D -> D1, other -> D2
--/
-  | fn {other : Binder n .typ} (domain : Sub Γ T S)
-      (codomain : Sub (Γ.extend T) (D.apply .only) (other.apply .only)) :
-      Sub Γ (.TFn S D) (.TFn T other)
+  | fn {D₁ D₂ : Binder n .typ} (domain : Sub Γ S₂ S₁)
+      (codomain : Sub (Γ.extend S₂) (D₁.apply .only) (D₂.apply .only)) :
+      Sub Γ (.TFn S₁ D₁) (.TFn S₂ D₂)
 
   | selLower (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
   | selUpper (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
