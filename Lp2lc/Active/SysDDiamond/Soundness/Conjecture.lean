@@ -16,17 +16,49 @@ namespace Lp2lc.Active.SysDDiamond
 
 namespace Pre
 
-/- Pass the judgments defined later as parameters. `Typed` ties them together below.
-Keep depth and context as indices so nested derivations can extend both under a binder. -/
+/- Keep depth and context as indices so nested derivations can extend both under a binder. -/
 set_option inductive.autoPromoteIndices false
 
-section
+/- Subtyping needs only the signature of an ordinary function. Term typing and calls
+use the same path rules with the actual body check. -/
+variable (Sub : {n : Nat} → (Γ : Ctx) → (S T : Typ n) → Prop)
+  (Check : {n : Nat} → (Γ : Ctx) → (e : Trm n) → (T : Typ n) → Prop)
 
-variable (PureTyped : {n : Nat} → (Γ : Ctx) → (p : Pure n) → (T : Typ n) → Prop)
+/-- `PureTyped Γ p T` types a stable expression `p` that can also occur in a type selection.
+`def keep(p: { type Type })(x: p.Type): p.Type = x` -/
+inductive PureTyped : {n : Nat} → (Γ : Ctx) → (path : Pure n) → (typ : Typ n) → Prop where
+  | var (h : Γ.HasVar p T) : PureTyped Γ p T
+  | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
 
-/- following rules are explained in the companion "Conjecture.scala" -/
+  | fn {body : SysDDiamond.Binder n .trm}
+      (h : Check (Γ.extend S) (body.apply .only) (D.apply .only)) :
+      PureTyped Γ (.val (.fn S D body)) (.TFn S D)
+  | fnPrimitive {op : (repr : String) → Val n} (h : PrimitiveSound Γ D op) :
+      PureTyped Γ (.val (.fnPrimitive D op)) (.TFn .TLit D)
 
-/-- `Sub Γ S T` means that a value of type `S` can be used at type `T` in context `Γ`.-/
+  | onlyTypeDef : PureTyped Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T)
+
+  | sub (h : PureTyped Γ p S) (sub : Sub Γ S T) : PureTyped Γ p T
+
+/-- `Call Γ F a R` assigns result type `R` to a call on a callee of type `F` with argument `a`.
+`def call[A, R](f: A => R, a: A): R = f(a)` -/
+inductive Call : {n : Nat} → (Γ : Ctx) → (callee : Typ n) → (arg : Trm n) → (result : Typ n) → Prop where
+  | pure (arg : PureTyped @Sub @Check Γ p S) (inst : Instantiates D p R) : Call Γ (.TFn S D) (.pure p) R
+  | avoid {wide : Typ (n + 1)} (arg : Check Γ a A) (domain : Sub Γ A S)
+      (avoid : Sub (Γ.extend A) (D.apply .only) wide) (fresh : Weakens R wide) :
+      Call Γ (.TFn S D) a R
+
+  | sub (sub : Sub Γ F G) (call : Call Γ G a R) : Call Γ F a R
+
+  | and (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TAnd F G) a (.TAnd S T)
+  | or (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TOr F G) a (.TOr S T)
+
+end Pre
+
+/-- A function signature imposes no body premise during selection. -/
+private def deferBody {n} (_Γ : Ctx) (_body : Trm n) (_result : Typ n) : Prop := True
+
+/-- `Sub Γ S T` means that a value of type `S` can be used at type `T` in context `Γ`. -/
 inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ n) → Prop where
   | refl : Sub Γ T T
   | trans (left : Sub Γ S T) (right : Sub Γ T U) : Sub Γ S U
@@ -51,61 +83,24 @@ inductive Sub : {n : Nat} → (Γ : Ctx) → (source : Typ n) → (target : Typ 
  S -> S1, T -> S2,
  D -> D1, other -> D2
 -/
-  | fn {other : SysDDiamond.Binder n .typ} (domain : Sub Γ T S)
+  | fn {other : Binder n .typ} (domain : Sub Γ T S)
       (codomain : Sub (Γ.extend T) (D.apply .only) (other.apply .only)) :
       Sub Γ (.TFn S D) (.TFn T other)
 
-  | selLower (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
-  | selUpper (h : PureTyped Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
-
-end
-
-variable (Typed : {n : Nat} → (Γ : Ctx) → (e : Trm n) → (T : Typ n) → Prop)
-
-/-- `PureTyped Γ p T` types a stable expression `p` that can also occur in a type selection.
-`def keep(p: { type Type })(x: p.Type): p.Type = x` -/
-inductive PureTyped : {n : Nat} → (Γ : Ctx) → (path : Pure n) → (typ : Typ n) → Prop where
-  | var (h : Γ.HasVar p T) : PureTyped Γ p T
-  | lit (b : String) : PureTyped Γ (.val (.lit b)) .TLit
-
-  | fn {body : SysDDiamond.Binder n .trm}
-      (h : Typed (Γ.extend S) (body.apply .only) (D.apply .only)) :
-      PureTyped Γ (.val (.fn S D body)) (.TFn S D)
-  | fnPrimitive {op : (repr : String) → Val n} (h : PrimitiveSound Γ D op) :
-      PureTyped Γ (.val (.fnPrimitive D op)) (.TFn .TLit D)
-
-  | onlyTypeDef : PureTyped Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T)
-
-  | sub (h : PureTyped Γ p S) (sub : Sub @PureTyped Γ S T) : PureTyped Γ p T
-
-/-- `Call Γ F a R` assigns result type `R` to a call on a callee of type `F` with argument `a`.
-`def call[A, R](f: A => R, a: A): R = f(a)` -/
-inductive Call : {n : Nat} → (Γ : Ctx) → (callee : Typ n) → (arg : Trm n) → (result : Typ n) → Prop where
-  | pure (arg : PureTyped @Typed Γ p S) (inst : Instantiates D p R) : Call Γ (.TFn S D) (.pure p) R
-  | avoid {wide : Typ (n + 1)} (arg : Typed Γ a A) (domain : Sub (@PureTyped @Typed) Γ A S)
-      (avoid : Sub (@PureTyped @Typed) (Γ.extend A) (D.apply .only) wide) (fresh : Weakens R wide) :
-      Call Γ (.TFn S D) a R
-
-  | sub (sub : Sub (@PureTyped @Typed) Γ F G) (call : Call Γ G a R) : Call Γ F a R
-
-  | and (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TAnd F G) a (.TAnd S T)
-  | or (left : Call Γ F a S) (right : Call Γ G a T) : Call Γ (.TOr F G) a (.TOr S T)
-
-end Pre
+  | selLower (h : Pre.PureTyped @Sub @deferBody Γ p (.TOnlyMember S U)) : Sub Γ S (.TOnlySelection p)
+  | selUpper (h : Pre.PureTyped @Sub @deferBody Γ p (.TOnlyMember S U)) : Sub Γ (.TOnlySelection p) (.TLater U)
 
 /-- `Typed Γ e T` derives type `T` for a term `e` in context `Γ`.
 `val result: Int = ((x: Int) => x)(42)` -/
 inductive Typed : {n : Nat} → (Γ : Ctx) → (term : Trm n) → (typ : Typ n) → Prop where
-  | pure (h : Pre.PureTyped @Typed Γ p T) : Typed Γ (.pure p) T
-  | apply (fn : Typed Γ e F) (call : Pre.Call @Typed Γ F a R) : Typed Γ (.apply e a) R
+  | pure (h : Pre.PureTyped @Sub @Typed Γ p T) : Typed Γ (.pure p) T
+  | apply (fn : Typed Γ e F) (call : Pre.Call @Sub @Typed Γ F a R) : Typed Γ (.apply e a) R
 
   | skip (h : Typed Γ e (.TLater T)) : Typed Γ (.skip e) T
-  | sub (h : Typed Γ e S) (sub : Pre.Sub (@Pre.PureTyped @Typed) Γ S T) : Typed Γ e T
+  | sub (h : Typed Γ e S) (sub : Sub Γ S T) : Typed Γ e T
 
--- Specialize all three rule families to the same term typing judgment.
-abbrev PureTyped := @Pre.PureTyped @Typed
-abbrev Sub := @Pre.Sub @PureTyped
-abbrev Call := @Pre.Call @Typed
+abbrev PureTyped := @Pre.PureTyped @Sub @Typed
+abbrev Call := @Pre.Call @Sub @Typed
 
 variable {n : Nat} {Γ : Ctx} {S T : Typ n} {e : Trm n}
 
