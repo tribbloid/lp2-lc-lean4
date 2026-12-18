@@ -147,7 +147,7 @@ private theorem inferNormalized {trm : Trm n}
         | fn input body =>
           cases hBody : infer (body.apply .only) (entries.set (n + 1) ⟨n, input, .empty⟩) fuel <;>
             (try cases ‹Option Typ›) <;> simp_all [infer.eq_3, Rec.Outcome.map, Option.map]
-          cases Option.some.inj hInfer
+          cases hInfer
           exact functionTypeNormalized _ _
         | fnPrimitive output op =>
           cases hInfer
@@ -209,7 +209,6 @@ private theorem inferFnSuccess {input : Typ n} {body : Binder n .trm}
       .yield (some output) ∧ typ = functionType input output := by
   cases hBody : infer (body.apply .only) (entries.set (n + 1) ⟨n, input, .empty⟩) fuel <;>
     (try cases ‹Option Typ›) <;> simp_all [infer.eq_3, Rec.Outcome.map, Option.map]
-  exact ⟨_, rfl, (Option.some.inj hInfer).symm⟩
 
 /-- An entry fits a type when either its hypothetical type or its captured value infers that type. -/
 private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
@@ -367,7 +366,7 @@ private theorem evalPreserves {self : Trm n} {bindings : ExeBindings} {value : E
               rcases argument with ⟨argContext, argValue, argCaptured⟩
               split at hSource <;> simp_all [entryFits, Option.map]
               exact ⟨fuel, by
-                simpa only [Option.some.inj hSource] using hasTypeSound hCheck⟩) hBody
+                simpa only [hSource] using hasTypeSound hCheck⟩) hBody
           simp only [Pre.Binder.apply, Pre.Binder.mk, resolveTypeResolve, inferNormalized hBody]
           exact ih hEval hBodyTyped
         · rename_i context expected op captured argContext repr argCaptured hFnEval hArgEval checkResult hCheck

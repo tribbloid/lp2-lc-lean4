@@ -4,6 +4,8 @@ namespace Lp2lc.Active.STLC_minimal.AST
 
 open Lp2lc.Active.Util
 
+section
+
 variable {n : Nat}
 
 namespace Monotone
@@ -25,5 +27,31 @@ theorem termInfer (trm : Trm n)
       all_goals simp_all
 
 end Monotone
+
+section
+
+variable {fuel : Nat} {typ : Typ} {entries : CompilerBindings}
+
+theorem inferApplySuccess {fn arg : Trm n}
+    (hInfer : infer (.apply fn arg) entries (fuel + 1) = .yield (some typ)) :
+    ∃ input, infer fn entries fuel = .yield (some (.TFn input typ)) ∧
+      infer arg entries fuel = .yield (some input) := by
+  simp only [infer.eq_5] at hInfer
+  repeat split at hInfer
+  all_goals simp_all [LE.le]
+
+theorem inferFnSuccess {annotation : Typ n} {body : Binder n .trm}
+    (hInfer : infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ)) :
+    let input := resolveType annotation
+    ∃ output, infer (body.apply .only)
+        (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
+      typ = .TFn input output := by
+  cases hBody : infer (body.apply .only)
+      (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel <;>
+    (try cases ‹Option Typ›) <;> simp_all [infer.eq_3, Rec.Outcome.map, Option.map]
+
+end
+
+end
 
 end Lp2lc.Active.STLC_minimal.AST

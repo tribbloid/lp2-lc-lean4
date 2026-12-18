@@ -16,26 +16,6 @@ variable {n fuel : Nat} {typ : Typ} {entries : CompilerBindings}
 private def preservesType (source target : RecOpt Typ) : Prop :=
   ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
 
-private theorem inferApplySuccess {fn arg : Trm n}
-    (hInfer : infer (.apply fn arg) entries (fuel + 1) = .yield (some typ)) :
-    ∃ input, infer fn entries fuel = .yield (some (.TFn input typ)) ∧
-      infer arg entries fuel = .yield (some input) := by
-  simp only [infer.eq_5] at hInfer
-  repeat split at hInfer
-  all_goals simp_all
-  all_goals injection hInfer; subst_vars; exact ⟨_, rfl, rfl⟩
-
-private theorem inferFnSuccess {annotation : Typ n} {body : Binder n .trm}
-    (hInfer : infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ)) :
-    let input := resolveType annotation
-    ∃ output, infer (body.apply .only)
-        (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
-      typ = .TFn input output := by
-  cases hBody : infer (body.apply .only)
-      (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel <;>
-    (try cases ‹Option Typ›) <;> simp_all [infer.eq_3, Rec.Outcome.map, Option.map]
-  exact ⟨_, rfl, (Option.some.inj hInfer).symm⟩
-
 private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
   ∃ fuel,
     (match entry with

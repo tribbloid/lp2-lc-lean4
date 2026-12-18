@@ -13,30 +13,6 @@ def safety (typ : Typ) : Prop :=
   (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
     (value.value.asTrm.infer value.captured).isDecidable (λ inferred => inferred = typ)))
 
-private theorem inferApplySuccess {fn arg : Trm n}
-    {entries : CompilerBindings} {fuel : Nat} {typ : Typ}
-    (hInfer : infer (.apply fn arg) entries (fuel + 1) = .yield (some typ)) :
-    ∃ input, infer fn entries fuel = .yield (some (.TFn input typ)) ∧
-      infer arg entries fuel = .yield (some input) := by
-  simp only [infer.eq_5] at hInfer
-  repeat split at hInfer
-  all_goals simp_all
-  all_goals injection hInfer; subst_vars; exact ⟨_, rfl, rfl⟩
-
-private theorem inferFnSuccess {annotation : Typ n} {body : Binder n .trm}
-    {entries : CompilerBindings} {fuel : Nat} {typ : Typ}
-    (hInfer : infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ)) :
-    let input := resolveType annotation
-    ∃ output, infer (body.apply .only)
-        (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
-      typ = .TFn input output := by
-  simp only [infer.eq_3, Rec.Outcome.map] at hInfer
-  repeat split at hInfer
-  all_goals simp_all
-  all_goals cases ‹Option Typ› <;> simp only [Option.map] at hInfer
-  all_goals try cases hInfer
-  all_goals exact ⟨_, rfl, rfl⟩
-
 private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
   match entry with
   | none => False

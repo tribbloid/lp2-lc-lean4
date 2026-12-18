@@ -114,10 +114,10 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
         cases value with
         | lit repr =>
           cases ty <;> simp only [infer, semType, check, Rec.Outcome.getOrElse, Rec.Outcome.yield.injEq,
-            Option.some.injEq (α := Typ), reduceCtorEq]
+            Option.some.injEq, reduceCtorEq]
         | fnPrimitive tOut op =>
           simp only [infer, semType, check, Rec.Outcome.getOrElse, Rec.Outcome.yield.injEq,
-            Option.some.injEq (α := Typ), eq_comm]
+            Option.some.injEq, eq_comm]
         | fn annotation body =>
           cases ty with
           | TLit =>
@@ -125,7 +125,7 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
             cases infer (body.apply .only) (entries.set (n + 1) ⟨n, annotation, .empty⟩) budget <;>
               (try cases ‹Option Typ›) <;>
               simp only [semType, check, Rec.Outcome.getOrElse, Rec.Outcome.map, Option.map, Rec.Outcome.yield.injEq,
-                Option.some.injEq (α := Typ), reduceCtorEq]
+                Option.some.injEq, reduceCtorEq]
           | TFn input output =>
             change (infer (body.apply .only) (entries.set (n + 1) ⟨n, annotation, .empty⟩) budget).map _ = _ ↔
               resolveType annotation = input ∧
@@ -133,13 +133,13 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
             rw [← ih]
             cases infer (body.apply .only) (entries.set (n + 1) ⟨n, annotation, .empty⟩) budget <;>
               (try cases ‹Option Typ›) <;>
-              simp only [Rec.Outcome.map, Option.map, Rec.Outcome.yield.injEq, Option.some.injEq (α := Typ),
+              simp only [Rec.Outcome.map, Option.map, Rec.Outcome.yield.injEq, Option.some.injEq,
                 Pre.AST.TFn.injEq, reduceCtorEq, and_false]
       | ref carrier under =>
         cases hEntry : entries under.sourceIndex.down <;>
           (try cases ‹CompilerTyp ⊕ ExeVal›) <;> (try cases ‹CompilerTyp›) <;> (try cases ‹ExeVal›)
         all_goals simp only [infer.eq_4, semType, check, Rec.Outcome.getOrElse, hEntry, ih, Rec.Outcome.yield.injEq,
-          Option.some.injEq (α := Typ), reduceCtorEq]
+          Option.some.injEq, reduceCtorEq]
     | apply fn arg =>
       change infer (.apply fn arg) entries (budget + 1) = _ ↔
         ∃ input, semType fn entries budget (.TFn input ty) ∧ semType arg entries budget input
@@ -147,19 +147,11 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
       cases hFn : infer fn entries budget <;> (try cases ‹Option Typ›)
       case yield.some fnTyp =>
         cases fnTyp <;> cases hArg : infer arg entries budget <;> (try cases ‹Option Typ›)
-        all_goals simp only [Rec.Outcome.yield.injEq, Option.some.injEq (α := Typ), Pre.AST.TFn.injEq,
-          reduceCtorEq, and_false, false_and, exists_false (α := Typ)]
-        all_goals try (split <;> simp_all)
-        case isTrue hSame =>
-          simp only [Option.some.injEq (α := Typ)]
-          constructor
-          · intro hOutput; exact ⟨_, ⟨rfl, hOutput⟩, hSame⟩
-          · rintro ⟨_, ⟨rfl, hOutput⟩, _⟩; exact hOutput
-        case isFalse hDifferent =>
-          rintro ⟨_, ⟨rfl, _⟩, hSame⟩
-          exact hDifferent hSame
+        all_goals simp only [Rec.Outcome.yield.injEq, Option.some.injEq, Pre.AST.TFn.injEq,
+          reduceCtorEq, and_false, false_and, exists_false]
+        all_goals split <;> simp_all [LE.le, eq_comm]
       all_goals cases infer arg entries budget <;>
-        simp only [Rec.Outcome.yield.injEq, reduceCtorEq, and_false, false_and, exists_false (α := Typ)]
+        simp only [Rec.Outcome.yield.injEq, reduceCtorEq, and_false, false_and, exists_false]
 
 /-- Semantic typing excludes evaluation rejection and preserves the result's type. -/
 theorem main (fuel : Nat) (typ : Typ)
