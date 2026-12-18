@@ -5,7 +5,7 @@ Syntax for System D_<> (`D_diamond`), adapted from [Ddia.v](../../../original/do
 on top of [DSubDef.lean](../DSub/DSubDef.lean).
 It extends `DSub` (`DSubSup` / `D<:>`) with intersection (`TAnd`) and union (`TOr`) types,
 turning the `TTop`/`TBot`-bounded subtyping order into a bounded lattice while keeping a single
-unnamed type member and identical value, pure-expression, and term syntax.
+unnamed type member. It also includes the guarded type `TLater` and term `skip` from gDOT.
 As in `DSub` and `GDOT`, `Parameters` supplies bytecode and lexical references, and `TLit`
 generalizes primitive literals. As in `DSub`, `onlyTypeDef` directly encodes `{ Type = T }`
 (`trm_mem` in `Ddia.v`), rather than using `dot-iris`/gDOT semantic stamps.
@@ -100,8 +100,7 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 /-- `x`, a lexical reference; pure expressions may occur in type selections. -/
 | ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
 
-/-- Guarded forms from gDOT are deferred, as in DSub and GDOT, until their typing rules are settled.
-if we are lucky we may not have to use it. -/
+/- See `Sub.selUpper` and `Typed.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Type`. -/
 | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
 | skip {P} (term : AST P .trm) : AST P .trm
 
