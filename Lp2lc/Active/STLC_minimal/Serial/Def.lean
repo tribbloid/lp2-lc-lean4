@@ -22,8 +22,6 @@ def asTrm (self : Val n) : Trm n := .pure (.val self)
 
 instance : Coe (Val n) (Trm n) := ⟨asTrm⟩
 
-instance (self : Val n) : CoeT (Val n) self (Trm n) := ⟨Coe.coe self⟩
-
 end Val
 
 abbrev ExeVal := Closure (Val ·)
