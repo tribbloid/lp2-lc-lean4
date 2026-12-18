@@ -11,8 +11,6 @@ abbrev CertifiedVal (typ : Typ) :=
 
 abbrev Result (typ : Typ) := Rec (Return (CertifiedVal typ))
 
-variable {n fuel : Nat} {typ : Typ} {entries : CompilerBindings}
-
 private def preservesType (source target : RecOpt Typ) : Prop :=
   ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
 
@@ -23,7 +21,7 @@ private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Pr
     | some (.inl ⟨_, input, _⟩) => .yield (some (resolveType input))
     | none => .yield none) = .yield (some typ)
 
-private theorem inferReplace {trm : Trm n} {source target : CompilerBindings}
+private theorem inferReplace {n} {trm : Trm n} {source target : CompilerBindings}
     (hReplace : ∀ index typ, entryFits (source index) typ → entryFits (target index) typ) :
     preservesType (infer trm source) (infer trm target) := by
   intro fuel typ hInfer
