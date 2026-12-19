@@ -11,6 +11,7 @@ def safe (post : Nat → ExeVal → Prop) (run : RecOpt ExeVal) (step : Nat) : P
     | .outOfFuel => True
     | .yield none => False
     | .yield (some val) => post (step - 3 ^ fuel) val
+    -- TODO: how could you be sure that less than 3 ^ fuel steps is required?
 
 private def Pre.AST.depth {params label} (node : Pre.AST params label) : Nat :=
   match node with
