@@ -53,7 +53,7 @@ inductive PureTyped : {depth : Nat} → (ctx : Ctx) → (path : Pure depth) → 
   | lit (repr : String) : PureTyped ctx (.val (.lit repr)) .TLit
 
   | fn : PureTyped ctx (.val (.fn input output body)) (.TFn input output)
-  | fnPrimitive {op : (repr : String) → Val depth} (sound : PrimitiveSound ctx output op) :
+  | fnPrimitive {op} (sound : PrimitiveSound ctx output op) :
       PureTyped ctx (.val (.fnPrimitive output op)) (.TFn .TLit output)
 
   | onlyTypeDef : PureTyped ctx (.val (.onlyTypeDef typ)) (.TOnlyMember typ typ)
@@ -97,10 +97,10 @@ end
 section
 variable {depth} {ctx : Ctx}
 
-theorem fundamental_subtyping {source target : Typ depth} (sub : Sub ctx source target) :
+theorem fundamental_subtyping {source : Typ depth} {target} (sub : Sub ctx source target) :
     SemSub ctx source target := by sorry
 
-theorem fundamental_soundness {term : Trm depth} {typ : Typ depth} (typed : Typed ctx term typ) :
+theorem fundamental_soundness {typ : Typ depth} {term} (typed : Typed ctx term typ) :
     SemTyped ctx term typ := by sorry
 
 end
