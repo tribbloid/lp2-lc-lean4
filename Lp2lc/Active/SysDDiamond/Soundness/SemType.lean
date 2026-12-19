@@ -32,7 +32,7 @@ private def atPrev (step : Nat) (body : (prevStep : Nat) → prevStep < step →
 
 /-- Interpret a type up to step index `step`. Stored types and function bodies restart at
 strictly smaller indices in the environment captured by their definition. -/
-private def semValUpTo (step : Nat) {depth} (env : ExeBindings) (typ : Typ depth) (val : ExeVal) : SiProp :=
+private def semValUpTo (step : Nat) {serial} (env : ExeBindings) (typ : Typ serial) (val : ExeVal) : SiProp :=
   match typ with
   | .TTop => iprop(True)
   | .TBot => iprop(False)
@@ -47,7 +47,7 @@ private def semValUpTo (step : Nat) {depth} (env : ExeBindings) (typ : Typ depth
     | .fn _ _ _
     | .fnPrimitive _ _ =>
       atPrev step (λ prevStep _ => iprop(∀ argVal, semValUpTo step env input argVal →
-        safe (semValUpTo prevStep (env.set (depth + 1) argVal) (output.apply .only))
+        safe (semValUpTo prevStep (env.set (serial + 1) argVal) (output.apply .only))
           (applyVal val argVal)))
     | _ => iprop(False)
   | .TOnlyMember lower upper =>
@@ -71,7 +71,7 @@ decreasing_by
     | exact .left _ _ (by omega)
     | exact .right _ (by simp [Pre.AST.depth]; try omega)
 
-def semVal {depth} (env : ExeBindings) (typ : Typ depth) (val : ExeVal) : SiProp where
+def semVal {serial} (env : ExeBindings) (typ : Typ serial) (val : ExeVal) : SiProp where
   holds step := (semValUpTo step env typ val).holds step
   closed := by sorry
 

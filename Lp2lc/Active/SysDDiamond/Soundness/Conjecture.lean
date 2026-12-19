@@ -1,7 +1,7 @@
 import «Lp2lc».Active.SysDDiamond.Soundness.SemTyping
 
 /-!
-Closed judgments use serial depth zero and empty bindings. A closure retains its definition
+Closed judgments use serial zero and empty bindings. A closure retains its definition
 environment, including the free references of a stored type. The declarative rules take
 weakening and stable substitution as semantic side conditions.
 
@@ -17,7 +17,7 @@ namespace Lp2lc.Active.SysDDiamond
 mutual
 
 /-- `Sub ctx source target` means that a value of type `source` can be used at type `target` in context `ctx`. -/
-inductive Sub : {depth : Nat} → (ctx : Ctx) → (source : Typ depth) → (target : Typ depth) → Prop where
+inductive Sub : {serial : Nat} → (ctx : Ctx) → (source : Typ serial) → (target : Typ serial) → Prop where
   | refl : Sub ctx typ typ
   | trans (left : Sub ctx source mid) (right : Sub ctx mid target) : Sub ctx source target
 
@@ -34,11 +34,11 @@ inductive Sub : {depth : Nat} → (ctx : Ctx) → (source : Typ depth) → (targ
 
   | member (lower : Sub ctx lower₂ lower₁) (upper : Sub ctx upper₁ upper₂) :
       Sub ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂)
-  | tighten {lower₁ lower₂ upper₁ upper₂ : Typ depth} :
+  | tighten {lower₁ lower₂ upper₁ upper₂ : Typ serial} :
       Sub ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
         (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂))
 
-  | fn {output₁ output₂ : Binded depth .typ} (domain : Sub ctx input₂ input₁)
+  | fn {output₁ output₂ : Binded serial .typ} (domain : Sub ctx input₂ input₁)
       (codomain : Sub (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
       Sub ctx (.TFn input₁ output₁) (.TFn input₂ output₂)
 
@@ -48,7 +48,7 @@ inductive Sub : {depth : Nat} → (ctx : Ctx) → (source : Typ depth) → (targ
 /-- `PureTyped ctx path typ` reads a stable path's type. An ordinary function contributes only
 its declared signature here, even as a call argument. `Typed.pure` checks the body.
 `def keep(p: { type Type })(x: p.Type): p.Type = x` -/
-inductive PureTyped : {depth : Nat} → (ctx : Ctx) → (path : Pure depth) → (typ : Typ depth) → Prop where
+inductive PureTyped : {serial : Nat} → (ctx : Ctx) → (path : Pure serial) → (typ : Typ serial) → Prop where
   | var (hasVar : ctx.HasVar path typ) : PureTyped ctx path typ
   | lit (repr : String) : PureTyped ctx (.val (.lit repr)) .TLit
 
@@ -66,10 +66,10 @@ mutual
 
 /-- `Call ctx callee arg result` assigns result type `result` to a call on a callee of type `callee` with argument `arg`.
 `def call[A, R](f: A => R, a: A): R = f(a)` -/
-inductive Call : {depth : Nat} → (ctx : Ctx) → (callee : Typ depth) → (arg : Trm depth) → (result : Typ depth) → Prop where
+inductive Call : {serial : Nat} → (ctx : Ctx) → (callee : Typ serial) → (arg : Trm serial) → (result : Typ serial) → Prop where
   | pure (argTyped : Typed ctx (.pure path) input) (inst : Instantiates output path result) :
       Call ctx (.TFn input output) (.pure path) result
-  | avoid {wide : Typ (depth + 1)} (argTyped : Typed ctx arg argTyp) (domain : Sub ctx argTyp input)
+  | avoid {wide : Typ (serial + 1)} (argTyped : Typed ctx arg argTyp) (domain : Sub ctx argTyp input)
       (avoid : Sub (ctx.extend argTyp) (output.apply .only) wide) (fresh : Weakens result wide) :
       Call ctx (.TFn input output) arg result
 
@@ -82,7 +82,7 @@ inductive Call : {depth : Nat} → (ctx : Ctx) → (callee : Typ depth) → (arg
 
 /-- `Typed ctx term typ` derives type `typ` for a term `term` in context `ctx`.
 `val result: Int = ((x: Int) => x)(42)` -/
-inductive Typed : {depth : Nat} → (ctx : Ctx) → (term : Trm depth) → (typ : Typ depth) → Prop where
+inductive Typed : {serial : Nat} → (ctx : Ctx) → (term : Trm serial) → (typ : Typ serial) → Prop where
   | pure (pathTyped : PureTyped ctx path typ)
       (check : ∀ {input output body} (_isFn : path = .val (.fn input output body)),
         Typed (ctx.extend input) (body.apply .only) (output.apply .only)) :
@@ -95,12 +95,12 @@ inductive Typed : {depth : Nat} → (ctx : Ctx) → (term : Trm depth) → (typ 
 end
 
 section
-variable {depth} {ctx : Ctx}
+variable {serial} {ctx : Ctx}
 
-theorem fundamental_subtyping {source : Typ depth} {target} (sub : Sub ctx source target) :
+theorem fundamental_subtyping {source : Typ serial} {target} (sub : Sub ctx source target) :
     SemSub ctx source target := by sorry
 
-theorem fundamental_soundness {typ : Typ depth} {term} (typed : Typed ctx term typ) :
+theorem fundamental_soundness {typ : Typ serial} {term} (typed : Typed ctx term typ) :
     SemTyped ctx term typ := by sorry
 
 end

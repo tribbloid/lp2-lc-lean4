@@ -6,24 +6,28 @@ open Lp2lc.Active.SysDDiamond Lp2lc.Active.Util
 
 namespace Trm
 
-variable {n}
+section
+variable {serial}
 
-private def lambda (input : Typ n) (output : Typ (n + 1))
-    (body : (x : IndexEncoding.SerialProxy (n + 1)) → Trm (n + 1)) : Trm n :=
+private def lambda (input : Typ serial) (output : Typ (serial + 1))
+    (body : (x : IndexEncoding.SerialProxy (serial + 1)) → Trm (serial + 1)) : Trm serial :=
   .pure (.val (.fn input (.mk (λ _ => output)) (.mk body)))
 
-private def curried (input : Typ n) (parameter : Typ (n + 1)) (result : Typ (n + 2))
-    (body : (x : IndexEncoding.SerialProxy (n + 1)) → (y : IndexEncoding.SerialProxy (n + 2)) → Trm (n + 2)) : Trm n :=
+private def curried (input : Typ serial) (parameter : Typ (serial + 1)) (result : Typ (serial + 2))
+    (body : (x : IndexEncoding.SerialProxy (serial + 1)) → (y : IndexEncoding.SerialProxy (serial + 2)) →
+      Trm (serial + 2)) : Trm serial :=
   lambda input (Typ.arrow parameter result) (λ x => lambda parameter result (body x))
 
-private def outerRef (x : IndexEncoding.SerialProxy n) : Lp2lc.Active.SysDDiamond.Pure (n + 1) :=
-  .ref (P' := { B := String, I := .Serial, index := ⟨n⟩ }) x (.lower .same)
+private def outerRef (x : IndexEncoding.SerialProxy serial) : Lp2lc.Active.SysDDiamond.Pure (serial + 1) :=
+  .ref (P' := { B := String, I := .Serial, index := ⟨serial⟩ }) x (.lower .same)
 
-private def identityFn (typ : {depth : Nat} → Typ depth) : Trm n :=
+private def identityFn (typ : {innerSerial : Nat} → Typ innerSerial) : Trm serial :=
   lambda typ typ (λ x => .pure (.ref x .same))
 
 /-- The innermost parameter's `x.Type` in a serial result annotation. -/
-private def selected : Typ (n + 1) := .TOnlySelection (.ref (IndexEncoding.SerialProxy.only) .same)
+private def selected : Typ (serial + 1) := .TOnlySelection (.ref (IndexEncoding.SerialProxy.only) .same)
+
+end
 
 /-- With `x` in slot one and a second parameter in scope, `(y: x.Type) => y` still refers to `x`. -/
 private def capturedIdentity : Typ 2 × Trm 2 :=
@@ -201,7 +205,7 @@ def composeOr : Trm := composeMember mOr (.TOr b1 b2)
 
 def badParam : Trm := identityFn badMember
 
-def badTypeDef : Trm n := .pure (.val (.onlyTypeDef badMember))
+def badTypeDef {serial} : Trm serial := .pure (.val (.onlyTypeDef badMember))
 
 def badUnionParam : Trm := identityFn (.TOr badMember .TLit)
 

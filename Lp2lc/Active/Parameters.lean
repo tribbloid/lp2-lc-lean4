@@ -21,7 +21,7 @@ abbrev FreeOrUnit : IndexEncoding := {Index := Type, getTRef := id, inc := λ T 
 
 /-- A proxy whose type records a lexical context slot. -/
 inductive SerialProxy : Nat → URef where
-| only {C : Nat} : SerialProxy C
+| only {serial : Nat} : SerialProxy serial
 
 /-- De Bruijn serial: index is fixed and incremental for every binder position-/
 abbrev Serial : IndexEncoding := {

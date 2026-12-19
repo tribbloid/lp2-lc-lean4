@@ -14,7 +14,7 @@ private abbrev shouldYieldType (computation : RecOpt CompilerTyp) (fuel : Nat) (
     ⟨λ first second =>
       match first.captured, second.captured with
       | .empty, .empty =>
-        astBEq first.value second.value (offset first.n) toJson (offset second.n)
+        astBEq first.value second.value (offset first.serial) toJson (offset second.serial)
       | _, _ => false⟩
   computation.shouldYield fuel ⟨0, expected, .empty⟩
 

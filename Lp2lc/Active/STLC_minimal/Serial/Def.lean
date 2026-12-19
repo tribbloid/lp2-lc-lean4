@@ -5,22 +5,22 @@ namespace Lp2lc.Active.STLC_minimal
 
 open Lp2lc.Active.Util
 
-abbrev AST (n : Nat := 0) (l : Label)  :=
-  Pre.AST { B := String, I := IndexEncoding.Serial, index := ⟨n⟩ } l
+abbrev AST (serial : Nat := 0) (label : Label) :=
+  Pre.AST { B := String, I := IndexEncoding.Serial, index := ⟨serial⟩ } label
 
-abbrev Binder (n : Nat := 0) (l : Label)  :=
-  Pre.Binder { B := String, I := IndexEncoding.Serial, index := ⟨n⟩ } l
+abbrev Binder (serial : Nat := 0) (label : Label) :=
+  Pre.Binder { B := String, I := IndexEncoding.Serial, index := ⟨serial⟩ } label
 
-abbrev Val (n : Nat := 0) := AST n .val
-abbrev Pure (n : Nat := 0) := AST n .pure
-abbrev Trm (n : Nat := 0) := AST n .trm
-abbrev Typ (n : Nat := 0) := AST n .typ
+abbrev Val (serial : Nat := 0) := AST serial .val
+abbrev Pure (serial : Nat := 0) := AST serial .pure
+abbrev Trm (serial : Nat := 0) := AST serial .trm
+abbrev Typ (serial : Nat := 0) := AST serial .typ
 
 namespace Val
 
-def asTrm (self : Val n) : Trm n := .pure (.val self)
+def asTrm {serial} (self : Val serial) : Trm serial := .pure (.val self)
 
-instance : Coe (Val n) (Trm n) := ⟨asTrm⟩
+instance {serial} : Coe (Val serial) (Trm serial) := ⟨asTrm⟩
 
 end Val
 

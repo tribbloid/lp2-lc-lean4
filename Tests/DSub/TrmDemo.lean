@@ -12,7 +12,7 @@ deriving instance BEq for Return
 abbrev shouldYieldSyntax (computation : RecOpt (Return ExeVal)) (fuel : Nat) (expected : Return Val) : Prop :=
   let offset (n index : Nat) := toJson (Int.ofNat index - Int.ofNat n)
   letI : BEq ExeVal := ⟨λ actual expected =>
-    astBEq actual.value expected.value (offset actual.n) toJson (offset expected.n)⟩
+    astBEq actual.value expected.value (offset actual.serial) toJson (offset expected.serial)⟩
   computation.shouldYield fuel (expected.map (λ value => ⟨0, value, .empty⟩))
 
 namespace Trm

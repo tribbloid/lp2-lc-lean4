@@ -43,9 +43,9 @@ private def memberBounds (self : CompilerTyp) (context : NatBindings CompilerTyp
   match fuel, self.value with
   | 0, _ => .outOfFuel
   | _ + 1, .TOnlyMember lower upper =>
-    .yield (some (⟨self.n, lower, self.captured⟩, ⟨self.n, upper, self.captured⟩))
+    .yield (some (⟨self.serial, lower, self.captured⟩, ⟨self.serial, upper, self.captured⟩))
   | _ + 1, .TBot =>
-    .yield (some (⟨self.n, .TTop, self.captured⟩, ⟨self.n, .TBot, self.captured⟩))
+    .yield (some (⟨self.serial, .TTop, self.captured⟩, ⟨self.serial, .TBot, self.captured⟩))
   | fuel + 1, .TOnlySelection value =>
     (selectionBounds value self.captured context fuel).flatMap (λ result =>
       match result with
@@ -83,12 +83,12 @@ private def subtypeWith (self upper : CompilerTyp) (context bounds : NatBindings
           (compare { self with value := upper₁ } { upper with value := upper₂ } context)
       | .TFn input₁ output₁, .TFn input₂ output₂ =>
         let rightInput := { upper with value := input₂ }
-        let fresh := freshIndex self.n self.captured context upper.scopeIndex
+        let fresh := freshIndex self.serial self.captured context upper.scopeIndex
         let alias := memberAlias fresh
         combine false
           (compare rightInput { self with value := input₁ } context)
-          (compare ⟨self.n + 1, output₁.apply .only, self.captured.set (self.n + 1) alias⟩
-            ⟨upper.n + 1, output₂.apply .only, upper.captured.set (upper.n + 1) alias⟩
+          (compare ⟨self.serial + 1, output₁.apply .only, self.captured.set (self.serial + 1) alias⟩
+            ⟨upper.serial + 1, output₂.apply .only, upper.captured.set (upper.serial + 1) alias⟩
             (context.set fresh rightInput))
       | _, _ =>
         let sameReference :=
@@ -205,7 +205,7 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
           match imports with
           | some bindings =>
             match bindings index with
-            | some value => follow ⟨value.n, .TOnlySelection (.val value.value), .empty⟩ (some value.captured)
+            | some value => follow ⟨value.serial, .TOnlySelection (.val value.value), .empty⟩ (some value.captured)
                 context target names targetCaptures
             | none => .yield none
           | none =>
@@ -230,8 +230,8 @@ private def functionType (self : CompilerTyp) (context : NatBindings CompilerTyp
     RecOpt (Σ n, Typ n × Binder n .typ × NatBindings CompilerTyp) := λ fuel =>
   match fuel, self.value with
   | 0, _ => .outOfFuel
-  | _ + 1, .TFn input output => .yield (some ⟨self.n, input, output, self.captured⟩)
-  | _ + 1, .TBot => .yield (some ⟨self.n, .TTop, .mk (λ _ => .TBot), self.captured⟩)
+  | _ + 1, .TFn input output => .yield (some ⟨self.serial, input, output, self.captured⟩)
+  | _ + 1, .TBot => .yield (some ⟨self.serial, .TTop, .mk (λ _ => .TBot), self.captured⟩)
   | fuel + 1, .TOnlySelection value =>
     andThen (CompilerTyp.selectionBounds value self.captured context fuel) (λ (_, upper) =>
       functionType upper context fuel)
