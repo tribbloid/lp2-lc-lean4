@@ -4,12 +4,13 @@ namespace Lp2lc.Active.SysDDiamond
 
 /-- Stable paths must resolve even at index zero, where `safe` alone is vacuous. -/
 def SemPure {depth} (ctx : Ctx) (path : Pure depth) (typ : Typ depth) : Prop :=
-  ∀ env j, semCtx depth ctx env j → ∃ val, evalPure env path = some val ∧ semVal env typ j val
+  ∀ env step, semCtx depth ctx env step → ∃ val, evalPure env path = some val ∧ semVal env typ step val
 
 /-- A call-site judgment shares the argument across all matching overloads. -/
 def SemCall {depth} (ctx : Ctx) (callee : Typ depth) (arg : Trm depth) (result : Typ depth) : Prop :=
-  ∀ env j, semCtx depth ctx env j → safe (λ j' argVal =>
-    ∀ fnVal, semVal env callee j' fnVal → safe (semVal env result) (applyVal fnVal argVal) j') (eval env arg) j
+  ∀ env step, semCtx depth ctx env step → safe (λ callStep argVal =>
+    ∀ fnVal, semVal env callee callStep fnVal →
+      safe (semVal env result) (applyVal fnVal argVal) callStep) (eval env arg) step
 
 section
 variable {depth} {ctx : Ctx}
@@ -144,10 +145,10 @@ end
 section
 variable {post : Nat → ExeVal → Prop} {run : Util.RecOpt ExeVal}
 
-theorem safe_adequacy (safeRun : ∀ j, safe post run j) (fuel : Nat) : run fuel ≠ .yield none := by sorry
+theorem safe_adequacy (safeRun : ∀ step, safe post run step) (fuel : Nat) : run fuel ≠ .yield none := by sorry
 
-theorem safe_adequacy_val {val} (safeRun : ∀ j, safe post run j) {fuel}
-    (evals : run fuel = .yield (some val)) (j : Nat) : post j val := by sorry
+theorem safe_adequacy_val {val} (safeRun : ∀ budget, safe post run budget) {fuel}
+    (evals : run fuel = .yield (some val)) (step : Nat) : post step val := by sorry
 
 end
 

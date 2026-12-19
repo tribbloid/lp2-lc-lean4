@@ -112,7 +112,7 @@ theorem systemD_diamond_soundness (typed : Typed .empty term typ) (fuel : Nat) :
     eval .empty term fuel ≠ .yield none := by sorry
 
 theorem systemD_diamond_value_soundness {val} (typed : Typed .empty term typ) {fuel}
-    (evals : eval .empty term fuel = .yield (some val)) (j : Nat) : semVal .empty typ j val := by sorry
+    (evals : eval .empty term fuel = .yield (some val)) (step : Nat) : semVal .empty typ step val := by sorry
 
 end
 
