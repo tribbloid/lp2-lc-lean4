@@ -1,80 +1,63 @@
-import Iris.BI.SIProp
-
 import «Lp2lc».Active.SysDDiamond.Soundness.Eval
 
 namespace Lp2lc.Active.SysDDiamond
 
-open Iris Iris.BI Util
-
-local stepindex Nat
-
-abbrev SemPred := ExeVal → SiProp
+open Util
 
 /-- Each application splits the depth budget between function, argument and body. -/
-def safe (Φ : SemPred) (run : RecOpt ExeVal) : SiProp where
-  holds j := ∀ k : Nat, 3 ^ k ≤ j →
+def safe (Φ : Nat → ExeVal → Prop) (run : RecOpt ExeVal) (j : Nat) : Prop :=
+  ∀ k : Nat, 3 ^ k ≤ j →
     match run k with
     | .outOfFuel => True
     | .yield none => False
-    | .yield (some v) => (Φ v).holds (j - 3 ^ k)
-  closed := by sorry
+    | .yield (some v) => Φ (j - 3 ^ k) v
 
-def EvalSafe {n} (Φ : SemPred) (ρ : ExeBindings) (e : Trm n) : SiProp :=
-  safe Φ (eval ρ e)
+private def Pre.AST.depth {P l} (node : Pre.AST P l) : Nat :=
+  match node with
+  | .TAnd left right
+  | .TOr left right => max left.depth right.depth + 1
+  | .TFn input _ => input.depth + 1
+  | _ => 0
 
-abbrev SemValFn := {n : Nat} → ExeBindings → Typ n → SemPred
-
-def SemPred.sub (S T : SemPred) : SiProp := iprop(∀ v, S v → T v)
-
-@[match_pattern] private abbrev bind := @Pre.Binded.mk
-
-/-- Follow syntax structurally through binders. Only a stored type restarts interpretation,
-under a guard and in the environment captured by its definition. -/
-def semValF (rec : SemValFn) : SemValFn := λ ρ T =>
-  let rec visit {P l} (node : Pre.AST P l) {m : Nat}
-      (serial : P = { B := String, I := .Serial, index := ⟨m⟩ }) (env : ExeBindings)
-      (v : ExeVal) : SiProp :=
-    match node with
-    | .TTop => iprop(True)
-    | .TBot => iprop(False)
-    | .TAnd S T => iprop(visit S serial env v ∧ visit T serial env v)
-    | .TOr S T => iprop(visit S serial env v ∨ visit T serial env v)
-    | .TLit =>
-      match v.value with
-      | .lit _ => iprop(True)
-      | _ => iprop(False)
-    | .TFn input (bind output) =>
-      match v.value with
-      | .fn _ _ _
-      | .fnPrimitive _ _ =>
-        let next := congrArg Parameters.Next serial
-        let result := output ((congrArg Parameters.TRef next).mpr .only)
-        let post (a : ExeVal) := visit result (m := m + 1) next (env.set (m + 1) a)
-        iprop(∀ a, visit input serial env a → safe (post a) (applyVal v a))
-      | _ => iprop(False)
-    | .TOnlyMember lower upper =>
-      match v.value with
-      | .onlyTypeDef S =>
-        let exact := rec v.captured S
-        iprop(▷ (SemPred.sub (visit lower serial env) exact) ∧
-          ▷ (SemPred.sub exact (visit upper serial env)))
-      | _ => iprop(False)
-    | .TOnlySelection p =>
-      let path : Pure m := (congrArg (λ Q => Pre.AST Q .pure) serial).mp p
-      match evalPure env path with
-      | some ⟨_, .onlyTypeDef S, captured⟩ => iprop(▷ (rec captured S v))
-      | _ => iprop(False)
-    | .TLater U => iprop(▷ (visit U serial env v))
-    | _ => iprop(False)
-  termination_by structural node
-  visit T rfl ρ
-
-instance semValF_contractive : OFE.Contractive semValF := by sorry
-
-def semVal : SemValFn := Iris.fixpoint (α := SemValFn) semValF
-
-variable {n} (ρ : ExeBindings)
-
-def SemSubEnv (S T : Typ n) : SiProp := SemPred.sub (semVal ρ S) (semVal ρ T)
+/-- Interpret a type at step index `j`. Stored types restart at strictly smaller indices
+in the environment captured by their definition. -/
+def semVal {n} (ρ : ExeBindings) (typ : Typ n) (j : Nat) (v : ExeVal) : Prop :=
+  match typ with
+  | .TTop => True
+  | .TBot => False
+  | .TAnd left right => semVal ρ left j v ∧ semVal ρ right j v
+  | .TOr left right => semVal ρ left j v ∨ semVal ρ right j v
+  | .TLit =>
+    match v.value with
+    | .lit _ => True
+    | _ => False
+  | .TFn input output =>
+    match v.value with
+    | .fn _ _ _
+    | .fnPrimitive _ _ =>
+      ∀ j' ≤ j, ∀ a, semVal ρ input j' a →
+        safe (λ m r => m < j' → semVal (ρ.set (n + 1) a) (output.apply .only) m r) (applyVal v a) j'
+    | _ => False
+  | .TOnlyMember lower upper =>
+    match v.value with
+    | .onlyTypeDef S =>
+      ∀ j' < j, ∀ w,
+        (semVal ρ lower j' w → semVal v.captured S j' w) ∧
+        (semVal v.captured S j' w → semVal ρ upper j' w)
+    | _ => False
+  | .TOnlySelection p =>
+    match evalPure ρ p with
+    | some ⟨_, .onlyTypeDef S, captured⟩ => ∀ j' < j, semVal captured S j' v
+    | _ => False
+  | .TLater U => ∀ j' < j, semVal ρ U j' v
+termination_by (j, typ.depth)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | exact .left _ _ (by omega)
+    | exact .right _ (by simp [Pre.AST.depth]; omega)
+    | cases Nat.lt_or_eq_of_le ‹_› with
+      | inl h => exact .left _ _ h
+      | inr h => subst h; exact .right _ (by simp [Pre.AST.depth])
 
 end Lp2lc.Active.SysDDiamond

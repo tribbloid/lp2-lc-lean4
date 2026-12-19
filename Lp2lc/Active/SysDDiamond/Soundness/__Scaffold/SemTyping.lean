@@ -2,22 +2,17 @@ import «Lp2lc».Active.SysDDiamond.Soundness.SemTyping
 
 namespace Lp2lc.Active.SysDDiamond
 
-open Iris Iris.BI Util
-
-variable {n} (Γ : Ctx)
-
-/-- Stable paths must resolve even at index zero, where EvalSafe alone is vacuous. -/
-def SemPure (p : Pure n) (T : Typ n) : Prop :=
-  ∀ ρ, semCtx n Γ ρ ⊢ ∃ v, ⌜evalPure ρ p = some v⌝ ∧ semVal ρ T v
+/-- Stable paths must resolve even at index zero, where `safe` alone is vacuous. -/
+def SemPure {n} (Γ : Ctx) (p : Pure n) (T : Typ n) : Prop :=
+  ∀ ρ j, semCtx n Γ ρ j → ∃ v, evalPure ρ p = some v ∧ semVal ρ T j v
 
 /-- A call-site judgment shares the argument across all matching overloads. -/
-def SemCall (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
-  ∀ ρ, semCtx n Γ ρ ⊢ EvalSafe (λ a =>
-    iprop(∀ f, semVal ρ F f → safe (semVal ρ R) (applyVal f a))) ρ arg
+def SemCall {n} (Γ : Ctx) (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
+  ∀ ρ j, semCtx n Γ ρ j → safe (λ j' a =>
+    ∀ f, semVal ρ F j' f → safe (semVal ρ R) (applyVal f a) j') (eval ρ arg) j
 
-theorem semVal_unfold : Eq (α := SemValFn) semVal (semValF semVal) := by sorry
-
-variable {Γ} {S T U A B F G R : Typ n} {out : Binded n .typ} {p : Pure n} {e a : Trm n}
+section
+variable {n} {Γ : Ctx} {S T U A B F G R : Typ n} {out : Binded n .typ} {p : Pure n} {e a : Trm n}
 
 theorem semSub_refl : SemSub Γ T T := by sorry
 
@@ -99,13 +94,16 @@ theorem compat_apply_or (left : SemCall Γ F a S) (right : SemCall Γ G a T) :
 theorem compat_call (fn : SemTyped Γ e F) (call : SemCall Γ F a R) :
     SemTyped Γ (.apply e a) R := by sorry
 
-variable {Φ : SemPred} {ρ : ExeBindings}
+end
 
-theorem evalSafe_adequacy (h : ⊢ EvalSafe Φ ρ e) (fuel : Nat) :
-    eval ρ e fuel ≠ .yield none := by sorry
+section
+variable {Φ : Nat → ExeVal → Prop} {run : Util.RecOpt ExeVal}
 
-theorem evalSafe_adequacy_val {v : ExeVal} (h : ⊢ EvalSafe Φ ρ e) {fuel : Nat}
-    (hok : eval ρ e fuel = .yield (some v)) (j : Nat) : (Φ v).holds j := by sorry
+theorem safe_adequacy (h : ∀ j, safe Φ run j) (fuel : Nat) : run fuel ≠ .yield none := by sorry
 
+theorem safe_adequacy_val {v : ExeVal} (h : ∀ j, safe Φ run j) {fuel : Nat}
+    (hok : run fuel = .yield (some v)) (j : Nat) : Φ j v := by sorry
+
+end
 
 end Lp2lc.Active.SysDDiamond

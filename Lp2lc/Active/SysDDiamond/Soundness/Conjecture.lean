@@ -101,6 +101,6 @@ theorem systemD_diamond_soundness (ht : Typed .empty e T) (fuel : Nat) :
     eval .empty e fuel ≠ .yield none := by sorry
 
 theorem systemD_diamond_value_soundness {v : ExeVal} (ht : Typed .empty e T) {fuel : Nat}
-    (hok : eval .empty e fuel = .yield (some v)) (j : Nat) : (semVal .empty T v).holds j := by sorry
+    (hok : eval .empty e fuel = .yield (some v)) (j : Nat) : semVal .empty T j v := by sorry
 
 end Lp2lc.Active.SysDDiamond
