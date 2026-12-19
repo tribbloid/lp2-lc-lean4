@@ -2,15 +2,19 @@ import «Lp2lc».Active.SysDDiamond.Soundness.SemTyping
 
 namespace Lp2lc.Active.SysDDiamond
 
+open Iris Iris.BI
+
+local stepindex Nat
+
 /-- Stable paths must resolve even at index zero, where `safe` alone is vacuous. -/
 def SemPure {depth} (ctx : Ctx) (path : Pure depth) (typ : Typ depth) : Prop :=
-  ∀ env step, semCtx depth ctx env step → ∃ val, evalPure env path = some val ∧ semVal env typ step val
+  ∀ env, semCtx depth ctx env ⊢ ∃ val, ⌜evalPure env path = some val⌝ ∧ semVal env typ val
 
 /-- A call-site judgment shares the argument across all matching overloads. -/
 def SemCall {depth} (ctx : Ctx) (callee : Typ depth) (arg : Trm depth) (result : Typ depth) : Prop :=
-  ∀ env step, semCtx depth ctx env step → safe (λ callStep argVal =>
-    ∀ fnVal, semVal env callee callStep fnVal →
-      safe (semVal env result) (applyVal fnVal argVal) callStep) (eval env arg) step
+  ∀ env, semCtx depth ctx env ⊢ safe (λ argVal =>
+    iprop(∀ fnVal, semVal env callee fnVal →
+      safe (semVal env result) (applyVal fnVal argVal))) (eval env arg)
 
 section
 variable {depth} {ctx : Ctx}
@@ -143,12 +147,12 @@ theorem compat_call {callee : Typ depth} {result fn arg} (fnTyped : SemTyped ctx
 end
 
 section
-variable {post : Nat → ExeVal → Prop} {run : Util.RecOpt ExeVal}
+variable {post : ExeVal → SiProp} {run : Util.RecOpt ExeVal}
 
-theorem safe_adequacy (safeRun : ∀ step, safe post run step) (fuel : Nat) : run fuel ≠ .yield none := by sorry
+theorem safe_adequacy (safeRun : ⊢ safe post run) (fuel : Nat) : run fuel ≠ .yield none := by sorry
 
-theorem safe_adequacy_val {val} (safeRun : ∀ budget, safe post run budget) {fuel}
-    (evals : run fuel = .yield (some val)) (step : Nat) : post step val := by sorry
+theorem safe_adequacy_val {val} (safeRun : ⊢ safe post run) {fuel}
+    (evals : run fuel = .yield (some val)) (step : Nat) : (post val).holds step := by sorry
 
 end
 
