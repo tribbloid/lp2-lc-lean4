@@ -5,10 +5,12 @@ System D_<> is pure and stateless, with no heap, invariants, or separation logic
 ## Rules
 
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
-      instead (e.g. `depth`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
-- Always use `fuel` (never `depth`) in code, comments, and documentation for the operational recursion bound passed to
-      `eval`, `applyVal`, and `RecOpt`; reserve `depth` strictly for serial binding scope (`Typ depth`, `Trm depth`,
-      `semCtx depth ...`) and syntactic AST nesting (`Pre.AST.depth`).
+      instead (e.g. `serial`, `depth`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
+- Keep the four numeric indices distinct in code, comments, and documentation:
+    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `semCtx serial ...`).
+    - `depth` strictly for syntactic AST recursion depth (`Pre.AST.depth`).
+    - `fuel` strictly for the operational evaluation bound passed to `eval`, `applyVal`, and `RecOpt`.
+    - `step` for the semantic step index (`SiProp`, `semValUpTo`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
       judgments (`safe`, `semVal`, `semCtx`, `SemSub`, `SemTyped`, `PrimitiveSound`, `SemPure`, `SemCall`).
 - Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `semVal` directly as a `SiProp` via
