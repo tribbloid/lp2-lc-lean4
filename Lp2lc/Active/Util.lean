@@ -228,6 +228,9 @@ def isSafe (condition : α → Prop) : Prop :=
 
 end Return
 
+/-- Fuel-guarded partial computation where `.yield none` signals rejection or failure
+(compile-time rejection in checkers, or a runtime failure in evaluators that compile-time typing
+should prevent), distinct from `.outOfFuel`. -/
 abbrev RecOpt (T : Type u) := Rec (Option T)
 
 namespace RecOpt

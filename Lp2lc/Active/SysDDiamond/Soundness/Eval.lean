@@ -11,7 +11,7 @@ def evalPure {n} (ρ : ExeBindings) (p : Pure n) : Option ExeVal :=
 
 mutual
 
-/-- Tree-depth fuel bounds each branch. A yielded `none` means execution got stuck. -/
+/-- Tree-depth fuel bounds each branch. -/
 def eval {n} (ρ : ExeBindings) (e : Trm n) : RecOpt ExeVal := λ fuel =>
   match fuel with
   | 0 => .outOfFuel
