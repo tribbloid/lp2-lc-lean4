@@ -5,14 +5,14 @@ namespace Lp2lc.Active.SysDDiamond
 open Util
 
 /-- Each application splits the depth budget between function, argument and body. -/
-def safe (Φ : Nat → ExeVal → Prop) (run : RecOpt ExeVal) (j : Nat) : Prop :=
-  ∀ k : Nat, 3 ^ k ≤ j →
-    match run k with
+def safe (post : Nat → ExeVal → Prop) (run : RecOpt ExeVal) (j : Nat) : Prop :=
+  ∀ fuel : Nat, 3 ^ fuel ≤ j →
+    match run fuel with
     | .outOfFuel => True
     | .yield none => False
-    | .yield (some v) => Φ (j - 3 ^ k) v
+    | .yield (some val) => post (j - 3 ^ fuel) val
 
-private def Pre.AST.depth {P l} (node : Pre.AST P l) : Nat :=
+private def Pre.AST.depth {params label} (node : Pre.AST params label) : Nat :=
   match node with
   | .TAnd left right
   | .TOr left right => max left.depth right.depth + 1
@@ -21,35 +21,36 @@ private def Pre.AST.depth {P l} (node : Pre.AST P l) : Nat :=
 
 /-- Interpret a type at step index `j`. Stored types restart at strictly smaller indices
 in the environment captured by their definition. -/
-def semVal {n} (ρ : ExeBindings) (typ : Typ n) (j : Nat) (v : ExeVal) : Prop :=
+def semVal {depth} (env : ExeBindings) (typ : Typ depth) (j : Nat) (val : ExeVal) : Prop :=
   match typ with
   | .TTop => True
   | .TBot => False
-  | .TAnd left right => semVal ρ left j v ∧ semVal ρ right j v
-  | .TOr left right => semVal ρ left j v ∨ semVal ρ right j v
+  | .TAnd left right => semVal env left j val ∧ semVal env right j val
+  | .TOr left right => semVal env left j val ∨ semVal env right j val
   | .TLit =>
-    match v.value with
+    match val.value with
     | .lit _ => True
     | _ => False
   | .TFn input output =>
-    match v.value with
+    match val.value with
     | .fn _ _ _
     | .fnPrimitive _ _ =>
-      ∀ j' ≤ j, ∀ a, semVal ρ input j' a →
-        safe (λ m r => m < j' → semVal (ρ.set (n + 1) a) (output.apply .only) m r) (applyVal v a) j'
+      ∀ j' ≤ j, ∀ argVal, semVal env input j' argVal →
+        safe (λ step resVal => step < j' → semVal (env.set (depth + 1) argVal) (output.apply .only) step resVal)
+          (applyVal val argVal) j'
     | _ => False
   | .TOnlyMember lower upper =>
-    match v.value with
-    | .onlyTypeDef S =>
-      ∀ j' < j, ∀ w,
-        (semVal ρ lower j' w → semVal v.captured S j' w) ∧
-        (semVal v.captured S j' w → semVal ρ upper j' w)
+    match val.value with
+    | .onlyTypeDef memberTyp =>
+      ∀ j' < j, ∀ elemVal,
+        (semVal env lower j' elemVal → semVal val.captured memberTyp j' elemVal) ∧
+        (semVal val.captured memberTyp j' elemVal → semVal env upper j' elemVal)
     | _ => False
-  | .TOnlySelection p =>
-    match evalPure ρ p with
-    | some ⟨_, .onlyTypeDef S, captured⟩ => ∀ j' < j, semVal captured S j' v
+  | .TOnlySelection path =>
+    match evalPure env path with
+    | some ⟨_, .onlyTypeDef memberTyp, captured⟩ => ∀ j' < j, semVal captured memberTyp j' val
     | _ => False
-  | .TLater U => ∀ j' < j, semVal ρ U j' v
+  | .TLater inner => ∀ j' < j, semVal env inner j' val
 termination_by (j, typ.depth)
 decreasing_by
   all_goals simp_wf
@@ -57,7 +58,7 @@ decreasing_by
     | exact .left _ _ (by omega)
     | exact .right _ (by simp [Pre.AST.depth]; omega)
     | cases Nat.lt_or_eq_of_le ‹_› with
-      | inl h => exact .left _ _ h
-      | inr h => subst h; exact .right _ (by simp [Pre.AST.depth])
+      | inl lt => exact .left _ _ lt
+      | inr eq => subst eq; exact .right _ (by simp [Pre.AST.depth])
 
 end Lp2lc.Active.SysDDiamond

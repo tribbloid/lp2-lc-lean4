@@ -3,106 +3,115 @@ import «Lp2lc».Active.SysDDiamond.Soundness.SemTyping
 namespace Lp2lc.Active.SysDDiamond
 
 /-- Stable paths must resolve even at index zero, where `safe` alone is vacuous. -/
-def SemPure {n} (Γ : Ctx) (p : Pure n) (T : Typ n) : Prop :=
-  ∀ ρ j, semCtx n Γ ρ j → ∃ v, evalPure ρ p = some v ∧ semVal ρ T j v
+def SemPure {depth} (ctx : Ctx) (path : Pure depth) (typ : Typ depth) : Prop :=
+  ∀ env j, semCtx depth ctx env j → ∃ val, evalPure env path = some val ∧ semVal env typ j val
 
 /-- A call-site judgment shares the argument across all matching overloads. -/
-def SemCall {n} (Γ : Ctx) (F : Typ n) (arg : Trm n) (R : Typ n) : Prop :=
-  ∀ ρ j, semCtx n Γ ρ j → safe (λ j' a =>
-    ∀ f, semVal ρ F j' f → safe (semVal ρ R) (applyVal f a) j') (eval ρ arg) j
+def SemCall {depth} (ctx : Ctx) (callee : Typ depth) (arg : Trm depth) (result : Typ depth) : Prop :=
+  ∀ env j, semCtx depth ctx env j → safe (λ j' argVal =>
+    ∀ fnVal, semVal env callee j' fnVal → safe (semVal env result) (applyVal fnVal argVal) j') (eval env arg) j
 
 section
-variable {n} {Γ : Ctx} {S T U A B F G R : Typ n} {out : Binded n .typ} {p : Pure n} {e a : Trm n}
+variable {depth} {ctx : Ctx}
+  {typ source target leftTyp rightTyp lower₁ lower₂ upper₁ upper₂ lowerTyp upperTyp input callee₁ callee₂ result result₁ result₂ : Typ depth}
+  {output : Binded depth .typ} {path : Pure depth} {term arg : Trm depth}
 
-theorem semSub_refl : SemSub Γ T T := by sorry
+theorem semSub_refl : SemSub ctx typ typ := by sorry
 
-theorem semSub_trans (h₁ : SemSub Γ S T) (h₂ : SemSub Γ T U) : SemSub Γ S U := by sorry
+theorem semSub_trans {mid} (left : SemSub ctx source mid) (right : SemSub ctx mid target) :
+    SemSub ctx source target := by sorry
 
-theorem semSub_top : SemSub Γ T .TTop := by sorry
+theorem semSub_top : SemSub ctx typ .TTop := by sorry
 
-theorem semSub_bot : SemSub Γ .TBot T := by sorry
+theorem semSub_bot : SemSub ctx .TBot typ := by sorry
 
-theorem semSub_and_left : SemSub Γ (.TAnd S T) S := by sorry
+theorem semSub_and_left : SemSub ctx (.TAnd leftTyp rightTyp) leftTyp := by sorry
 
-theorem semSub_and_right : SemSub Γ (.TAnd S T) T := by sorry
+theorem semSub_and_right : SemSub ctx (.TAnd leftTyp rightTyp) rightTyp := by sorry
 
-theorem semSub_and_intro (h₁ : SemSub Γ S T) (h₂ : SemSub Γ S U) :
-    SemSub Γ S (.TAnd T U) := by sorry
+theorem semSub_and_intro (left : SemSub ctx source leftTyp) (right : SemSub ctx source rightTyp) :
+    SemSub ctx source (.TAnd leftTyp rightTyp) := by sorry
 
-theorem semSub_or_left : SemSub Γ S (.TOr S T) := by sorry
+theorem semSub_or_left : SemSub ctx leftTyp (.TOr leftTyp rightTyp) := by sorry
 
-theorem semSub_or_right : SemSub Γ T (.TOr S T) := by sorry
+theorem semSub_or_right : SemSub ctx rightTyp (.TOr leftTyp rightTyp) := by sorry
 
-theorem semSub_or_elim (h₁ : SemSub Γ S U) (h₂ : SemSub Γ T U) :
-    SemSub Γ (.TOr S T) U := by sorry
+theorem semSub_or_elim (left : SemSub ctx leftTyp target) (right : SemSub ctx rightTyp target) :
+    SemSub ctx (.TOr leftTyp rightTyp) target := by sorry
 
-theorem semSub_and_member_tighten {L₁ L₂ U₁ U₂ : Typ n} :
-    SemSub Γ (.TAnd (.TOnlyMember L₁ U₁) (.TOnlyMember L₂ U₂))
-      (.TOnlyMember (.TOr L₁ L₂) (.TAnd U₁ U₂)) := by sorry
+theorem semSub_and_member_tighten :
+    SemSub ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
+      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂)) := by sorry
 
-theorem semSub_member (lo : SemSub Γ T S) (hi : SemSub Γ A B) :
-    SemSub Γ (.TOnlyMember S A) (.TOnlyMember T B) := by sorry
+theorem semSub_member (lower : SemSub ctx lower₂ lower₁) (upper : SemSub ctx upper₁ upper₂) :
+    SemSub ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂) := by sorry
 
-theorem semSub_fn {other : Binded n .typ} (domain : SemSub Γ T S)
-    (codomain : SemSub (Γ.extend T) (out.apply .only) (other.apply .only)) :
-    SemSub Γ (.TFn S out) (.TFn T other) := by sorry
+theorem semSub_fn {input₁ input₂} {output₁ output₂ : Binded depth .typ}
+    (domain : SemSub ctx input₂ input₁)
+    (codomain : SemSub (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
+    SemSub ctx (.TFn input₁ output₁) (.TFn input₂ output₂) := by sorry
 
-theorem compat_sel_lower (h : SemPure Γ p (.TOnlyMember S U)) :
-    SemSub Γ S (.TOnlySelection p) := by sorry
+theorem compat_sel_lower (pathTyped : SemPure ctx path (.TOnlyMember lowerTyp upperTyp)) :
+    SemSub ctx lowerTyp (.TOnlySelection path) := by sorry
 
-theorem compat_sel_upper (h : SemPure Γ p (.TOnlyMember S U)) :
-    SemSub Γ (.TOnlySelection p) (.TLater U) := by sorry
+theorem compat_sel_upper (pathTyped : SemPure ctx path (.TOnlyMember lowerTyp upperTyp)) :
+    SemSub ctx (.TOnlySelection path) (.TLater upperTyp) := by sorry
 
-theorem compat_sub (h : SemTyped Γ e S) (sub : SemSub Γ S T) : SemTyped Γ e T := by sorry
+theorem compat_sub (termTyped : SemTyped ctx term source) (sub : SemSub ctx source target) :
+    SemTyped ctx term target := by sorry
 
-theorem compat_var (h : Γ.HasVar p T) : SemPure Γ p T := by sorry
+theorem compat_var (hasVar : ctx.HasVar path typ) : SemPure ctx path typ := by sorry
 
-theorem compat_pure_sub (h : SemPure Γ p S) (sub : SemSub Γ S T) : SemPure Γ p T := by sorry
+theorem compat_pure_sub (pathTyped : SemPure ctx path source) (sub : SemSub ctx source target) :
+    SemPure ctx path target := by sorry
 
-theorem compat_pure (h : SemPure Γ p T) : SemTyped Γ (.pure p) T := by sorry
+theorem compat_pure (pathTyped : SemPure ctx path typ) : SemTyped ctx (.pure path) typ := by sorry
 
-theorem compat_lit (b : String) : SemPure (n := n) Γ (.val (.lit b)) .TLit := by sorry
+theorem compat_lit (repr : String) : SemPure (depth := depth) ctx (.val (.lit repr)) .TLit := by sorry
 
-theorem compat_fn {body : Binded n .trm}
-    (h : SemTyped (Γ.extend S) (body.apply .only) (out.apply .only)) :
-    SemPure Γ (.val (.fn S out body)) (.TFn S out) := by sorry
+theorem compat_fn {body : Binded depth .trm}
+    (bodyTyped : SemTyped (ctx.extend input) (body.apply .only) (output.apply .only)) :
+    SemPure ctx (.val (.fn input output body)) (.TFn input output) := by sorry
 
-theorem compat_fnPrimitive {op : String → Val n} (h : PrimitiveSound Γ out op) :
-    SemPure Γ (.val (.fnPrimitive out op)) (.TFn .TLit out) := by sorry
+theorem compat_fnPrimitive {op : String → Val depth} (sound : PrimitiveSound ctx output op) :
+    SemPure ctx (.val (.fnPrimitive output op)) (.TFn .TLit output) := by sorry
 
-theorem compat_onlyTypeDef : SemPure Γ (.val (.onlyTypeDef T)) (.TOnlyMember T T) := by sorry
+theorem compat_onlyTypeDef : SemPure ctx (.val (.onlyTypeDef typ)) (.TOnlyMember typ typ) := by sorry
 
-theorem compat_skip (h : SemTyped Γ e (.TLater T)) : SemTyped Γ (.skip e) T := by sorry
+theorem compat_skip (termTyped : SemTyped ctx term (.TLater typ)) : SemTyped ctx (.skip term) typ := by sorry
 
-theorem compat_apply (h : SemPure Γ p S) (inst : Instantiates out p R) :
-    SemCall Γ (.TFn S out) (.pure p) R := by sorry
+theorem compat_apply (pathTyped : SemPure ctx path input) (inst : Instantiates output path result) :
+    SemCall ctx (.TFn input output) (.pure path) result := by sorry
 
 /-- Widen under the actual argument type, reversing the order in negative positions. -/
-theorem compat_apply_avoid {wide : Typ (n + 1)} (arg : SemTyped Γ a A) (domain : SemSub Γ A S)
-    (avoid : SemSub (Γ.extend A) (out.apply .only) wide) (fresh : Weakens R wide) :
-    SemCall Γ (.TFn S out) a R := by sorry
+theorem compat_apply_avoid {wide : Typ (depth + 1)} {argTyp} (argTyped : SemTyped ctx arg argTyp)
+    (domain : SemSub ctx argTyp input)
+    (avoid : SemSub (ctx.extend argTyp) (output.apply .only) wide) (fresh : Weakens result wide) :
+    SemCall ctx (.TFn input output) arg result := by sorry
 
 /-- Project a single applicable intersection branch, including inside a union. -/
-theorem compat_call_sub (sub : SemSub Γ F G) (call : SemCall Γ G a R) : SemCall Γ F a R := by sorry
+theorem compat_call_sub (sub : SemSub ctx source target) (call : SemCall ctx target arg result) :
+    SemCall ctx source arg result := by sorry
 
-theorem compat_apply_and (left : SemCall Γ F a S) (right : SemCall Γ G a T) :
-    SemCall Γ (.TAnd F G) a (.TAnd S T) := by sorry
+theorem compat_apply_and (left : SemCall ctx callee₁ arg result₁) (right : SemCall ctx callee₂ arg result₂) :
+    SemCall ctx (.TAnd callee₁ callee₂) arg (.TAnd result₁ result₂) := by sorry
 
-theorem compat_apply_or (left : SemCall Γ F a S) (right : SemCall Γ G a T) :
-    SemCall Γ (.TOr F G) a (.TOr S T) := by sorry
+theorem compat_apply_or (left : SemCall ctx callee₁ arg result₁) (right : SemCall ctx callee₂ arg result₂) :
+    SemCall ctx (.TOr callee₁ callee₂) arg (.TOr result₁ result₂) := by sorry
 
-theorem compat_call (fn : SemTyped Γ e F) (call : SemCall Γ F a R) :
-    SemTyped Γ (.apply e a) R := by sorry
+theorem compat_call {fn callee} (fnTyped : SemTyped ctx fn callee)
+    (call : SemCall ctx callee arg result) :
+    SemTyped ctx (.apply fn arg) result := by sorry
 
 end
 
 section
-variable {Φ : Nat → ExeVal → Prop} {run : Util.RecOpt ExeVal}
+variable {post : Nat → ExeVal → Prop} {run : Util.RecOpt ExeVal}
 
-theorem safe_adequacy (h : ∀ j, safe Φ run j) (fuel : Nat) : run fuel ≠ .yield none := by sorry
+theorem safe_adequacy (safeRun : ∀ j, safe post run j) (fuel : Nat) : run fuel ≠ .yield none := by sorry
 
-theorem safe_adequacy_val {v : ExeVal} (h : ∀ j, safe Φ run j) {fuel : Nat}
-    (hok : run fuel = .yield (some v)) (j : Nat) : Φ j v := by sorry
+theorem safe_adequacy_val {val} (safeRun : ∀ j, safe post run j) {fuel}
+    (evals : run fuel = .yield (some val)) (j : Nat) : post j val := by sorry
 
 end
 

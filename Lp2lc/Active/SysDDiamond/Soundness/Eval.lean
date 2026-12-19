@@ -4,31 +4,31 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Util
 
-def evalPure {n} (ρ : ExeBindings) (p : Pure n) : Option ExeVal :=
-  match p with
-  | .val v => some ⟨n, v, ρ⟩
-  | .ref _ under => ρ under.sourceIndex.down
+def evalPure {depth} (env : ExeBindings) (path : Pure depth) : Option ExeVal :=
+  match path with
+  | .val val => some ⟨depth, val, env⟩
+  | .ref _ under => env under.sourceIndex.down
 
 mutual
 
 /-- Tree-depth fuel bounds each branch. -/
-def eval {n} (ρ : ExeBindings) (e : Trm n) : RecOpt ExeVal := λ fuel =>
+def eval {depth} (env : ExeBindings) (term : Trm depth) : RecOpt ExeVal := λ fuel =>
   match fuel with
   | 0 => .outOfFuel
-  | k + 1 =>
-    match e with
-    | .pure p => .yield (evalPure ρ p)
-    | .skip term => eval ρ term k
+  | rest + 1 =>
+    match term with
+    | .pure path => .yield (evalPure env path)
+    | .skip inner => eval env inner rest
     | .apply fn arg =>
-      let proceed (t : Trm n) (next : ExeVal → Rec.Outcome (Option ExeVal)) :=
-        (eval ρ t k).flatMap (λ result => result.elim (.yield none) next)
-      proceed fn (λ vf => proceed arg (λ va => applyVal vf va k))
+      let proceed (subterm : Trm depth) (next : ExeVal → Rec.Outcome (Option ExeVal)) :=
+        (eval env subterm rest).flatMap (λ result => result.elim (.yield none) next)
+      proceed fn (λ fnVal => proceed arg (λ argVal => applyVal fnVal argVal rest))
 
 /-- Invoke a closure using the caller's remaining depth for its body. -/
-def applyVal (vf va : ExeVal) : RecOpt ExeVal := λ fuel =>
-  match vf.value, va.value with
-  | .fn _ _ body, _ => eval (vf.captured.set (vf.n + 1) va) (body.apply .only) fuel
-  | .fnPrimitive _ op, .lit b => .yield (some ⟨vf.n, op b, vf.captured⟩)
+def applyVal (fnVal argVal : ExeVal) : RecOpt ExeVal := λ fuel =>
+  match fnVal.value, argVal.value with
+  | .fn _ _ body, _ => eval (fnVal.captured.set (fnVal.n + 1) argVal) (body.apply .only) fuel
+  | .fnPrimitive _ op, .lit repr => .yield (some ⟨fnVal.n, op repr, fnVal.captured⟩)
   | _, _ => .yield none
 
 end
