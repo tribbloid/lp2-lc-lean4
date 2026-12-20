@@ -95,10 +95,10 @@ inductive Typed : {serial : Nat} → (ctx : Ctx) → (term : Trm serial) → (ty
 end
 
 def fundamental_subtyping : Prop :=
-  ∀ {serial} {ctx : Ctx} {source : Typ serial} {target}, Sub ctx source target → SemSub ctx source target
+  ∀ {serial} {ctx} {source : Typ serial} {target}, Sub ctx source target → SemSub ctx source target
 
 def fundamental_soundness : Prop :=
-  ∀ {serial} {ctx : Ctx} {typ : Typ serial} {term}, Typed ctx term typ → SemTyped ctx term typ
+  ∀ {serial} {ctx} {typ : Typ serial} {term}, Typed ctx term typ → SemTyped ctx term typ
 
 def systemD_diamond_soundness : Prop :=
   ∀ {term : Trm} {typ : Typ}, Typed .empty term typ → ∀ fuel : Nat, eval .empty term fuel ≠ .yield none
