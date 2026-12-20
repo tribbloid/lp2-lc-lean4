@@ -47,8 +47,8 @@ assessment.
       Verify that the example actually relies on the property it illustrates. If removing that property leaves the
       example valid, revise it. Compilation and variance checks alone do not establish semantic correspondence.
 - Build after every revision. Do not proceed while compiler/LSP errors remain; final Lean changes must pass `lake build`
-      without errors. Existing `sorry`-backed scaffolds may remain only when the current task is not discharging them;
-      do not introduce new production `sorry` unless the task is explicitly Conjecture Scaffolding.
+      without errors. Leave existing `sorry`s untouched and assign `sorry` to any new theorem or lemma unless the user
+      explicitly asks to prove or discharge it; do not introduce `sorry` when discharging proofs on request.
 - Create a new permanent file only when the user explicitly authorizes its creation and `.agent/CodeStructure.md`
       permits it. A request to fix or extend existing code does not authorize new files.
     - Reuse existing files for tests, fixtures, helpers, and shared utilities. Deduplication, convenience, and reviewer
@@ -114,6 +114,9 @@ Tests/AGENTS.md are not exhaustive.
 
 #### Don't
 
+- Do not prove, discharge, or refute anything (including discharging existing `sorry`s, writing proof terms/tactics,
+      or adding proof-only lemmas or imports) without an explicit request; leave theorem/lemma bodies as `sorry` by
+      default and do not propose proving as an unrequested improvement.
 - Do not add `unsafe` or `partial` declarations/blocks without an explicit request.
 - Do not introduce axioms without an explicit request.
 - Do not repeat match conditions; group them into simple tiers (particularly for induction fuel).
@@ -151,7 +154,7 @@ When working on an issue that contains multiple subtasks:
             - prove anything; all introduced theorems should be assigned `sorry`
             - if any of the above is absolutely necessary, commit your work, then STOP IMMEDIATELY and ask for human approval.
         - Prefer laconic, succinct code.
-    - **Proving/Discharging/Refuting** proves an existing proposition.
+    - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition.
         - DO NOT remove or modify type of main, public theorems (AKA propositions).
         - Introduce relevant lemma (reusable private theorem) on-demand, but new lemma should always be documented for
           their motivation/intention.
