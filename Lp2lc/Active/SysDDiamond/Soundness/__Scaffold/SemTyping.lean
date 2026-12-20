@@ -152,7 +152,7 @@ variable {post : ExeVal → SiProp} {run : Util.RecOpt ExeVal}
 theorem safe_adequacy (safeRun : ⊢ safe post run) (fuel : Nat) : run fuel ≠ .yield none := by sorry
 
 theorem safe_adequacy_val {val} (safeRun : ⊢ safe post run) {fuel}
-    (evals : run fuel = .yield (some val)) (step : Nat) : (post val).holds step := by sorry
+    (evals : run fuel = .yield (some val)) : ⊢ post val := by sorry
 
 end
 
