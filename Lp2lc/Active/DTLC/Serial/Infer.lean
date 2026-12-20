@@ -6,8 +6,6 @@ open Lp2lc.Active.Util
 
 namespace AST
 
-variable {n m : Nat}
-
 @[match_pattern] private abbrev bind := @Pre.Binder.mk
 
 /-- Reindex type syntax structurally, opening binders through the supplied proxies.
@@ -38,7 +36,7 @@ def sameType {n m} (self : Typ n) (other : Typ m) : Rec Bool := λ fuel =>
   | 0 => .outOfFuel
   | _ + 1 => .yield (typeMatches self other (λ _ => .only))
 
-def functionType (input : Typ n) (output : Typ m) : Typ :=
+def functionType {n m} (input : Typ n) (output : Typ m) : Typ :=
   .TFn (resolveType input (λ _ => .only)) (.mk (λ _ => resolveType output (λ _ => .only) 1))
 
 /-- Infer from runtime values and hypothetical parameter types, returning a context-zero type.
@@ -71,7 +69,7 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Ty
       | .yield _, .yield _ => .yield none
       | _, _ => .outOfFuel
 
-def semType (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ : Typ) : Prop :=
+def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ : Typ) : Prop :=
   self.infer bindings fuel = .yield (some typ)
 
 def preservesType (source target : RecOpt Typ) : Prop :=
@@ -85,9 +83,8 @@ def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
     | some (.inl ⟨_, input, _⟩) => .yield (some (resolveType input (λ _ => .only)))
     | none => .yield none) = .yield (some typ)
 
-def hasType (value : ExeVal) (expected : Typ n) : Rec Bool := λ fuel =>
-  (value.value.asTrm.infer value.captured fuel).flatMap (λ actual =>
-    match actual with
+def hasType {n} (value : ExeVal) (expected : Typ n) : Rec Bool := λ fuel =>
+  (value.value.asTrm.infer value.captured fuel).flatMap (λ
     | some actual => actual.sameType expected fuel
     | none => .yield false)
 

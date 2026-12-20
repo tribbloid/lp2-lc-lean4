@@ -24,8 +24,8 @@ private theorem termInfer {n} (trm : Trm n) (bindings : CompilerBindings) :
     | zero => exact False.elim (Nat.not_succ_le_zero _ hFuel)
     | succ more =>
       replace hFuel := Nat.le_of_succ_le_succ hFuel
-      have hSame {a b : Typ} : ∀ result, a.sameType b fuel = .yield result →
-          a.sameType b more = .yield result := by
+      have hSame {a b : Typ} : ∀ eqResult, a.sameType b fuel = .yield eqResult →
+          a.sameType b more = .yield eqResult := by
         cases fuel <;> cases more <;> simp_all [sameType]
       cases trm <;> try cases ‹Pure n› <;> try cases ‹Val n›
       all_goals
@@ -235,7 +235,7 @@ theorem inferReplace : Conjecture.inferReplace := by
           have hPositive : 0 < budget := by dsimp [budget]; omega
           cases hBudget : budget with
           | zero => rw [hBudget] at hPositive; contradiction
-          | succ budget => exact congrArg Rec.Outcome.yield hMatch
+          | succ budget' => exact congrArg Rec.Outcome.yield hMatch
         simp only [hSame, Rec.Outcome.flatMap, ite_true]⟩
 
 /-- A completed runtime type check gives exact inference evidence for the normalized annotation. -/

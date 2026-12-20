@@ -49,26 +49,26 @@ def eval_certified {n} (self : Trm n) (bindings : ExeBindings := .empty)
   have evalPreserves : ∀ {m} {evalFuel} {trm : Trm m} {env} {val},
       CertifiedByInfer.evalInternal trm env evalFuel = .yield (.some val) →
         preservesType (trm.infer env) (val.value.asTrm.infer val.captured) := by
-    intro m evalFuel trm env val hEval inferFuel typ hInfer
-    induction evalFuel generalizing m trm env val inferFuel typ with
+    intro m evalFuel trm env val hEval srcFuel srcTyp hInfer
+    induction evalFuel generalizing m trm env val srcFuel srcTyp with
     | zero => cases hEval
-    | succ evalFuel ih =>
-      cases inferFuel with
+    | succ restEval ih =>
+      cases srcFuel with
       | zero => cases hInfer
-      | succ inferFuel =>
+      | succ restInfer =>
         cases trm with
         | pure source =>
           cases source with
-          | val source =>
+          | val valSource =>
             cases hEval
-            exact ⟨inferFuel + 1, hInfer⟩
+            exact ⟨restInfer + 1, hInfer⟩
           | ref carrier under =>
             simp only [CertifiedByInfer.evalInternal] at hEval
             split at hEval
             · rename_i result hBinding
               cases hEval
-              rcases val with ⟨context, source, captured⟩
-              exact ⟨inferFuel, by
+              rcases val with ⟨context, valSource, captured⟩
+              exact ⟨restInfer, by
                 simpa only [infer.eq_5, CompilerBindings.get, CompilerBindings.breakpoint,
                   NatBindings.get, hBinding, Option.map, Option.orElse] using hInfer⟩
             · cases hEval
@@ -91,13 +91,13 @@ def eval_certified {n} (self : Trm n) (bindings : ExeBindings := .empty)
                 simp only [CompilerBindings.get, NatBindings.get] at hSource ⊢
                 rcases argument with ⟨argContext, argValue, argCaptured⟩
                 split at hSource <;> simp_all [entryFits, Option.map]
-                exact ⟨evalFuel, by
+                exact ⟨restEval, by
                   simpa only [hSource] using hasTypeSound hCheck⟩) hBody
             simp only [Pre.Binder.apply, Pre.Binder.mk]
             rw [resolveTypeResolve, inferNormalized hBody]
             exact ih hEval hBodyTyped
           · rename_i context expected op captured argContext repr argCaptured hFnEval hArgEval checkResult hCheck
-            exact ⟨evalFuel, by
+            exact ⟨restEval, by
               have hSound := hasTypeSound hCheck
               simp only [Pre.Binder.apply, Pre.Binder.mk]
               rw [resolveTypeResolve]
