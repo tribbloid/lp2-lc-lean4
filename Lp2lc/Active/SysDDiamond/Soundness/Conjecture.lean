@@ -111,9 +111,9 @@ variable {term : Trm} {typ : Typ}
 theorem systemD_diamond_soundness (typed : Typed .empty term typ) (fuel : Nat) :
     eval .empty term fuel ≠ .yield none := by sorry
 
+open Iris.BI in
 theorem systemD_diamond_value_soundness {val} (typed : Typed .empty term typ) {fuel}
-    (evals : eval .empty term fuel = .yield (some val)) (step : Nat) :
-    (semVal .empty typ val).holds step := by sorry
+    (evals : eval .empty term fuel = .yield (some val)) : ⊢ semVal .empty typ val := by sorry
 
 end
 
