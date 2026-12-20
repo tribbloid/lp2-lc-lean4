@@ -47,8 +47,7 @@ assessment.
       Verify that the example actually relies on the property it illustrates. If removing that property leaves the
       example valid, revise it. Compilation and variance checks alone do not establish semantic correspondence.
 - Build after every revision. Do not proceed while compiler/LSP errors remain; final Lean changes must pass `lake build`
-      without errors. Leave existing `sorry`s untouched and assign `sorry` to any new theorem or lemma unless the user
-      explicitly asks to prove or discharge it; do not introduce `sorry` when discharging proofs on request.
+      without errors.
 - Create a new permanent file only when the user explicitly authorizes its creation and `.agent/CodeStructure.md`
       permits it. A request to fix or extend existing code does not authorize new files.
     - Reuse existing files for tests, fixtures, helpers, and shared utilities. Deduplication, convenience, and reviewer
@@ -155,7 +154,8 @@ When working on an issue that contains multiple subtasks:
             - if any of the above is absolutely necessary, commit your work, then STOP IMMEDIATELY and ask for human approval.
         - Prefer laconic, succinct code.
     - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition.
-        - DO NOT remove or modify type of main, public theorems (AKA propositions).
+        - DO NOT introduce `sorry` in requested proofs, and DO NOT remove or modify type of main, public theorems
+          (AKA propositions).
         - Introduce relevant lemma (reusable private theorem) on-demand, but new lemma should always be documented for
           their motivation/intention.
         - Delete old lemma that are no longer useful or relevant.
