@@ -13,6 +13,7 @@ abbrev CertifiedVal (typ : Typ) :=
 /-- Certified evaluation preserves runtime corruption and may exhaust its fuel. -/
 abbrev Result (typ : Typ) := Rec (Return (CertifiedVal typ))
 
+-- Certification uses the shared monotonicity and inversion lemmas for inference.
 /-- Each returned value preserves every successful inference of its source term. -/
 private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) :
     Rec (Return {value : ExeVal //

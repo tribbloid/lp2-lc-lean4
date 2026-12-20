@@ -61,7 +61,7 @@ def inferApplySuccess : Prop :=
         infer arg entries fuel = .yield (some input)
 
 def inferFnSuccess : Prop :=
-  ∀ {n} {fuel} {typ} {entries} {annotation : Typ n} {body},
+  ∀ {n} {fuel} {typ} {entries} {annotation} {body},
     infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ) →
       let input := resolveType annotation
       ∃ output, infer (body.apply .only)

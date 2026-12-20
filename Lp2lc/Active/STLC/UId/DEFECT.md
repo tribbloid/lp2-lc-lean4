@@ -3,10 +3,10 @@
 - [ ] `uidRefs_buildEnv_inconsistent`
     - **Summary:** The combined hypotheses `{refs : UIdRefs} [build : BuildEnv refs]` are logically inconsistent and
       construct `False` by Cantor's diagonal argument, rendering `Root.Trm.Monotone.termInfer`,
-      `Root.Trm.Monotone.termEval`, and `Fundamental.main` vacuously true.
+      `Root.Trm.Monotone.termEval`, and `Conjecture.fundamentalMain` vacuously true.
     - **Position:** `Lp2lc/Active/STLC/UId/Infra.lean` (`UIdRefs`, `BuildEnv`), `Lp2lc/Active/STLC/UId/Proof/Infer.lean`
       (`Root.Trm.Monotone.termInfer`), `Lp2lc/Active/STLC/UId/Proof/Eval.lean` (`Root.Trm.Monotone.termEval`), and
-      `Lp2lc/Active/STLC/UId/Eval.lean` (`Fundamental.main`). Because `Pre.Binder` under `IndexEncoding.FreeOrUnit`
+      `Lp2lc/Active/STLC/UId/Eval.lean` (`Conjecture.fundamentalMain`). Because `Pre.Binder` under `IndexEncoding.FreeOrUnit`
       stores a raw Lean function
       `(refs.UId ⊕ Unit) → Pre.AST refs.base.P.Next .trm` inside `refs.base.Val`, `refs.UId → Bool` injects into
       `refs.base.Val`, contradicting the surjectivity of `refs.uid2both.get : refs.UId → refs.base.Typ ⊕ refs.base.Val`

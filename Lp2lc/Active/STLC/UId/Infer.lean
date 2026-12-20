@@ -44,7 +44,7 @@ namespace Conjecture
 
 /-- Runtime inference preserves every completed result when fuel increases. -/
 def termInferMonotone : Prop :=
-  ∀ {refs : UIdRefs} [BuildEnv refs] (trm : refs.base.Trm), trm.infer.Monotone
+  ∀ {refs} [BuildEnv refs] (trm : refs.base.Trm), trm.infer.Monotone
 
 end Conjecture
 

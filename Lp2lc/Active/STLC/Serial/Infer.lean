@@ -67,7 +67,7 @@ def inferApplySuccess : Prop :=
 
 /-- Recover the body type and the inferred arrow from successful lambda inference. -/
 def inferFnSuccess : Prop :=
-  ∀ {n} {fuel} {typ} {entries} {annotation : Typ n} {body},
+  ∀ {n} {fuel} {typ} {entries} {annotation} {body},
     infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ) →
       let input := resolveType annotation
       ∃ output, infer (body.apply .only)
