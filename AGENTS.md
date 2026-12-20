@@ -88,7 +88,8 @@ Tests/AGENTS.md are not exhaustive.
 #### Do
 
 - Place temporary Lean proof scaffolding and any definitions used only by that scaffolding in the module's
-      `__Scaffold` subdirectory. Unused declarations are allowed there. Exclude them from dangling-definition audits.
+      `__Scaffold` subdirectory (following any nested `AGENTS.md` conjecture/`Proof/` separation under `__Scaffold/`).
+      Unused declarations are allowed there. Exclude them from dangling-definition audits.
 - Core proof and calculus modules should move executable checks to `Tests`. Tutorial/demo modules may contain `example`,
       `#eval`, `#check`, or `#rfl` commands when those commands are the point of the demonstration.
 - Function definitions (including type and case constructors) should:
@@ -114,8 +115,8 @@ Tests/AGENTS.md are not exhaustive.
 #### Don't
 
 - Do not prove, discharge, or refute anything (including discharging existing `sorry`s, writing proof terms/tactics,
-      or adding proof-only lemmas or imports) without an explicit request; leave theorem/lemma bodies as `sorry` by
-      default and do not propose proving as an unrequested improvement.
+      or adding proof-only lemmas or imports) without an explicit request; leave existing `sorry`s untouched and do not
+      propose proving as an unrequested improvement.
 - Do not add `unsafe` or `partial` declarations/blocks without an explicit request.
 - Do not introduce axioms without an explicit request.
 - Do not repeat match conditions; group them into simple tiers (particularly for induction fuel).
@@ -150,12 +151,13 @@ When working on an issue that contains multiple subtasks:
         - DO NOT:
             - make old algorithm much longer.
             - repeat (write the same concept twice or more) in schema definition, inductive/match case or algorithm implementation.
-            - prove anything; all introduced theorems should be assigned `sorry`
+            - prove anything; state conjectures as `Prop` declarations (no `theorem` or `sorry`).
             - if any of the above is absolutely necessary, commit your work, then STOP IMMEDIATELY and ask for human approval.
         - Prefer laconic, succinct code.
-    - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition.
-        - DO NOT introduce `sorry` in requested proofs, and DO NOT remove or modify type of main, public theorems
-          (AKA propositions).
+    - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition as a `theorem`
+      in the corresponding `Proof/` directory (see `.agent/CodeStructure.md` and the nearest `AGENTS.md`).
+        - DO NOT introduce `sorry` in requested proofs, and DO NOT remove or modify target proposition/conjecture
+          definitions (or types of existing public theorems).
         - Introduce relevant lemma (reusable private theorem) on-demand, but new lemma should always be documented for
           their motivation/intention.
         - Delete old lemma that are no longer useful or relevant.

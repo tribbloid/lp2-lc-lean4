@@ -6,11 +6,15 @@
     - Lean source code:
         - `<module-name>Def.lean`: definitions, types, and supporting data structures.
         - `Hash.lean`: runtime JSON signatures, signature equality, and hashing for the module's syntax.
-        - `Proof.lean`: important theorems and their proofs.
-        - `Auxiliary.lean`: lemmas, less important theorems and their proofs.
+        - `Conjecture.lean` (or module-specific conjecture files): `Prop`-valued conjecture and proposition definitions
+              (no proof bodies).
+        - `Proof/`: subdirectory of proof files (`theorem` proofs and proof-internal helper lemmas) mirroring
+              conjecture filenames in the same directory, imported via the parent module's `mod.lean`.
+        - `Auxiliary.lean`: non-proof helper definitions and utilities (no theorem proofs).
         - `mod.lean`: module aggregator; active imports compile modules, while import comments record
               disabled modules.
     - Markdown:
+        - `AGENTS.md`: module-specific rules and conventions.
         - `TODO.md`: issues that can be fixed now or later.
         - `DEFECT.md`: defects of the current code that must be fixed immediately (otherwise will block or negatively
           affect the current task).
