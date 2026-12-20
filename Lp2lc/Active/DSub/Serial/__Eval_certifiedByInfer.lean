@@ -87,8 +87,8 @@ def certifyValue : Prop :=
 
 /-- Erasing a certified value gives the same closure as call-by-value evaluation. -/
 def evalCertifiedValue : Prop :=
-  ∀ {n} {self : Trm n} {bindings : ExeBindings} {inferFuel fuel typ}
-    (hInfer : self.infer bindings inferFuel = .yield (some typ)) {result},
+  ∀ {n} {self : Trm n} {bindings inferFuel fuel typ}
+    (hInfer : self.infer (CompilerBindings.breakpoint bindings) inferFuel = .yield (some typ)) {result},
     self.eval_certified bindings hInfer fuel = .yield (.some result) →
       CertifiedByInfer.evalInternal self bindings (max inferFuel fuel) fuel = .yield (.some result.val)
 
