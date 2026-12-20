@@ -15,7 +15,7 @@ variable {n m : Nat}
 The label is generalized to expose structural recursion on the indexed AST. Callers supply
 only types and serial proxies; context reindexing does not consume inference fuel.
 -/
-private def resolveType {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+def resolveType {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
     (target : Nat := 0) : Typ target :=
   match self with
   | .TFn input (bind output) =>
@@ -38,7 +38,7 @@ def sameType {n m} (self : Typ n) (other : Typ m) : Rec Bool := λ fuel =>
   | 0 => .outOfFuel
   | _ + 1 => .yield (typeMatches self other (λ _ => .only))
 
-private def functionType (input : Typ n) (output : Typ m) : Typ :=
+def functionType (input : Typ n) (output : Typ m) : Typ :=
   .TFn (resolveType input (λ _ => .only)) (.mk (λ _ => resolveType output (λ _ => .only) 1))
 
 /-- Infer from runtime values and hypothetical parameter types, returning a context-zero type.
@@ -73,6 +73,66 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Ty
 
 def semType (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ : Typ) : Prop :=
   self.infer bindings fuel = .yield (some typ)
+
+def preservesType (source target : RecOpt Typ) : Prop :=
+  ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
+
+/-- An entry fits a type when either its hypothetical type or its captured value infers that type. -/
+def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
+  ∃ fuel,
+    (match entry with
+    | some (.inr ⟨_, value, captured⟩) => infer value.asTrm captured fuel
+    | some (.inl ⟨_, input, _⟩) => .yield (some (resolveType input (λ _ => .only)))
+    | none => .yield none) = .yield (some typ)
+
+def hasType (value : ExeVal) (expected : Typ n) : Rec Bool := λ fuel =>
+  (value.value.asTrm.infer value.captured fuel).flatMap (λ actual =>
+    match actual with
+    | some actual => actual.sameType expected fuel
+    | none => .yield false)
+
+namespace Conjecture
+
+/-- Reindexing a type twice has the same result as reindexing it directly. -/
+def resolveTypeResolve : Prop :=
+  ∀ {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index) (middle target : Nat),
+    resolveType (resolveType self get middle) (λ _ => .only) target = resolveType self get target
+
+/-- Inference always returns types already normalized to context zero. -/
+def inferNormalized : Prop :=
+  ∀ {n} {fuel} {typ} {entries} {trm : Trm n},
+    infer trm entries fuel = .yield (some typ) → resolveType typ (λ _ => .only) = typ
+
+/-- Successful application inference exposes the callee and argument evidence. -/
+def inferApplySuccess : Prop :=
+  ∀ {n} {fuel} {typ} {entries} {fn arg : Trm n},
+    infer (.apply fn arg) entries (fuel + 1) = .yield (some typ) →
+      ∃ input output,
+        infer fn entries fuel = .yield (some (.TFn input output)) ∧
+        infer arg entries fuel = .yield (some input) ∧
+        typ = resolveType (output.apply .only) (λ _ => .only)
+
+/-- Successful lambda inference exposes its body type and canonical function type. -/
+def inferFnSuccess : Prop :=
+  ∀ {n} {fuel} {typ} {entries} {input} {body},
+    infer (.pure (.val (.fn input body))) entries (fuel + 1) = .yield (some typ) →
+      ∃ output, infer (body.apply .only) (entries.set (n + 1) ⟨n, input, .empty⟩) fuel =
+        .yield (some output) ∧ typ = functionType input output
+
+/-- Replacing hypothetical entries by inferable runtime values preserves inference. -/
+def inferReplace : Prop :=
+  ∀ {n} {trm : Trm n} {source target},
+    (∀ index typ, entryFits (source index) typ → entryFits (target index) typ) →
+      preservesType (infer trm source) (infer trm target)
+
+/-- A completed runtime type check gives exact inference evidence for the normalized annotation. -/
+def hasTypeSound : Prop :=
+  ∀ {n} {fuel} {value} {expected : Typ n},
+    hasType value expected fuel = .yield true →
+      value.value.asTrm.infer value.captured fuel =
+        .yield (some (resolveType expected (λ _ => .only)))
+
+end Conjecture
 
 end AST
 
