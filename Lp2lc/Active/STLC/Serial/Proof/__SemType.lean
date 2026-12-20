@@ -1,5 +1,5 @@
 import «Lp2lc».Active.STLC.Serial.__SemType
-import «Lp2lc».Active.STLC.Serial.Auxiliary
+import «Lp2lc».Active.STLC.Serial.Proof.Infer
 
 namespace Lp2lc.Active.STLC.AST.Semantic
 
@@ -10,7 +10,7 @@ namespace Monotone
 
 /-- Typing evidence remains valid when the fuel bound increases. -/
 private theorem termCheck {n} (trm : Trm n) (bindings : CompilerBindings)
-    {less more : Nat} {typ : Typ} (hFuel : less ≤ more)
+    {less more} {typ} (hFuel : less ≤ more)
     (hType : semType trm bindings less typ) : semType trm bindings more typ := by
   induction less generalizing n trm bindings more typ with
   | zero => simp [semType, check, Rec.Outcome.getOrElse] at hType
@@ -41,21 +41,14 @@ end Monotone
 
 namespace Fundamental
 
-variable {n} (trm : Trm n) (bindings : ExeBindings)
-
-/-- Evaluation cannot reject, and every returned closure has the requested type. -/
-def safety (typ : Typ) : Prop :=
-  (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
-    ∃ fuel, semType value.value.asTrm value.captured fuel typ))
-
 private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
   match entry with
   | none => False
   | some (.inl ⟨_, input, _⟩) => resolveType input = typ
   | some (.inr ⟨_, value, captured⟩) => ∃ fuel, semType value.asTrm captured fuel typ
 
-private theorem checkReplace {trm : Trm n}
-    {source target : CompilerBindings} {fuel : Nat} {typ : Typ}
+private theorem checkReplace {n} {trm : Trm n}
+    {source target} {fuel} {typ}
     (hReplace : ∀ index typ, entryFits (source index) typ → entryFits (target index) typ)
     (hType : semType trm source fuel typ) :
     ∃ targetFuel, semType trm target targetFuel typ := by
@@ -154,9 +147,8 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
         simp only [Rec.Outcome.yield.injEq, reduceCtorEq, and_false, false_and, exists_false]
 
 /-- Semantic typing excludes evaluation rejection and preserves the result's type. -/
-theorem main (fuel : Nat) (typ : Typ)
-    (hType : semType trm bindings fuel typ) : safety trm bindings typ := by
-  intro evalFuel
+theorem main : Conjecture.fundamentalMain := by
+  intro n trm bindings fuel typ hType evalFuel
   induction evalFuel generalizing n trm bindings fuel typ with
   | zero => trivial
   | succ evalFuel ih =>

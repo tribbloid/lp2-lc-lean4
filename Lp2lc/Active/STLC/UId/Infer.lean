@@ -40,5 +40,13 @@ def infer {refs : UIdRefs} [env : BuildEnv refs] (self : refs.base.Trm) : RecOpt
       | .inr value => infer value.asTrm fuel
     | .pure (.val (.fnPrimitive tOut _)) => .yield (some (.TFn .TLit tOut))
 
+namespace Conjecture
+
+/-- Runtime inference preserves every completed result when fuel increases. -/
+def termInferMonotone : Prop :=
+  ∀ {refs : UIdRefs} [BuildEnv refs] (trm : refs.base.Trm), trm.infer.Monotone
+
+end Conjecture
+
 end Root.Trm
 end Lp2lc.Active.STLC

@@ -42,5 +42,45 @@ def infer {n} (self : Trm n) (bindings : CompilerBindings := .empty) : RecOpt Ty
 def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ: Typ) :=
   self.infer bindings fuel = .yield (.some typ)
 
+def preservesType (source target : RecOpt Typ) : Prop :=
+  ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
+
+def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
+  ∃ fuel,
+    (match entry with
+    | some (.inr ⟨_, value, captured⟩) => infer value.asTrm captured fuel
+    | some (.inl ⟨_, input, _⟩) => .yield (some (resolveType input))
+    | none => .yield none) = .yield (some typ)
+
+namespace Conjecture
+
+/-- Every completed inference result, including rejection, is preserved when fuel increases. -/
+def termInferMonotone : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : CompilerBindings), (infer trm bindings).Monotone
+
+/-- Recover the matching function and argument types from successful application inference. -/
+def inferApplySuccess : Prop :=
+  ∀ {n} {fuel} {typ} {entries} {fn arg : Trm n},
+    infer (.apply fn arg) entries (fuel + 1) = .yield (some typ) →
+      ∃ input, infer fn entries fuel = .yield (some (.TFn input typ)) ∧
+        infer arg entries fuel = .yield (some input)
+
+/-- Recover the body type and the inferred arrow from successful lambda inference. -/
+def inferFnSuccess : Prop :=
+  ∀ {n} {fuel} {typ} {entries} {annotation : Typ n} {body},
+    infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ) →
+      let input := resolveType annotation
+      ∃ output, infer (body.apply .only)
+          (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
+        typ = .TFn input output
+
+/-- Replacing hypothetical entries by inferable runtime values preserves inference. -/
+def inferReplace : Prop :=
+  ∀ {n} {trm : Trm n} {source target},
+    (∀ index typ, entryFits (source index) typ → entryFits (target index) typ) →
+      preservesType (infer trm source) (infer trm target)
+
+end Conjecture
+
 end AST
 end Lp2lc.Active.STLC

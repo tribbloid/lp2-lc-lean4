@@ -34,4 +34,22 @@ def check {n} (self : Trm n) (typ : Typ)
 def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ: Typ) : Prop :=
   (check self typ bindings fuel).getOrElse False
 
+namespace Fundamental
+
+/-- Evaluation cannot reject, and every returned closure has the requested type. -/
+def safety {n} (trm : Trm n) (bindings : ExeBindings) (typ : Typ) : Prop :=
+  (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
+    ∃ fuel, semType value.value.asTrm value.captured fuel typ))
+
+end Fundamental
+
+namespace Conjecture
+
+/-- Semantic typing excludes evaluation rejection and preserves the result's type. -/
+def fundamentalMain : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings) (fuel : Nat) (typ : Typ),
+    semType trm bindings fuel typ → Fundamental.safety trm bindings typ
+
+end Conjecture
+
 end Lp2lc.Active.STLC.AST.Semantic

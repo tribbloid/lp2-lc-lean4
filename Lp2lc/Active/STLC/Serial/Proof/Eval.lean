@@ -1,82 +1,49 @@
-import «Lp2lc».Active.STLC.Serial.Auxiliary
 import «Lp2lc».Active.STLC.Serial.Eval
+import «Lp2lc».Active.STLC.Serial.Proof.Infer
 
 namespace Lp2lc.Active.STLC.AST
 
 open Lp2lc.Active.Util
 
-variable {n} (trm : Trm n) (bindings : ExeBindings)
+namespace Monotone
+
+/-- Evaluation that succeeds with smaller fuel succeeds with the same value at larger fuel. -/
+theorem termEval : Conjecture.termEvalMonotone := by
+  intro n trm bindings less more result hFuel hEval
+  induction less generalizing n trm bindings more result with
+  | zero => simp [eval] at hEval
+  | succ fuel ih =>
+    cases more <;> try (exact False.elim (Nat.not_succ_le_zero _ hFuel))
+    replace hFuel := Nat.le_of_succ_le_succ hFuel
+    cases trm <;> (try cases ‹Pure n›) <;> simp only [eval.eq_2, eval.eq_3, eval.eq_4] at hEval ⊢
+    all_goals
+      repeat split at hEval
+      all_goals simp_all
+      all_goals
+        first
+        | rename_i context tIn body captured value hFn hArg
+          cases hCheck : infer value.value.asTrm value.captured fuel with
+          | outOfFuel => simp [hCheck, Rec.Outcome.flatMap] at hEval
+          | yield typ =>
+            have hMore := termInfer _ _ _ _ _ hFuel hCheck
+            simp only [hCheck, hMore, Rec.Outcome.flatMap] at hEval ⊢
+            split at hEval <;> simp_all
+        | rename_i context tOut op captured argContext repr argCaptured hFn hArg
+          cases hCheck : infer (.pure (.val (op repr))) captured fuel with
+          | outOfFuel => simp [hCheck, Rec.Outcome.map] at hEval
+          | yield typ =>
+            have hMore := termInfer _ _ _ _ _ hFuel hCheck
+            simpa only [hCheck, hMore] using hEval
+        | subst_vars; cases ‹Return ExeVal› <;>
+            (try cases ‹ExeVal›) <;> (try cases ‹Val _›) <;> first | rfl | grind
+
+end Monotone
 
 namespace Fundamental
 
-def safety (typ : Typ) : Prop :=
-  (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
-    (value.value.asTrm.infer value.captured).isDecidable (λ inferred => inferred = typ)))
-
-private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
-  match entry with
-  | none => False
-  | some (.inl ⟨_, input, _⟩) => resolveType input = typ
-  | some (.inr ⟨_, value, captured⟩) =>
-    ∃ fuel, infer value.asTrm captured fuel = .yield (some typ)
-
-private theorem inferReplace {trm : Trm n}
-    {source target : CompilerBindings} {fuel : Nat} {typ : Typ}
-    (hReplace : ∀ index typ, entryFits (source index) typ → entryFits (target index) typ)
-    (hInfer : infer trm source fuel = .yield (some typ)) :
-    ∃ targetFuel, infer trm target targetFuel = .yield (some typ) := by
-  induction fuel generalizing n trm source target typ with
-  | zero => simp [infer] at hInfer
-  | succ fuel ih =>
-    cases trm with
-    | pure value =>
-      cases value with
-      | val value =>
-        cases value with
-        | lit repr =>
-          exact ⟨1, by simpa only [infer.eq_2] using hInfer⟩
-        | fnPrimitive tOut op =>
-          exact ⟨1, by simpa only [infer.eq_6] using hInfer⟩
-        | fn annotation body =>
-          obtain ⟨output, hBody, hType⟩ := inferFnSuccess hInfer
-          subst typ
-          obtain ⟨bodyFuel, hTarget⟩ := ih (target := target.set (n + 1) ⟨n, annotation, .empty⟩)
-            (by
-              intro index inputTyp
-              simp only [CompilerBindings.get, NatBindings.get]
-              split <;> first | exact id | exact hReplace index inputTyp) hBody
-          exact ⟨bodyFuel + 1, by simp only [infer.eq_3, hTarget, Rec.Outcome.map]; rfl⟩
-      | ref carrier under =>
-        simp only [infer.eq_4] at hInfer
-        have hFit : entryFits (source under.sourceIndex.down) typ := by
-          split at hInfer <;> simp_all [entryFits]
-          all_goals first | exact ⟨fuel, hInfer⟩ | exact Option.some.inj hInfer
-        have hTarget := hReplace under.sourceIndex.down typ hFit
-        unfold entryFits at hTarget
-        split at hTarget
-        · contradiction
-        · exact ⟨1, by simp_all [infer.eq_4]⟩
-        · obtain ⟨valueFuel, hValue⟩ := hTarget
-          exact ⟨valueFuel + 1, by simp_all [infer.eq_4]⟩
-    | apply fn arg =>
-      obtain ⟨input, hFn, hArg⟩ := inferApplySuccess hInfer
-      obtain ⟨fnFuel, hFnTarget⟩ := ih hReplace hFn
-      obtain ⟨argFuel, hArgTarget⟩ := ih hReplace hArg
-      have hFnMore := Monotone.termInfer fn target fnFuel (max fnFuel argFuel) _
-        (Nat.le_max_left _ _) hFnTarget
-      have hArgMore := Monotone.termInfer arg target argFuel (max fnFuel argFuel) _
-        (Nat.le_max_right _ _) hArgTarget
-      exact ⟨max fnFuel argFuel + 1, by
-        simp only [infer.eq_5, hFnMore, hArgMore]
-        exact congrArg Rec.Outcome.yield (ite_eq_left (rfl : input = input))⟩
-
 /-- Successful inference excludes evaluation rejection and preserves the inferred type of every result. -/
-theorem inferEvalSafety (trm : Trm n) (bindings : ExeBindings)
-    (inferFuel : Nat) (typ : Typ)
-    (hInfer : infer trm bindings inferFuel = .yield (some typ)) :
-    (eval trm bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
-      ∃ valueFuel, infer value.value.asTrm value.captured valueFuel = .yield (some typ))) := by
-  intro evalFuel
+theorem inferEvalSafety : Conjecture.inferEvalSafety := by
+  intro n trm bindings inferFuel typ hInfer evalFuel
   induction evalFuel generalizing n trm bindings inferFuel typ with
   | zero => trivial
   | succ evalFuel ih =>
@@ -179,10 +146,8 @@ theorem inferEvalSafety (trm : Trm n) (bindings : ExeBindings)
                     cases Option.some.inj hArgValue
 
 /-- A successfully inferred type makes the executable term safe at that type. -/
-theorem main (fuel : Nat) (typ : Typ)
-    (hInfer : trm.infer bindings fuel = .yield (some typ)) :
-    safety trm bindings typ := by
-  intro evalFuel
+theorem main : Conjecture.fundamentalMain := by
+  intro n trm bindings fuel typ hInfer evalFuel
   have safe := inferEvalSafety trm bindings fuel typ hInfer evalFuel
   cases result : trm.eval bindings evalFuel <;>
     (try cases ‹Option (Return ExeVal)›) <;>
@@ -191,14 +156,9 @@ theorem main (fuel : Nat) (typ : Typ)
   obtain ⟨valueFuel, typed⟩ := safe
   exact ⟨valueFuel, by rw [typed]⟩
 
-/--
-If compilation succeeds, the term must be safe.
-
-TODO: this is the "Paranoid Fundamental theorem": compilation may fail even when term evaluation succeeds.
--/
-theorem paranoid :
-    (trm.infer bindings).ifSucceedMustSatisfy (safety trm bindings) := by
-  intro fuel
+/-- If compilation succeeds, the term must be safe. -/
+theorem paranoid : Conjecture.fundamentalParanoid := by
+  intro n trm bindings fuel
   cases result : trm.infer bindings fuel <;> (try cases ‹Option Typ›) <;>
     first | trivial | exact main trm bindings fuel _ result
 

@@ -1,4 +1,4 @@
-import «Lp2lc».Active.STLC_minimal.Serial.Auxiliary
+import «Lp2lc».Active.STLC_minimal.Serial.Proof.Infer
 
 namespace Lp2lc.Active.STLC_minimal.AST
 
@@ -10,56 +10,6 @@ abbrev CertifiedVal (typ : Typ) :=
   {value : ExeVal // (value.value.asTrm.infer value.captured).isDecidable (· = typ)}
 
 abbrev Result (typ : Typ) := Rec (Return (CertifiedVal typ))
-
-private def preservesType (source target : RecOpt Typ) : Prop :=
-  ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
-
-private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
-  ∃ fuel,
-    (match entry with
-    | some (.inr ⟨_, value, captured⟩) => infer value.asTrm captured fuel
-    | some (.inl ⟨_, input, _⟩) => .yield (some (resolveType input))
-    | none => .yield none) = .yield (some typ)
-
-private theorem inferReplace {n} {trm : Trm n} {source target : CompilerBindings}
-    (hReplace : ∀ index typ, entryFits (source index) typ → entryFits (target index) typ) :
-    preservesType (infer trm source) (infer trm target) := by
-  intro fuel typ hInfer
-  induction fuel generalizing n trm source target typ with
-  | zero => cases hInfer
-  | succ fuel ih =>
-    cases trm with
-    | pure value =>
-      cases value with
-      | val value =>
-        cases value with
-        | lit repr => exact ⟨1, by simpa only [infer.eq_2] using hInfer⟩
-        | fn annotation body =>
-          obtain ⟨output, hBody, rfl⟩ := inferFnSuccess hInfer
-          obtain ⟨bodyFuel, hTarget⟩ := ih (target := target.set (n + 1) ⟨n, annotation, .empty⟩)
-            (by
-              intro index inputTyp
-              simp only [CompilerBindings.get, NatBindings.get]
-              split <;> first | exact id | exact hReplace index inputTyp) hBody
-          exact ⟨bodyFuel + 1, by simp only [infer.eq_3, hTarget, Rec.Outcome.map]; rfl⟩
-        | fnPrimitive _ _ => exact ⟨fuel + 1, by simpa only [infer.eq_6] using hInfer⟩
-      | ref carrier under =>
-        obtain ⟨targetFuel, hTarget⟩ := hReplace under.sourceIndex.down typ
-          ⟨fuel, by
-            simp only [infer.eq_4] at hInfer
-            split at hInfer <;> simp_all⟩
-        exact ⟨targetFuel + 1, by
-          simp only [infer.eq_4]
-          split <;> simp_all [entryFits]⟩
-    | apply fn arg =>
-      obtain ⟨input, hFn, hArg⟩ := inferApplySuccess hInfer
-      obtain ⟨fnFuel, hFnTarget⟩ := ih hReplace hFn
-      obtain ⟨argFuel, hArgTarget⟩ := ih hReplace hArg
-      exact ⟨max fnFuel argFuel + 1, by
-        rw [infer.eq_5,
-          Monotone.termInfer fn target fnFuel (max fnFuel argFuel) _ (Nat.le_max_left _ _) hFnTarget,
-          Monotone.termInfer arg target argFuel (max fnFuel argFuel) _ (Nat.le_max_right _ _) hArgTarget]
-        exact congrArg _ (ite_eq_left (rfl : input = input))⟩
 
 private def evalInternal {n} (self : Trm n) (bindings : ExeBindings) :
     Rec (Return {value : ExeVal //

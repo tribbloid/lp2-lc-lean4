@@ -33,6 +33,43 @@ def eval {n} (self : Trm n) (bindings : ExeBindings := .empty) : RecOpt (Return 
       | .yield _, .yield _ => .yield none
       | _, _ => .outOfFuel
 
+namespace Fundamental
+
+def safety {n} (trm : Trm n) (bindings : ExeBindings) (typ : Typ) : Prop :=
+  (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
+    (value.value.asTrm.infer value.captured).isDecidable (λ inferred => inferred = typ)))
+
+end Fundamental
+
+namespace Conjecture
+
+/-- Evaluation that succeeds with smaller fuel succeeds with the same value at larger fuel. -/
+def termEvalMonotone : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings), (eval trm bindings).Monotone
+
+/-- Successful inference excludes evaluation rejection and preserves the inferred type of every result. -/
+def inferEvalSafety : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings) (inferFuel : Nat) (typ : Typ),
+    infer trm bindings inferFuel = .yield (some typ) →
+      (eval trm bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
+        ∃ valueFuel, infer value.value.asTrm value.captured valueFuel = .yield (some typ)))
+
+/-- A successfully inferred type makes the executable term safe at that type. -/
+def fundamentalMain : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings) (fuel : Nat) (typ : Typ),
+    trm.infer bindings fuel = .yield (some typ) → Fundamental.safety trm bindings typ
+
+/--
+If compilation succeeds, the term must be safe.
+
+TODO: this is the "Paranoid Fundamental theorem": compilation may fail even when term evaluation succeeds.
+-/
+def fundamentalParanoid : Prop :=
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings),
+    (trm.infer bindings).ifSucceedMustSatisfy (Fundamental.safety trm bindings)
+
+end Conjecture
+
 end AST
 
 end Lp2lc.Active.STLC

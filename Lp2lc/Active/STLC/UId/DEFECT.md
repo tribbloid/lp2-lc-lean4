@@ -4,9 +4,10 @@
     - **Summary:** The combined hypotheses `{refs : UIdRefs} [build : BuildEnv refs]` are logically inconsistent and
       construct `False` by Cantor's diagonal argument, rendering `Root.Trm.Monotone.termInfer`,
       `Root.Trm.Monotone.termEval`, and `Fundamental.main` vacuously true.
-    - **Position:** `Lp2lc/Active/STLC/UId/Infra.lean` (`UIdRefs`, `BuildEnv`), `Lp2lc/Active/STLC/Auxiliary.lean`
-      (`Root.Trm.Monotone.termInfer`, `Root.Trm.Monotone.termEval`), and `Lp2lc/Active/STLC/UId/__Infer_proof.lean`
-      (`Fundamental.main`). Because `Pre.Binder` under `IndexEncoding.FreeOrUnit` stores a raw Lean function
+    - **Position:** `Lp2lc/Active/STLC/UId/Infra.lean` (`UIdRefs`, `BuildEnv`), `Lp2lc/Active/STLC/UId/Proof/Infer.lean`
+      (`Root.Trm.Monotone.termInfer`), `Lp2lc/Active/STLC/UId/Proof/Eval.lean` (`Root.Trm.Monotone.termEval`), and
+      `Lp2lc/Active/STLC/UId/Eval.lean` (`Fundamental.main`). Because `Pre.Binder` under `IndexEncoding.FreeOrUnit`
+      stores a raw Lean function
       `(refs.UId ⊕ Unit) → Pre.AST refs.base.P.Next .trm` inside `refs.base.Val`, `refs.UId → Bool` injects into
       `refs.base.Val`, contradicting the surjectivity of `refs.uid2both.get : refs.UId → refs.base.Typ ⊕ refs.base.Val`
       enforced by `build.uid2bothCtx : KVEquiv refs.uid2both`.

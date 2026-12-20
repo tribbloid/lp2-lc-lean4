@@ -30,5 +30,27 @@ def eval {refs : UIdRefs} [build : BuildEnv refs] (self : refs.base.Trm) : RecOp
       | _, _ => .outOfFuel
     | .pure (.ref carrier under) => .yield ((refs.uid2both.get (mapRef under carrier)).getRight?.map .some)
 
+namespace Conjecture
+
+/-- Evaluation preserves every completed result, including rejection, when fuel increases. -/
+def termEvalMonotone : Prop :=
+  ∀ {refs : UIdRefs} [BuildEnv refs] (trm : refs.base.Trm), trm.eval.Monotone
+
+end Conjecture
+
 end Root.Trm
+
+/-- Evaluation cannot reject; every returned value can be inferred at the claimed type. -/
+def safety {refs : UIdRefs} [BuildEnv refs] (trm : refs.base.Trm) (typ : refs.base.Typ) : Prop :=
+  trm.eval.isSemiDecidable (·.isSafe (λ value => value.asTrm.infer.isDecidable (· = typ)))
+
+namespace Fundamental
+
+/-- Successful runtime inference excludes evaluation rejection and preserves the result's type. -/
+def main : Prop :=
+  ∀ {refs : UIdRefs} [BuildEnv refs] (trm : refs.base.Trm) (fuel : Nat) (typ : refs.base.Typ),
+    trm.infer fuel = .yield (some typ) → safety trm typ
+
+end Fundamental
+
 end Lp2lc.Active.STLC
