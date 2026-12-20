@@ -94,27 +94,18 @@ inductive Typed : {serial : Nat} → (ctx : Ctx) → (term : Trm serial) → (ty
 
 end
 
-section
-variable {serial} {ctx : Ctx}
+def fundamental_subtyping : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {target}, Sub ctx source target → SemSub ctx source target
 
-theorem fundamental_subtyping {source : Typ serial} {target} (sub : Sub ctx source target) :
-    SemSub ctx source target := by sorry
+def fundamental_soundness : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial} {term}, Typed ctx term typ → SemTyped ctx term typ
 
-theorem fundamental_soundness {typ : Typ serial} {term} (typed : Typed ctx term typ) :
-    SemTyped ctx term typ := by sorry
-
-end
-
-section
-variable {term : Trm} {typ : Typ}
-
-theorem systemD_diamond_soundness (typed : Typed .empty term typ) (fuel : Nat) :
-    eval .empty term fuel ≠ .yield none := by sorry
+def systemD_diamond_soundness : Prop :=
+  ∀ {term : Trm} {typ : Typ}, Typed .empty term typ → ∀ fuel : Nat, eval .empty term fuel ≠ .yield none
 
 open Iris.BI in
-theorem systemD_diamond_value_soundness {val} (typed : Typed .empty term typ) {fuel}
-    (evals : eval .empty term fuel = .yield (some val)) : ⊢ semVal .empty typ val := by sorry
-
-end
+def systemD_diamond_value_soundness : Prop :=
+  ∀ {term : Trm} {typ : Typ} {val}, Typed .empty term typ → ∀ {fuel},
+    eval .empty term fuel = .yield (some val) → ⊢ semVal .empty typ val
 
 end Lp2lc.Active.SysDDiamond

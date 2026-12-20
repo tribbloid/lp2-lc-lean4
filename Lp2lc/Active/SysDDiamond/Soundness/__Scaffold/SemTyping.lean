@@ -16,144 +16,130 @@ def SemCall {serial} (ctx : Ctx) (callee : Typ serial) (arg : Trm serial) (resul
     iprop(∀ fnVal, semVal env callee fnVal →
       safe (semVal env result) (applyVal fnVal argVal))) (eval env arg)
 
-section
-variable {serial} {ctx : Ctx}
+def semSub_refl : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial}, SemSub ctx typ typ
 
-theorem semSub_refl {typ : Typ serial} : SemSub ctx typ typ := by sorry
+def semSub_trans : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {mid target},
+    SemSub ctx source mid → SemSub ctx mid target → SemSub ctx source target
 
-theorem semSub_trans {source : Typ serial} {mid target} (left : SemSub ctx source mid)
-    (right : SemSub ctx mid target) : SemSub ctx source target := by sorry
+def semSub_top : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial}, SemSub ctx typ .TTop
 
-section
-variable {typ : Typ serial}
+def semSub_bot : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial}, SemSub ctx .TBot typ
 
-theorem semSub_top : SemSub ctx typ .TTop := by sorry
+def semSub_and_left : Prop :=
+  ∀ {serial} {ctx : Ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx (.TAnd leftTyp rightTyp) leftTyp
 
-theorem semSub_bot : SemSub ctx .TBot typ := by sorry
+def semSub_and_right : Prop :=
+  ∀ {serial} {ctx : Ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx (.TAnd leftTyp rightTyp) rightTyp
 
-end
+def semSub_and_intro : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {leftTyp rightTyp},
+    SemSub ctx source leftTyp → SemSub ctx source rightTyp → SemSub ctx source (.TAnd leftTyp rightTyp)
 
-section
-variable {leftTyp rightTyp : Typ serial}
+def semSub_or_left : Prop :=
+  ∀ {serial} {ctx : Ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx leftTyp (.TOr leftTyp rightTyp)
 
-theorem semSub_and_left : SemSub ctx (.TAnd leftTyp rightTyp) leftTyp := by sorry
+def semSub_or_right : Prop :=
+  ∀ {serial} {ctx : Ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx rightTyp (.TOr leftTyp rightTyp)
 
-theorem semSub_and_right : SemSub ctx (.TAnd leftTyp rightTyp) rightTyp := by sorry
+def semSub_or_elim : Prop :=
+  ∀ {serial} {ctx : Ctx} {leftTyp rightTyp : Typ serial} {target},
+    SemSub ctx leftTyp target → SemSub ctx rightTyp target → SemSub ctx (.TOr leftTyp rightTyp) target
 
-end
-
-theorem semSub_and_intro {source : Typ serial} {leftTyp rightTyp} (left : SemSub ctx source leftTyp)
-    (right : SemSub ctx source rightTyp) : SemSub ctx source (.TAnd leftTyp rightTyp) := by sorry
-
-section
-variable {leftTyp rightTyp : Typ serial}
-
-theorem semSub_or_left : SemSub ctx leftTyp (.TOr leftTyp rightTyp) := by sorry
-
-theorem semSub_or_right : SemSub ctx rightTyp (.TOr leftTyp rightTyp) := by sorry
-
-theorem semSub_or_elim {target} (left : SemSub ctx leftTyp target) (right : SemSub ctx rightTyp target) :
-    SemSub ctx (.TOr leftTyp rightTyp) target := by sorry
-
-end
-
-section
-variable {lower₁ lower₂ upper₁ upper₂ : Typ serial}
-
-theorem semSub_and_member_tighten :
+def semSub_and_member_tighten : Prop :=
+  ∀ {serial} {ctx : Ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
     SemSub ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
-      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂)) := by sorry
+      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂))
 
-theorem semSub_member (lower : SemSub ctx lower₂ lower₁) (upper : SemSub ctx upper₁ upper₂) :
-    SemSub ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂) := by sorry
+def semSub_member : Prop :=
+  ∀ {serial} {ctx : Ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
+    SemSub ctx lower₂ lower₁ → SemSub ctx upper₁ upper₂ →
+      SemSub ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂)
 
-end
+def semSub_fn : Prop :=
+  ∀ {serial} {ctx : Ctx} {input₁ input₂} {output₁ output₂ : Binded serial .typ},
+    SemSub ctx input₂ input₁ →
+      SemSub (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only) →
+      SemSub ctx (.TFn input₁ output₁) (.TFn input₂ output₂)
 
-theorem semSub_fn {input₁ input₂} {output₁ output₂ : Binded serial .typ}
-    (domain : SemSub ctx input₂ input₁)
-    (codomain : SemSub (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
-    SemSub ctx (.TFn input₁ output₁) (.TFn input₂ output₂) := by sorry
+def compat_sel_lower : Prop :=
+  ∀ {serial} {ctx : Ctx} {lowerTyp upperTyp : Typ serial} {path : Pure serial},
+    SemPure ctx path (.TOnlyMember lowerTyp upperTyp) → SemSub ctx lowerTyp (.TOnlySelection path)
 
-section
-variable {lowerTyp upperTyp : Typ serial} {path : Pure serial}
+def compat_sel_upper : Prop :=
+  ∀ {serial} {ctx : Ctx} {lowerTyp upperTyp : Typ serial} {path : Pure serial},
+    SemPure ctx path (.TOnlyMember lowerTyp upperTyp) → SemSub ctx (.TOnlySelection path) (.TLater upperTyp)
 
-theorem compat_sel_lower (pathTyped : SemPure ctx path (.TOnlyMember lowerTyp upperTyp)) :
-    SemSub ctx lowerTyp (.TOnlySelection path) := by sorry
+def compat_sub : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {target term},
+    SemTyped ctx term source → SemSub ctx source target → SemTyped ctx term target
 
-theorem compat_sel_upper (pathTyped : SemPure ctx path (.TOnlyMember lowerTyp upperTyp)) :
-    SemSub ctx (.TOnlySelection path) (.TLater upperTyp) := by sorry
+def compat_var : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial} {path}, ctx.HasVar path typ → SemPure ctx path typ
 
-end
+def compat_pure_sub : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {target path},
+    SemPure ctx path source → SemSub ctx source target → SemPure ctx path target
 
-theorem compat_sub {source : Typ serial} {target term} (termTyped : SemTyped ctx term source)
-    (sub : SemSub ctx source target) : SemTyped ctx term target := by sorry
+def compat_pure : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial} {path}, SemPure ctx path typ → SemTyped ctx (.pure path) typ
 
-theorem compat_var {typ : Typ serial} {path} (hasVar : ctx.HasVar path typ) :
-    SemPure ctx path typ := by sorry
+def compat_lit : Prop :=
+  ∀ {serial} {ctx : Ctx} (repr : String), SemPure (serial := serial) ctx (.val (.lit repr)) .TLit
 
-theorem compat_pure_sub {source : Typ serial} {target path} (pathTyped : SemPure ctx path source)
-    (sub : SemSub ctx source target) : SemPure ctx path target := by sorry
+def compat_fn : Prop :=
+  ∀ {serial} {ctx : Ctx} {input} {output : Binded serial .typ} {body : Binded serial .trm},
+    SemTyped (ctx.extend input) (body.apply .only) (output.apply .only) →
+      SemPure ctx (.val (.fn input output body)) (.TFn input output)
 
-theorem compat_pure {typ : Typ serial} {path} (pathTyped : SemPure ctx path typ) :
-    SemTyped ctx (.pure path) typ := by sorry
+def compat_fnPrimitive : Prop :=
+  ∀ {serial} {ctx : Ctx} {output : Binded serial .typ} {op},
+    PrimitiveSound ctx output op → SemPure ctx (.val (.fnPrimitive output op)) (.TFn .TLit output)
 
-theorem compat_lit (repr : String) : SemPure (serial := serial) ctx (.val (.lit repr)) .TLit := by sorry
+def compat_onlyTypeDef : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial}, SemPure ctx (.val (.onlyTypeDef typ)) (.TOnlyMember typ typ)
 
-theorem compat_fn {input} {output : Binded serial .typ} {body : Binded serial .trm}
-    (bodyTyped : SemTyped (ctx.extend input) (body.apply .only) (output.apply .only)) :
-    SemPure ctx (.val (.fn input output body)) (.TFn input output) := by sorry
+def compat_skip : Prop :=
+  ∀ {serial} {ctx : Ctx} {typ : Typ serial} {term}, SemTyped ctx term (.TLater typ) → SemTyped ctx (.skip term) typ
 
-theorem compat_fnPrimitive {output : Binded serial .typ} {op} (sound : PrimitiveSound ctx output op) :
-    SemPure ctx (.val (.fnPrimitive output op)) (.TFn .TLit output) := by sorry
-
-section
-variable {typ : Typ serial}
-
-theorem compat_onlyTypeDef : SemPure ctx (.val (.onlyTypeDef typ)) (.TOnlyMember typ typ) := by sorry
-
-theorem compat_skip {term} (termTyped : SemTyped ctx term (.TLater typ)) :
-    SemTyped ctx (.skip term) typ := by sorry
-
-end
-
-theorem compat_apply {input result} {output : Binded serial .typ} {path}
-    (pathTyped : SemPure ctx path input) (inst : Instantiates output path result) :
-    SemCall ctx (.TFn input output) (.pure path) result := by sorry
+def compat_apply : Prop :=
+  ∀ {serial} {ctx : Ctx} {input result} {output : Binded serial .typ} {path},
+    SemPure ctx path input → Instantiates output path result → SemCall ctx (.TFn input output) (.pure path) result
 
 /-- Widen under the actual argument type, reversing the order in negative positions. -/
-theorem compat_apply_avoid {input argTyp result} {output : Binded serial .typ} {arg} {wide : Typ (serial + 1)}
-    (argTyped : SemTyped ctx arg argTyp) (domain : SemSub ctx argTyp input)
-    (avoid : SemSub (ctx.extend argTyp) (output.apply .only) wide) (fresh : Weakens result wide) :
-    SemCall ctx (.TFn input output) arg result := by sorry
+def compat_apply_avoid : Prop :=
+  ∀ {serial} {ctx : Ctx} {input argTyp result} {output : Binded serial .typ} {arg} {wide : Typ (serial + 1)},
+    SemTyped ctx arg argTyp → SemSub ctx argTyp input →
+      SemSub (ctx.extend argTyp) (output.apply .only) wide → Weakens result wide →
+      SemCall ctx (.TFn input output) arg result
 
 /-- Project a single applicable intersection branch, including inside a union. -/
-theorem compat_call_sub {source : Typ serial} {target result arg} (sub : SemSub ctx source target)
-    (call : SemCall ctx target arg result) : SemCall ctx source arg result := by sorry
+def compat_call_sub : Prop :=
+  ∀ {serial} {ctx : Ctx} {source : Typ serial} {target result arg},
+    SemSub ctx source target → SemCall ctx target arg result → SemCall ctx source arg result
 
-section
-variable {result₁ result₂ callee₁ callee₂ : Typ serial} {arg : Trm serial}
+def compat_apply_and : Prop :=
+  ∀ {serial} {ctx : Ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg : Trm serial},
+    SemCall ctx callee₁ arg result₁ → SemCall ctx callee₂ arg result₂ →
+      SemCall ctx (.TAnd callee₁ callee₂) arg (.TAnd result₁ result₂)
 
-theorem compat_apply_and (left : SemCall ctx callee₁ arg result₁) (right : SemCall ctx callee₂ arg result₂) :
-    SemCall ctx (.TAnd callee₁ callee₂) arg (.TAnd result₁ result₂) := by sorry
+def compat_apply_or : Prop :=
+  ∀ {serial} {ctx : Ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg : Trm serial},
+    SemCall ctx callee₁ arg result₁ → SemCall ctx callee₂ arg result₂ →
+      SemCall ctx (.TOr callee₁ callee₂) arg (.TOr result₁ result₂)
 
-theorem compat_apply_or (left : SemCall ctx callee₁ arg result₁) (right : SemCall ctx callee₂ arg result₂) :
-    SemCall ctx (.TOr callee₁ callee₂) arg (.TOr result₁ result₂) := by sorry
+def compat_call : Prop :=
+  ∀ {serial} {ctx : Ctx} {callee : Typ serial} {result fn arg},
+    SemTyped ctx fn callee → SemCall ctx callee arg result → SemTyped ctx (.apply fn arg) result
 
-end
+def safe_adequacy : Prop :=
+  ∀ {post : ExeVal → SiProp} {run : Util.RecOpt ExeVal}, (⊢ safe post run) → ∀ fuel : Nat, run fuel ≠ .yield none
 
-theorem compat_call {callee : Typ serial} {result fn arg} (fnTyped : SemTyped ctx fn callee)
-    (call : SemCall ctx callee arg result) : SemTyped ctx (.apply fn arg) result := by sorry
-
-end
-
-section
-variable {post : ExeVal → SiProp} {run : Util.RecOpt ExeVal}
-
-theorem safe_adequacy (safeRun : ⊢ safe post run) (fuel : Nat) : run fuel ≠ .yield none := by sorry
-
-theorem safe_adequacy_val {val} (safeRun : ⊢ safe post run) {fuel}
-    (evals : run fuel = .yield (some val)) : ⊢ post val := by sorry
-
-end
+def safe_adequacy_val : Prop :=
+  ∀ {post : ExeVal → SiProp} {run : Util.RecOpt ExeVal} {val}, (⊢ safe post run) → ∀ {fuel},
+    run fuel = .yield (some val) → ⊢ post val
 
 end Lp2lc.Active.SysDDiamond
