@@ -151,11 +151,13 @@ When working on an issue that contains multiple subtasks:
         - DO NOT:
             - make old algorithm much longer.
             - repeat (write the same concept twice or more) in schema definition, inductive/match case or algorithm implementation.
-            - prove anything; state conjectures as `Prop` declarations (no `theorem` or `sorry`).
+            - prove anything; under `Lp2lc/Active/`, state conjectures as `Prop` declarations (no `theorem` or `sorry`)
+              per [Lp2lc/Active/AGENTS.md](Lp2lc/Active/AGENTS.md).
             - if any of the above is absolutely necessary, commit your work, then STOP IMMEDIATELY and ask for human approval.
         - Prefer laconic, succinct code.
-    - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition as a `theorem`
-      in the corresponding `Proof/` directory (see `.agent/CodeStructure.md` and the nearest `AGENTS.md`).
+    - **Proving/Discharging/Refuting** (only when explicitly requested) proves an existing proposition (under
+      `Lp2lc/Active/`, as a `theorem` in the corresponding `Proof/` directory per
+      [Lp2lc/Active/AGENTS.md](Lp2lc/Active/AGENTS.md) and [.agent/CodeStructure.md](.agent/CodeStructure.md)).
         - DO NOT introduce `sorry` in requested proofs, and DO NOT remove or modify target proposition/conjecture
           definitions (or types of existing public theorems).
         - Introduce relevant lemma (reusable private theorem) on-demand, but new lemma should always be documented for

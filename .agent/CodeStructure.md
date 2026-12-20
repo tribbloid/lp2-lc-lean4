@@ -9,8 +9,9 @@
         - `Conjecture.lean` (or module-specific conjecture files): `Prop`-valued conjecture and proposition definitions
               (no proof bodies).
         - `Proof/`: subdirectory of proof files (`theorem` proofs and proof-internal helper lemmas) mirroring
-              conjecture filenames in the same directory, imported via the parent module's `mod.lean`.
-        - `Auxiliary.lean`: non-proof helper definitions and utilities (no theorem proofs).
+              conjecture filenames in the same directory; permanent proof files are listed in the parent module's
+              `mod.lean`.
+        - `Auxiliary.lean`: non-proof helper definitions and utilities (no proof bodies).
         - `mod.lean`: module aggregator; active imports compile modules, while import comments record
               disabled modules.
     - Markdown:
