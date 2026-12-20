@@ -219,6 +219,11 @@ in one or more preceding git commits if necessary:
     - Inconsistent or dangling reference.
     - Underspecified description & requirement.
 - All references must point to existing code or artefacts; references to historical objects must be deleted.
+- Place every rule in the closest `AGENTS.md` matching its scope; never put subdirectory-only rules in a parent
+      `AGENTS.md` with path qualifiers, repeat a file's own directory scope inside it, or cite child-module-specific
+      symbols in a parent rule.
+- When adding or revising a rule, scan all source code within its scope to evaluate impact and adapt existing
+      violations in follow-up commits (unless explicitly exempted), verifying with `lake build`.
 
 ## Git (Version Control)
 
