@@ -17,10 +17,10 @@ def safe (post : ExeVal → SiProp) (run : RecOpt ExeVal) : SiProp where
     | .yield (some val) => (post val).holds (step - 3 ^ fuel)
   closed := by sorry
 
-private def atPrev (step : Nat) (body : (prevStep : Nat) → prevStep < step → SiProp) : SiProp :=
+private def atNext (step : Nat) (body : (nextStep : Nat) → nextStep < step → SiProp) : SiProp :=
   match step with
   | 0 => iprop(True)
-  | prevStep + 1 => body prevStep (Nat.lt_succ_self prevStep)
+  | nextStep + 1 => body nextStep (Nat.lt_succ_self nextStep)
 
 /-- Interpret a type up to step index `step`. Stored types and function bodies restart at
 strictly smaller indices in the environment captured by their definition. -/
@@ -38,24 +38,24 @@ private def semValUpTo (step : Nat) (env : ExeBindings) (typ : Typ serial) (val 
     match val.value with
     | .fn _ _ _
     | .fnPrimitive _ _ =>
-      atPrev step (λ prevStep _ => iprop(∀ argVal, semValUpTo step env input argVal →
-        safe (semValUpTo prevStep (env.set (serial + 1) argVal) (output.apply .only))
+      atNext step (λ nextStep _ => iprop(∀ argVal, semValUpTo step env input argVal →
+        safe (semValUpTo nextStep (env.set (serial + 1) argVal) (output.apply .only))
           (applyVal val argVal)))
     | _ => iprop(False)
   | .TOnlyMember lower upper =>
     match val.value with
     | .onlyTypeDef memberTyp =>
-      atPrev step (λ prevStep _ =>
-        let exact := semValUpTo prevStep val.captured memberTyp
-        iprop(▷ ∀ elemVal, (semValUpTo prevStep env lower elemVal → exact elemVal) ∧
-          (exact elemVal → semValUpTo prevStep env upper elemVal)))
+      atNext step (λ nextStep _ =>
+        let exact := semValUpTo nextStep val.captured memberTyp
+        iprop(▷ ∀ elemVal, (semValUpTo nextStep env lower elemVal → exact elemVal) ∧
+          (exact elemVal → semValUpTo nextStep env upper elemVal)))
     | _ => iprop(False)
   | .TOnlySelection path =>
     match evalPure env path with
     | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
-      atPrev step (λ prevStep _ => iprop(▷ (semValUpTo prevStep captured memberTyp val)))
+      atNext step (λ nextStep _ => iprop(▷ (semValUpTo nextStep captured memberTyp val)))
     | _ => iprop(False)
-  | .TLater inner => atPrev step (λ prevStep _ => iprop(▷ (semValUpTo prevStep env inner val)))
+  | .TLater inner => atNext step (λ nextStep _ => iprop(▷ (semValUpTo nextStep env inner val)))
 
 def semVal (env : ExeBindings) (typ : Typ serial) (val : ExeVal) : SiProp where
   holds step := (semValUpTo step env typ val).holds step

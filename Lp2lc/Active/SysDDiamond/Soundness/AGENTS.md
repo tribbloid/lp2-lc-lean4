@@ -9,10 +9,11 @@ System D_<> is pure and stateless, with no heap, invariants, or separation logic
 - Keep the three numeric indices distinct in code, comments, and documentation:
     - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `semCtx serial ...`).
     - `fuel` strictly for the operational evaluation bound passed to `eval`, `applyVal`, and `RecOpt`.
-    - `step` for the semantic step index (`SiProp`, `semValUpTo`).
+    - `step` for the semantic step index (`SiProp`, `semValUpTo`), which strictly decreases at later/next steps
+          (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
       judgments (`safe`, `semVal`, `semCtx`, `SemSub`, `SemTyped`, `PrimitiveSound`, `SemPure`, `SemCall`).
 - Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `semVal` directly as a `SiProp` via
-      step-bounded well-founded recursion (`semValUpTo` with `atPrev`, letting Lean infer termination on
+      step-bounded well-founded recursion (`semValUpTo` with `atNext`, letting Lean infer termination on
       `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and binder-level index-equality
       casts.
