@@ -2,11 +2,21 @@
 
 System D_<> is pure and stateless, with no heap, invariants, or separation logic.
 
-System D_<> is undecidable, but all of its algorithms (e.g. typing, subtyping, compilation, evaluation) are guarded recursions;
+System D_<> is undecidable, but all of its algorithms (e.g. typing, subtyping, compilation, evaluation) are guarded
+recursions;
 The monotonicity of their guards (fuel/step-index) can be easily proven.
 
 ## Rules
 
+- Use full words (no abbreviations such as `Sem`, `Sub`, `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`)
+      in all definitions and inductive constructors defined here; only abbreviations defined outside this directory
+      (such as `Trm`, `Typ`, `Pure`, `Val`, `Binded`, `ExeVal`, `ExeBindings`, `Ctx`, `RecOpt`, `SiProp`) may appear.
+- Place every `Prop` or `SiProp` definition under the intrinsic namespace of the subject whose property it describes
+      (e.g. a property of a term under `Trm`, of a type under `Typ`, of a pure path under `Pure`, of a context under
+      `Ctx`).
+- Document the purpose of every definition in its docstring.
+- When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
+      `Blaisorblade/dot-iris`), cite that upstream name in a docstring footnote (`[^dot-iris]`).
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
       instead (e.g. `serial`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
 - Keep the three numeric indices distinct in code, comments, and documentation:
