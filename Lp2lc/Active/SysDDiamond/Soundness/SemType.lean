@@ -26,7 +26,7 @@ end Lp2lc.Active.Util.RecOpt
 
 namespace Lp2lc.Active.SysDDiamond
 
-open Iris Iris.BI Util
+open Iris Iris.BI
 
 local stepindex Nat
 

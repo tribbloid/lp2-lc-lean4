@@ -61,7 +61,7 @@ contributes only its declared signature here, even as a call argument; `Trm.isTy
 [^dot-iris]: Corresponds to `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/subtyping.v`). -/
 inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (ctx : Ctx) → (typ : Typ serial) → Prop where
-  | variable (hasVar : Ctx.hasVariable ctx path typ) : Pure.isTyped path ctx typ
+  | variable (hasVar : ctx.hasVariable path typ) : Pure.isTyped path ctx typ
   | literal (repr : String) : Pure.isTyped (.val (.lit repr)) ctx .TLit
 
   | function : Pure.isTyped (.val (.fn input output body)) ctx (.TFn input output)
@@ -85,11 +85,11 @@ inductive Typ.hasCallResult :
     {serial : Nat} → (callee : Typ serial) → (ctx : Ctx) → (arg : Trm serial) → (result : Typ serial) → Prop where
   | pure (argTyped : Trm.isTyped (.pure path) ctx input) (inst : Binded.instantiatesTo output path result) :
       Typ.hasCallResult (.TFn input output) ctx (.pure path) result
-  | avoid {wide : Typ (serial + 1)} (argTyped : Trm.isTyped arg ctx argTyp) (domain : Typ.isSubtype argTyp ctx input)
-      (avoid : Typ.isSubtype (output.apply .only) (ctx.extend argTyp) wide) (fresh : Typ.weakensTo result wide) :
+  | avoid {wide : Typ (serial + 1)} (argTyped : Trm.isTyped arg ctx argTyp) (domain : argTyp.isSubtype ctx input)
+      (avoid : Typ.isSubtype (output.apply .only) (ctx.extend argTyp) wide) (fresh : result.weakensTo wide) :
       Typ.hasCallResult (.TFn input output) ctx arg result
 
-  | subsumption (sub : Typ.isSubtype source ctx target) (call : Typ.hasCallResult target ctx arg result) :
+  | subsumption (sub : source.isSubtype ctx target) (call : Typ.hasCallResult target ctx arg result) :
       Typ.hasCallResult source ctx arg result
 
   | and (left : Typ.hasCallResult callee₁ ctx arg result₁) (right : Typ.hasCallResult callee₂ ctx arg result₂) :
@@ -111,7 +111,7 @@ inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (ctx : Ctx) �
       Trm.isTyped (.apply fn arg) ctx result
 
   | skip (termTyped : Trm.isTyped term ctx (.TLater typ)) : Trm.isTyped (.skip term) ctx typ
-  | subsumption (termTyped : Trm.isTyped term ctx source) (sub : Typ.isSubtype source ctx target) :
+  | subsumption (termTyped : Trm.isTyped term ctx source) (sub : source.isSubtype ctx target) :
       Trm.isTyped term ctx target
 
 end

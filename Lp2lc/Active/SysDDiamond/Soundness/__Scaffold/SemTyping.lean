@@ -22,7 +22,7 @@ def isSemanticallyTyped {serial} (path : Pure serial) (ctx : Ctx) (typ : Typ ser
 [^dot-iris]: Corresponds to `sP_Var` / `P_Var` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingVariable : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial} {path}, Ctx.hasVariable ctx path typ → isSemanticallyTyped path ctx typ
+  ∀ {serial} {ctx} {typ : Typ serial} {path}, ctx.hasVariable path typ → isSemanticallyTyped path ctx typ
 
 /-- Semantic compatibility lemma for pure-path subsumption[^dot-iris].
 
