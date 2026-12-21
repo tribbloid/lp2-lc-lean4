@@ -2,6 +2,9 @@
 
 System D_<> is pure and stateless, with no heap, invariants, or separation logic.
 
+System D_<> is undecidable, but all of its algorithms (e.g. typing, subtyping, compilation, evaluation) are guarded recursions;
+The monotonicity of their guards (fuel/step-index) can be easily proven.
+
 ## Rules
 
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
