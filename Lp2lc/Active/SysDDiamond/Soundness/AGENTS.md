@@ -8,29 +8,32 @@ The monotonicity of their guards (fuel/step-index) can be easily proven.
 
 ## Rules
 
-- Use full words (no abbreviations such as `Sem`, `Sub`, `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`)
-      in all definitions and inductive constructors defined here; only abbreviations defined outside this directory
-      (such as `Trm`, `Typ`, `Pure`, `Val`, `Binded`, `ExeVal`, `ExeBindings`, `Ctx`, `RecOpt`, `SiProp`) may appear.
+- Use full words in all declaration and inductive constructor names coined here (no abbreviations such as `Sem`, `Sub`,
+      `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`); external abbreviations defined outside this directory
+      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeBindings`, `Ctx`, `RecOpt`, `SiProp`) may appear only when
+      referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition under the intrinsic namespace of the subject whose property it describes
-      (e.g. a property of a term under `Trm`, of a type under `Typ`, of a pure path under `Pure`, of a context under
-      `Ctx`).
+      (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`, `Pure.isTyped`, `Ctx.isSemanticallySatisfiedBy`).
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
-      `Blaisorblade/dot-iris`), cite that upstream name in a docstring footnote (`[^dot-iris]`).
+      `Blaisorblade/dot-iris`), cite both the upstream library and its corresponding definition/lemma name in a
+      docstring footnote (e.g. `[^dot-iris]`).
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
       instead (e.g. `serial`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
 - Keep the three numeric indices distinct in code, comments, and documentation:
-    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `semCtx serial ...`).
-    - `fuel` strictly for the operational evaluation bound passed to `eval`, `applyVal`, and `RecOpt`.
-    - `step` for the semantic step index (`SiProp`, `semValUpTo`), which strictly decreases at later/next steps
-          (`nextStep < step`).
+    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `Ctx.isSemanticallySatisfiedBy`).
+    - `fuel` strictly for the operational evaluation bound passed to `Trm.evaluate`, `ExeVal.apply`, and `RecOpt`.
+    - `step` for the semantic step index (`SiProp`, `Typ.isSemanticallySatisfiedUpTo`), which strictly decreases at
+          later/next steps (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
-      judgments (`safe`, `semVal`, `semCtx`, `SemSub`, `SemTyped`, `PrimitiveSound`, `SemPure`, `SemCall`).
+      judgments (`RecOpt.isSafe`, `Typ.isSemanticallySatisfiedBy`, `Ctx.isSemanticallySatisfiedBy`,
+      `Typ.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
+      `Pure.isSemanticallyTyped`, `Typ.hasSemanticCallResult`).
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
           relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
           generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
-- Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `semVal` directly as a `SiProp` via
-      step-bounded well-founded recursion (`semValUpTo` with `atNext`, letting Lean infer termination on
-      `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and binder-level index-equality
-      casts.
+- Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `Typ.isSemanticallySatisfiedBy` directly as a
+      `SiProp` via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `Nat.atNextStep`,
+      letting Lean infer termination on `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and
+      binder-level index-equality casts.

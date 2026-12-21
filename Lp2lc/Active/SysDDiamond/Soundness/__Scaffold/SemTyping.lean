@@ -6,140 +6,277 @@ open Iris Iris.BI
 
 local stepindex Nat
 
-/-- Stable paths must resolve even at index zero, where `safe` alone is vacuous. -/
-def SemPure {serial} (ctx : Ctx) (path : Pure serial) (typ : Typ serial) : Prop :=
-  ∀ env, semCtx serial ctx env ⊢ ∃ val, ⌜evalPure env path = some val⌝ ∧ semVal env typ val
+namespace Pure
 
-/-- A call-site judgment shares the argument across all matching overloads. -/
-def SemCall {serial} (ctx : Ctx) (callee : Typ serial) (arg : Trm serial) (result : Typ serial) : Prop :=
-  ∀ env, semCtx serial ctx env ⊢ safe (λ argVal =>
-    iprop(∀ fnVal, semVal env callee fnVal →
-      safe (semVal env result) (applyVal fnVal argVal))) (eval env arg)
+/-- Semantic pure-path typing judgment: stable paths must resolve to a value satisfying `typ` even at step index zero,
+where `RecOpt.isSafe` alone is vacuous[^dot-iris].
 
-def semSub_refl : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, SemSub ctx typ typ
+[^dot-iris]: Corresponds to `iptp` (`Γ ⊨p p : T , i`) / `sptp` (`Γ s⊨p p : τ , i`) built on `path_wp` in
+`Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/unary_lr.v`, `theories/Dot/lr/path_wp.v`). -/
+def isSemanticallyTyped {serial} (path : Pure serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
+  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢
+    ∃ val, ⌜path.evaluate env = some val⌝ ∧ typ.isSemanticallySatisfiedBy env val
 
-def semSub_trans : Prop :=
+/-- Semantic compatibility lemma for variable lookup in a typing context[^dot-iris].
+
+[^dot-iris]: Corresponds to `sP_Var` / `P_Var` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticTypingVariable : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial} {path}, Ctx.hasVariable ctx path typ → isSemanticallyTyped path ctx typ
+
+/-- Semantic compatibility lemma for pure-path subsumption[^dot-iris].
+
+[^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
+def semanticTypingSubsumption : Prop :=
+  ∀ {serial} {ctx} {source : Typ serial} {target path},
+    isSemanticallyTyped path ctx source → source.isSemanticSubtype ctx target → isSemanticallyTyped path ctx target
+
+/-- Semantic compatibility lemma for literal values[^dot-iris].
+
+[^dot-iris]: Analogous to `sP_Nat_I` / `sP_Bool_I` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
+def semanticTypingLiteral : Prop :=
+  ∀ {serial} {ctx} (repr : String), isSemanticallyTyped (serial := serial) (.val (.lit repr)) ctx .TLit
+
+/-- Semantic compatibility lemma for dependent function values[^dot-iris].
+
+[^dot-iris]: Corresponds to `sT_All_I` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticTypingFunction : Prop :=
+  ∀ {serial} {ctx} {input} {output : Binded serial .typ} {body : Binded serial .trm},
+    Trm.isSemanticallyTyped (body.apply .only) (ctx.extend input) (output.apply .only) →
+      isSemanticallyTyped (.val (.fn input output body)) ctx (.TFn input output)
+
+/-- Semantic compatibility lemma for primitive function values satisfying their declared dependent output type. -/
+def semanticTypingPrimitiveFunction : Prop :=
+  ∀ {serial} {ctx} {output : Binded serial .typ} {op},
+    output.isSatisfiedByPrimitive ctx op →
+      isSemanticallyTyped (.val (.fnPrimitive output op)) ctx (.TFn .TLit output)
+
+/-- Semantic compatibility lemma for singleton type-member definitions[^dot-iris].
+
+[^dot-iris]: Analogous to `sD_Typ_Abs` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/defs_lr.v`). -/
+def semanticTypingOnlyTypeDefinition : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial},
+    isSemanticallyTyped (.val (.onlyTypeDef typ)) ctx (.TOnlyMember typ typ)
+
+end Pure
+
+namespace Typ
+
+/-- Semantic call-site judgment sharing the evaluated argument across all matching overloads of `callee`. -/
+def hasSemanticCallResult {serial} (callee : Typ serial) (ctx : Ctx) (arg : Trm serial) (result : Typ serial) : Prop :=
+  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
+    iprop(∀ fnVal, callee.isSemanticallySatisfiedBy env fnVal →
+      (fnVal.apply argVal).isSafe (result.isSemanticallySatisfiedBy env)))
+
+/-- Reflexivity of semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeReflexive : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial}, typ.isSemanticSubtype ctx typ
+
+/-- Transitivity of semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Trans` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeTransitive : Prop :=
   ∀ {serial} {ctx} {source : Typ serial} {mid target},
-    SemSub ctx source mid → SemSub ctx mid target → SemSub ctx source target
+    source.isSemanticSubtype ctx mid → mid.isSemanticSubtype ctx target → source.isSemanticSubtype ctx target
 
-def semSub_top : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, SemSub ctx typ .TTop
+/-- Top-type upper bound in semantic subtyping[^dot-iris].
 
-def semSub_bot : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, SemSub ctx .TBot typ
+[^dot-iris]: Corresponds to `sStp_Top` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeTop : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial}, typ.isSemanticSubtype ctx .TTop
 
-def semSub_and_left : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx (.TAnd leftTyp rightTyp) leftTyp
+/-- Bottom-type lower bound in semantic subtyping[^dot-iris].
 
-def semSub_and_right : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx (.TAnd leftTyp rightTyp) rightTyp
+[^dot-iris]: Corresponds to `sBot_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeBottom : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial}, isSemanticSubtype .TBot ctx typ
 
-def semSub_and_intro : Prop :=
+/-- Left projection of intersection types in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sAnd1_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeAndLeft : Prop :=
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, isSemanticSubtype (.TAnd leftTyp rightTyp) ctx leftTyp
+
+/-- Right projection of intersection types in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sAnd2_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeAndRight : Prop :=
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, isSemanticSubtype (.TAnd leftTyp rightTyp) ctx rightTyp
+
+/-- Introduction of intersection types in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_And` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeAndIntroduction : Prop :=
   ∀ {serial} {ctx} {source : Typ serial} {leftTyp rightTyp},
-    SemSub ctx source leftTyp → SemSub ctx source rightTyp → SemSub ctx source (.TAnd leftTyp rightTyp)
+    source.isSemanticSubtype ctx leftTyp → source.isSemanticSubtype ctx rightTyp →
+      source.isSemanticSubtype ctx (.TAnd leftTyp rightTyp)
 
-def semSub_or_left : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx leftTyp (.TOr leftTyp rightTyp)
+/-- Left injection into union types in semantic subtyping[^dot-iris].
 
-def semSub_or_right : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, SemSub ctx rightTyp (.TOr leftTyp rightTyp)
+[^dot-iris]: Corresponds to `sStp_Or1` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeOrLeft : Prop :=
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, leftTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
 
-def semSub_or_elim : Prop :=
+/-- Right injection into union types in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Or2` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeOrRight : Prop :=
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, rightTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
+
+/-- Elimination of union types in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeOrElimination : Prop :=
   ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial} {target},
-    SemSub ctx leftTyp target → SemSub ctx rightTyp target → SemSub ctx (.TOr leftTyp rightTyp) target
+    leftTyp.isSemanticSubtype ctx target → rightTyp.isSemanticSubtype ctx target →
+      isSemanticSubtype (.TOr leftTyp rightTyp) ctx target
 
-def semSub_and_member_tighten : Prop :=
+/-- Tightens an intersection of two type-member bounds by joining lower bounds and meeting upper bounds[^dot-iris].
+
+[^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeAndMemberTighten : Prop :=
   ∀ {serial} {ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
-    SemSub ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
+    isSemanticSubtype (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂)) ctx
       (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂))
 
-def semSub_member : Prop :=
+/-- Variance rule for type-member bounds in semantic subtyping[^dot-iris].
+
+[^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeMember : Prop :=
   ∀ {serial} {ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
-    SemSub ctx lower₂ lower₁ → SemSub ctx upper₁ upper₂ →
-      SemSub ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂)
+    lower₂.isSemanticSubtype ctx lower₁ → upper₁.isSemanticSubtype ctx upper₂ →
+      isSemanticSubtype (.TOnlyMember lower₁ upper₁) ctx (.TOnlyMember lower₂ upper₂)
 
-def semSub_fn : Prop :=
+/-- Contravariant/covariant subtyping rule for dependent function types[^dot-iris].
+
+[^dot-iris]: Corresponds to `sAll_Stp_All` / `All_Stp_All` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeFunction : Prop :=
   ∀ {serial} {ctx} {input₁ input₂} {output₁ output₂ : Binded serial .typ},
-    SemSub ctx input₂ input₁ →
-      SemSub (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only) →
-      SemSub ctx (.TFn input₁ output₁) (.TFn input₂ output₂)
+    isSemanticSubtype input₂ ctx input₁ →
+      isSemanticSubtype (output₁.apply .only) (ctx.extend input₂) (output₂.apply .only) →
+      isSemanticSubtype (.TFn input₁ output₁) ctx (.TFn input₂ output₂)
 
-def compat_sel_lower : Prop :=
+/-- Semantic compatibility lemma introducing a type selection from its declared lower bound[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Sel` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeSelectionLower : Prop :=
   ∀ {serial} {ctx} {lowerTyp upperTyp : Typ serial} {path},
-    SemPure ctx path (.TOnlyMember lowerTyp upperTyp) → SemSub ctx lowerTyp (.TOnlySelection path)
+    Pure.isSemanticallyTyped path ctx (.TOnlyMember lowerTyp upperTyp) →
+      lowerTyp.isSemanticSubtype ctx (.TOnlySelection path)
 
-def compat_sel_upper : Prop :=
+/-- Semantic compatibility lemma eliminating a type selection to its guarded upper bound `TLater upperTyp`[^dot-iris].
+
+[^dot-iris]: Corresponds to `sSel_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+def semanticSubtypeSelectionUpper : Prop :=
   ∀ {serial} {ctx} {lowerTyp upperTyp : Typ serial} {path},
-    SemPure ctx path (.TOnlyMember lowerTyp upperTyp) → SemSub ctx (.TOnlySelection path) (.TLater upperTyp)
+    Pure.isSemanticallyTyped path ctx (.TOnlyMember lowerTyp upperTyp) →
+      isSemanticSubtype (.TOnlySelection path) ctx (.TLater upperTyp)
 
-def compat_sub : Prop :=
-  ∀ {serial} {ctx} {source : Typ serial} {target term},
-    SemTyped ctx term source → SemSub ctx source target → SemTyped ctx term target
+/-- Semantic compatibility lemma for dependent function calls with a stable pure argument[^dot-iris].
 
-def compat_var : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial} {path}, ctx.HasVar path typ → SemPure ctx path typ
-
-def compat_pure_sub : Prop :=
-  ∀ {serial} {ctx} {source : Typ serial} {target path},
-    SemPure ctx path source → SemSub ctx source target → SemPure ctx path target
-
-def compat_pure : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial} {path}, SemPure ctx path typ → SemTyped ctx (.pure path) typ
-
-def compat_lit : Prop :=
-  ∀ {serial} {ctx} (repr : String), SemPure (serial := serial) ctx (.val (.lit repr)) .TLit
-
-def compat_fn : Prop :=
-  ∀ {serial} {ctx} {input} {output : Binded serial .typ} {body : Binded serial .trm},
-    SemTyped (ctx.extend input) (body.apply .only) (output.apply .only) →
-      SemPure ctx (.val (.fn input output body)) (.TFn input output)
-
-def compat_fnPrimitive : Prop :=
-  ∀ {serial} {ctx} {output : Binded serial .typ} {op},
-    PrimitiveSound ctx output op → SemPure ctx (.val (.fnPrimitive output op)) (.TFn .TLit output)
-
-def compat_onlyTypeDef : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, SemPure ctx (.val (.onlyTypeDef typ)) (.TOnlyMember typ typ)
-
-def compat_skip : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial} {term}, SemTyped ctx term (.TLater typ) → SemTyped ctx (.skip term) typ
-
-def compat_apply : Prop :=
+[^dot-iris]: Corresponds to `sT_All_E_p` / `T_All_E_p` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
+def semanticCallPure : Prop :=
   ∀ {serial} {ctx} {input result} {output : Binded serial .typ} {path},
-    SemPure ctx path input → Instantiates output path result → SemCall ctx (.TFn input output) (.pure path) result
+    Pure.isSemanticallyTyped path ctx input → output.instantiatesTo path result →
+      hasSemanticCallResult (.TFn input output) ctx (.pure path) result
 
-/-- Widen under the actual argument type, reversing the order in negative positions. -/
-def compat_apply_avoid : Prop :=
+/-- Semantic compatibility lemma for dependent function calls with an impure argument via avoidance: widens under the
+actual argument type, reversing the order in negative positions[^dot-iris].
+
+[^dot-iris]: Analogous to `sT_All_E` / `T_All_E` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticCallAvoid : Prop :=
   ∀ {serial} {ctx} {input argTyp result} {output : Binded serial .typ} {arg} {wide : Typ (serial + 1)},
-    SemTyped ctx arg argTyp → SemSub ctx argTyp input →
-      SemSub (ctx.extend argTyp) (output.apply .only) wide → Weakens result wide →
-      SemCall ctx (.TFn input output) arg result
+    Trm.isSemanticallyTyped arg ctx argTyp → isSemanticSubtype argTyp ctx input →
+      isSemanticSubtype (output.apply .only) (ctx.extend argTyp) wide → Typ.weakensTo result wide →
+      hasSemanticCallResult (.TFn input output) ctx arg result
 
-/-- Project a single applicable intersection branch, including inside a union. -/
-def compat_call_sub : Prop :=
+/-- Semantic compatibility lemma for call-site subsumption, projecting a single applicable intersection branch,
+including inside a union. -/
+def semanticCallSubsumption : Prop :=
   ∀ {serial} {ctx} {source : Typ serial} {target result arg},
-    SemSub ctx source target → SemCall ctx target arg result → SemCall ctx source arg result
+    source.isSemanticSubtype ctx target → target.hasSemanticCallResult ctx arg result →
+      source.hasSemanticCallResult ctx arg result
 
-def compat_apply_and : Prop :=
+/-- Semantic compatibility lemma combining call results across an intersection callee. -/
+def semanticCallAnd : Prop :=
   ∀ {serial} {ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg},
-    SemCall ctx callee₁ arg result₁ → SemCall ctx callee₂ arg result₂ →
-      SemCall ctx (.TAnd callee₁ callee₂) arg (.TAnd result₁ result₂)
+    callee₁.hasSemanticCallResult ctx arg result₁ → callee₂.hasSemanticCallResult ctx arg result₂ →
+      hasSemanticCallResult (.TAnd callee₁ callee₂) ctx arg (.TAnd result₁ result₂)
 
-def compat_apply_or : Prop :=
+/-- Semantic compatibility lemma combining call results across a union callee. -/
+def semanticCallOr : Prop :=
   ∀ {serial} {ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg},
-    SemCall ctx callee₁ arg result₁ → SemCall ctx callee₂ arg result₂ →
-      SemCall ctx (.TOr callee₁ callee₂) arg (.TOr result₁ result₂)
+    callee₁.hasSemanticCallResult ctx arg result₁ → callee₂.hasSemanticCallResult ctx arg result₂ →
+      hasSemanticCallResult (.TOr callee₁ callee₂) ctx arg (.TOr result₁ result₂)
 
-def compat_call : Prop :=
+end Typ
+
+namespace Trm
+
+/-- Semantic compatibility lemma for term subsumption[^dot-iris].
+
+[^dot-iris]: Corresponds to `sT_Sub` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticTypingSubsumption : Prop :=
+  ∀ {serial} {ctx} {source : Typ serial} {target term},
+    isSemanticallyTyped term ctx source → source.isSemanticSubtype ctx target → isSemanticallyTyped term ctx target
+
+/-- Semantic compatibility lemma lifting a semantically well-typed pure path to a term[^dot-iris].
+
+[^dot-iris]: Corresponds to `suT_Path` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/sem_unstamped_typing.v`). -/
+def semanticTypingPure : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial} {path},
+    Pure.isSemanticallyTyped path ctx typ → isSemanticallyTyped (.pure path) ctx typ
+
+/-- Semantic compatibility lemma eliminating `TLater` via one evaluation step of `skip`[^dot-iris].
+
+[^dot-iris]: Corresponds to `sT_Skip` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticTypingSkip : Prop :=
+  ∀ {serial} {ctx} {typ : Typ serial} {term},
+    isSemanticallyTyped term ctx (.TLater typ) → isSemanticallyTyped (.skip term) ctx typ
+
+/-- Semantic compatibility lemma combining a semantically typed callee with a semantic call result[^dot-iris].
+
+[^dot-iris]: Analogous to `sT_All_E` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+def semanticTypingApply : Prop :=
   ∀ {serial} {ctx} {callee : Typ serial} {result fn arg},
-    SemTyped ctx fn callee → SemCall ctx callee arg result → SemTyped ctx (.apply fn arg) result
+    isSemanticallyTyped fn ctx callee → callee.hasSemanticCallResult ctx arg result →
+      isSemanticallyTyped (.apply fn arg) ctx result
 
-def safe_adequacy : Prop :=
-  ∀ {post} {run}, (⊢ safe post run) → ∀ fuel : Nat, run fuel ≠ .yield none
-
-def safe_adequacy_val : Prop :=
-  ∀ {post} {run} {val}, (⊢ safe post run) → ∀ {fuel},
-    run fuel = .yield (some val) → ⊢ post val
+end Trm
 
 end Lp2lc.Active.SysDDiamond
+
+namespace Lp2lc.Active.Util.RecOpt
+
+open Iris Iris.BI
+
+local stepindex Nat
+
+/-- Adequacy of `RecOpt.isSafe`: a globally safe computation never yields stuck (`.yield none`) for any fuel
+bound[^dot-iris].
+
+[^dot-iris]: Corresponds to `wp_adequacy` / `wp_safe` in `Blaisorblade/dot-iris` v1.0
+(`theories/pure_program_logic/adequacy.v`). -/
+def safetyAdequacy : Prop :=
+  ∀ {post} {run}, (⊢ isSafe run post) → ∀ fuel : Nat, run fuel ≠ .yield none
+
+/-- Value adequacy of `RecOpt.isSafe`: whenever a globally safe computation yields `some val`, `post val` holds at every
+step index[^dot-iris].
+
+[^dot-iris]: Corresponds to `wp_adequacy` in `Blaisorblade/dot-iris` v1.0
+(`theories/pure_program_logic/adequacy.v`). -/
+def safetyValueAdequacy : Prop :=
+  ∀ {post} {run} {val}, (⊢ isSafe run post) → ∀ {fuel},
+    run fuel = .yield (some val) → ⊢ post val
+
+end Lp2lc.Active.Util.RecOpt

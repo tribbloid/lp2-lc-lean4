@@ -6,44 +6,79 @@ open Iris Iris.BI
 
 local stepindex Nat
 
-/-- Re-express an earlier annotation at a larger serial index without changing its meaning. -/
-def Weakens {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ dstSerial) : Prop :=
-  srcSerial ≤ dstSerial ∧ ∀ env, semVal env source = semVal env target
+/-- Semantic weakening: re-expresses an earlier type annotation `source` at a larger serial index `target` without
+changing its semantic value interpretation. -/
+def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ dstSerial) : Prop :=
+  srcSerial ≤ dstSerial ∧ ∀ env, source.isSemanticallySatisfiedBy env = target.isSemanticallySatisfiedBy env
 
-/-- Each annotation captures exactly the preceding context. Its free references are
-realized by the corresponding earlier slots of the runtime environment. -/
-def semCtx (serial : Nat) (ctx : Ctx) (env : ExeBindings) : SiProp :=
+namespace Ctx
+
+/-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
+Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
+earlier slots of `env`[^dot-iris].
+
+[^dot-iris]: Corresponds to `env_oltyped` (`sG⟦ Γ ⟧* ρ`, `theories/iris_extra/lty.v`) and `G⟦ Γ ⟧ ρ`
+(`theories/Dot/lr/unary_lr.v`) in `Blaisorblade/dot-iris` v1.0. -/
+def isSemanticallySatisfiedBy (ctx : Ctx) (serial : Nat) (env : ExeBindings) : SiProp :=
   match serial, ctx with
   | 0, .empty => iprop(True)
   | prevSerial + 1, .set prev key entry =>
     iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = prev⌝ ∧
-      semCtx prevSerial prev env ∧ ∃ val, ⌜env key = some val⌝ ∧ semVal env entry.value val)
+      isSemanticallySatisfiedBy prev prevSerial env ∧
+      ∃ val, ⌜env key = some val⌝ ∧ entry.value.isSemanticallySatisfiedBy env val)
   | _, _ => iprop(False)
 
-def Ctx.HasVar {serial} (ctx : Ctx) (path : Pure serial) (typ : Typ serial) : Prop :=
+/-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
+def hasVariable {serial} (ctx : Ctx) (path : Pure serial) (typ : Typ serial) : Prop :=
   match path with
-  | .ref _ under => ∃ entry, ctx under.sourceIndex.down = some entry ∧ Weakens entry.value typ
+  | .ref _ under => ∃ entry, ctx under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ
   | .val _ => False
 
-/-- Substitute a stable argument by interpreting the opened output in the extended environment. -/
-def Instantiates {serial} (output : Binded serial .typ) (path : Pure serial) (result : Typ serial) : Prop :=
-  ∀ env argVal, evalPure env path = some argVal →
-    semVal (env.set (serial + 1) argVal) (output.apply .only) = semVal env result
+end Ctx
+
+/-- Semantic subtyping judgment: under every runtime environment satisfying `ctx`, every value satisfying `source` also
+satisfies `target`[^dot-iris].
+
+[^dot-iris]: Corresponds to `istpd` (`Γ ⊨ T1 <:[ i ] T2`) / `sstpd` (`Γ s⊨ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris`
+v1.0 (`theories/Dot/lr/unary_lr.v`). -/
+def Typ.isSemanticSubtype {serial} (source : Typ serial) (ctx : Ctx) (target : Typ serial) : Prop :=
+  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢
+    ∀ val, source.isSemanticallySatisfiedBy env val → target.isSemanticallySatisfiedBy env val
+
+/-- Semantic typing judgment: under every runtime environment satisfying `ctx`, evaluating `term` is safe with
+postcondition `typ`[^dot-iris].
+
+[^dot-iris]: Corresponds to `ietp` (`Γ ⊨ e : T`) / `setp` (`Γ s⊨ e : τ`) in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/lr/unary_lr.v`). -/
+def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
+  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢ (term.evaluate env).isSafe (typ.isSemanticallySatisfiedBy env)
+
+namespace Binded
 
 section
-variable {serial} (ctx : Ctx)
+variable {serial} (output : Binded serial .typ)
 
-def SemSub (source target : Typ serial) : Prop :=
-  ∀ env, semCtx serial ctx env ⊢ ∀ val, semVal env source val → semVal env target val
+/-- Semantic path substitution: substitutes a stable argument `path` into dependent output type `output` by equating
+the opened output in the extended environment with `result`[^dot-iris].
 
-def SemTyped (term : Trm serial) (typ : Typ serial) : Prop :=
-  ∀ env, semCtx serial ctx env ⊢ safe (semVal env typ) (eval env term)
+[^dot-iris]: Corresponds to semantic path substitution `opSubst` (`T .sTp[ p /]`, `theories/Dot/lr/unary_lr.v`) and
+path replacement (`theories/Dot/syn/path_repl.v`) in `Blaisorblade/dot-iris` v1.0. -/
+def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
+  ∀ env argVal, path.evaluate env = some argVal →
+    Typ.isSemanticallySatisfiedBy (output.apply .only) (env.set (serial + 1) argVal) =
+      result.isSemanticallySatisfiedBy env
 
-/-- A primitive sees the literal payload, while its result annotation sees the whole argument. -/
-def PrimitiveSound (output : Binded serial .typ) (op : String → Val serial) : Prop :=
-  ∀ env argSerial captured repr, semCtx serial ctx env ⊢
-    semVal (env.set (serial + 1) ⟨argSerial, .lit repr, captured⟩) (output.apply .only) ⟨serial, op repr, env⟩
+/-- Semantic soundness obligation for a primitive function callback `op` against its declared dependent result type
+`output`. The primitive sees the literal payload, while its result annotation sees the whole argument[^dot-iris].
+
+[^dot-iris]: Analogous to `un_op_semtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
+def isSatisfiedByPrimitive (ctx : Ctx) (op : String → Val serial) : Prop :=
+  ∀ env argSerial captured repr, ctx.isSemanticallySatisfiedBy serial env ⊢
+    Typ.isSemanticallySatisfiedBy (output.apply .only) (env.set (serial + 1) ⟨argSerial, .lit repr, captured⟩)
+      ⟨serial, op repr, env⟩
 
 end
+
+end Binded
 
 end Lp2lc.Active.SysDDiamond

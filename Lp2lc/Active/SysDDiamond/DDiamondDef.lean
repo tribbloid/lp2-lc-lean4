@@ -101,7 +101,7 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 /-- `x`, a lexical reference; pure expressions may occur in type selections. -/
 | ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
 
-/- See `Sub.selUpper` and `Typed.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Type`. -/
+/- See `Typ.isSubtype.selectionUpper` and `Trm.isTyped.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Type`. -/
 | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
 | skip {P} (term : AST P .trm) : AST P .trm
 
