@@ -16,6 +16,10 @@ The monotonicity of their guards (fuel/step-index) can be easily proven.
           (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
       judgments (`safe`, `semVal`, `semCtx`, `SemSub`, `SemTyped`, `PrimitiveSound`, `SemPure`, `SemCall`).
+    - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
+          relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
+          logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
+          generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
 - Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `semVal` directly as a `SiProp` via
       step-bounded well-founded recursion (`semValUpTo` with `atNext`, letting Lean infer termination on
       `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and binder-level index-equality
