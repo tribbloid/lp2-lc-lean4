@@ -24,13 +24,11 @@ Miniscala has no values and no reduction rules, but it reuses those of DOT.
 TODO: If `new AnyRef` is allowed, we can enforce that all constructors take exactly 1 argument, instead of a useless DOT new {}.
 But how do we invoke parent class constructors then?
 
-
 Translating user types `T ~> U`
 ===============================
 
 Read as "miniscala type T translates to DOT type U".
-Only used for types that user programs can contain, i.e. for paths referring to classes.    
-
+Only used for types that user programs can contain, i.e. for paths referring to classes.
 
     ------------- trTypAnyRef
     AnyRef ~> Top
@@ -44,10 +42,8 @@ Only used for types that user programs can contain, i.e. for paths referring to 
     x.l ~> x.T_l
     
 
-
 Translating constructors `new p ~> t`
 =====================================
-
 
     -------------------- trCtorAnyRef
     new AnyRef ~> new {}
@@ -60,40 +56,33 @@ Translating constructors `new p ~> t`
     ----------------------------- trCtorSel
     new x.l ~> x.create_l(new {})
 
-
-
 Translating the type of a definition `d ~y~> (l: T')...`
 ========================================================
 
 Translates the type of definition `d` occurring in a class whose self reference is `y`.
 
 Does two steps at once (because it's simpler to define like this):
+
 1) turn the definition (including implementation) into a declaration (without implementation)
 2) translate the type of the declaration
 Note that one definition in miniscala can result in 1 or 2 declarations in DOT, so we return a list.
 The y in ~y~> is the name of the outer self ref.
 
-
     (d ~z~> (m: T')...)...             p ~> U
     ----------------------------------------------------------------------------------------------------- trTypOfDefCls
     class l extends p {z => d...} ~y~> (type T_l: {z => U /\ (/\(m: T')...})); (def new_l(x: Top): y.T_l)
 
-    
     S ~> S'     T ~> T'
     ---------------------------------------- trTypOfDefMtd
     def m(x: S): T = t ~y~> def m(x: S'): T'
 
-
 Note: No rule for val defs yet, because they cannot yet be members of classes.
-
-
 
 Translating defs of classes `G |- d ~y~> d'...`
 ===============================================
 
 Note: can return 0, 1 or 2 DOT definitions.
 Also does typechecking: Checks that the actual types correspond to the declared types, but since all types are ascribed, no need to assign types in the judgment.
-
 
     S ~> S'     T ~> T'      G, x: S |- t <= T ~> t'
     --------------------------------------------------------------------- trDefDef
@@ -112,13 +101,10 @@ Also does typechecking: Checks that the actual types correspond to the declared 
 
 Note: There is no trDefVal rule yet, because excluding top-level uses of the self ref on the RHS of the val def requires some additional tricks (eg "regular & restricted vars").
 
-
-
 Class lookup `G |- class p extends q { z => d...}`
 ==================================================
 
 Read as "In context `G`, the path `p` refers to a class whose definition is `extends q { z => d...}`".
-
 
     (x: extends q { z => d...}) in G
     ----------------------------------- clLookup1
@@ -129,13 +115,10 @@ Read as "In context `G`, the path `p` refers to a class whose definition is `ext
     -------------------------------------------------------- clLookup2
     G |- class x.l extends q { z => d...}
 
-
-
 Class expansion `G |- p <z d...`
 ================================
 
 Read as "In context `G`, the path `p` refers to a class whose members (including inherited) are `d`, with self ref `z`".
-
 
     -------------------- expandAnyRef
     G |- AnyRef <z empty
@@ -145,8 +128,6 @@ Read as "In context `G`, the path `p` refers to a class whose members (including
     G |- q <z d1...
     ------------------------------------ expandCls
     G |- p <z d1...; d2...                           note: d2 overrides d1
-
-
 
 Substitution by a term which is forced to a var if needed `substIfOccurs z t1 X`
 ================================================================================
@@ -163,13 +144,10 @@ X can be a term, type, path, def
     else
       return X
 
-
-
 Finding the first supertype of a class whose reference does not contain the variable x `G |- p <: q without x`
 ==============================================================================================================
 
 Inputs: p, x. Output: q, the first supertype of p whose reference does not start with x.
-
 
     x notin FV(p)
     ---------------------
@@ -182,17 +160,13 @@ Inputs: p, x. Output: q, the first supertype of p whose reference does not start
     -------------------------------------
     G |- p1 <: p3 without x
 
-
 Note: FV(p) is defined as follows: FV(x) = x, FV(x.l) = x
-
-
 
 Bidirectional term typechecking with simultaneous translation `G |- t => T ~> u` and `G |- t <= T ~> u`
 =======================================================================================================
 
 `G |- t => T ~> t'` means "In context G, the inferred type of t is T, and t translates to t'".
 `G |- t <= T ~> t'` means "In context G, t checks against the given type T and translates to t'".
-
 
     (x: T) in G
     -------------- trVar
@@ -234,23 +208,17 @@ Bidirectional term typechecking with simultaneous translation `G |- t => T ~> u`
               def new_l(x: Top): y.T_l = new { z => da...}
             } in t2'
 
-
 Note: No trSeqDef for the moment because DOT only supports methods as members, not lambdas (could encode them, though).
-
 
     G |- t => T1 ~> t'
     G |- T1 <: T2
     ------------------ trSbsm
     G |- t <= T2 ~> t'
 
-
 Note: Whether the rules are bi-directional or not is not so important, we could also just inline trSbsm at all occurrences of `<=` and we'd still have algorithmic typing rules.
-
-
 
 Subtyping `G |- T1 <: T2`
 =========================
-
 
     ------------- subRefl
     G |- p1 <: p1
@@ -260,8 +228,6 @@ Subtyping `G |- T1 <: T2`
     G |- p2 <: p3
     ------------------------------------- subStep
     G |- p1 <: p3
-
-
 
 Translating contexts (only needed for proofs) `G ~> G'`
 =======================================================
@@ -274,8 +240,6 @@ Translating contexts (only needed for proofs) `G ~> G'`
     ------------------------
     (G, x: T) ~> (G', x: T')
 
-
-
 Theorem (or conjecture)
 =======================
 
@@ -284,5 +248,3 @@ If `empty |- t: T ~> t'`, then there exists `T'` such that `empty |- T ~> T'` an
 To have a strong enough IH, we will have to state it as follows:
 
 If `G |- t: T ~> t'`, then there exist `G'` and `T'` such that `G ~> G'` and `G |- T ~> T'` and `G' |- t': T'` according to the DOT rules.
-
-

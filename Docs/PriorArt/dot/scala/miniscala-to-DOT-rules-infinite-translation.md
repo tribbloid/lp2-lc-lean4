@@ -24,13 +24,11 @@ Note: This calculus is very lame: No inheritance, no subtyping, no type members.
 In miniscala, paths referring to a class are terms and types at the same time: They are terms because the definition typing rules assign types to them (their type is just their definition), and they are types because `new p` has type `p`.
 In the translation, they lose their term aspect and become just types. A class def inside an expression `class l { z => d....} in t` is translated to a wrapper object holding just the type: `let l = new { L0: {z => ...} } in t'`. If the class def appears as a member, it is just replaced by the type directly, without wrapping.
 
-
 Translating types `G |- T ~> U`
 ===============================
 
 Read as "In context G, miniscala type T translates to DOT type U".
 Not needed if we only want to typecheck without translating.
-
 
     (G, z: p |- d: (l: T) ~> d')...
     (G, z: p |- T ~> T')...
@@ -54,7 +52,6 @@ Not needed if we only want to typecheck without translating.
     
 Note: `L0` is a designated label that we use to wrap types.
 
-
 Class lookup `G |- class p { z => d...}`
 ========================================
 
@@ -71,12 +68,10 @@ Note: `class p { z => d...}` is also a type, and we can also interpret this `G |
     ---------------------------------------------------- clLookup2
     G |- class x.l { z => [x/z0]d...}
 
-
 Translating terms `G |- t: T ~> u`
 ==================================
 
 Read as "In context G, miniscala term t has type T and translates to DOT term u".
-
 
     (x: T) in G
     -------------- trVar
@@ -134,7 +129,6 @@ Read as "In context G, miniscala term t has type T and translates to DOT term u"
     G |- (def m(x: S): T1 = t1; t2) : T2 ~> let m = lambda(x:S')t1' in t2'
 Leave out the above rule for the moment because DOT only supports methods as members, not lambdas (could encode them, though).
 
-    
     (G, l: class l { z => d...}, z: l |- d : (m: T) ~> d')...
     (G, l: class l { z => d...}, z: l |- T ~> T')...
      G, l: class l { z => d...} |- t2 : T2 ~> t2'
@@ -145,7 +139,6 @@ Leave out the above rule for the moment because DOT only supports methods as mem
     
 Translating defs of classes `G |- d : (l: T) ~> d'`
 ===================================================
-
 
     G |- S ~> S'     G, x: S |- T ~> T'      G, x: S |- t: T ~> t'
     ------------------------------------------------------------------- trDefDef
@@ -158,8 +151,6 @@ Translating defs of classes `G |- d : (l: T) ~> d'`
 
 Note: There is no trDefVal rule yet, because excluding top-level uses of the self ref on the RHS of the val def requires some additional tricks (eg "regular & restricted vars").
 
-
-
 Translating contexts (only needed for proofs) `G ~> G'`
 =======================================================
 
@@ -171,8 +162,6 @@ Translating contexts (only needed for proofs) `G ~> G'`
     ------------------------
     (G, x: T) ~> (G', x: T')
 
-
-
 Theorem (or conjecture)
 =======================
 
@@ -181,5 +170,3 @@ If `empty |- t: T ~> t'`, then there exists `T'` such that `empty |- T ~> T'` an
 To have a strong enough IH, we will have to state it as follows:
 
 If `G |- t: T ~> t'`, then there exist `G'` and `T'` such that `G ~> G'` and `G |- T ~> T'` and `G' |- t': T'` according to the DOT rules.
-
-

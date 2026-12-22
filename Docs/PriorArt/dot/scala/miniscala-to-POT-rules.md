@@ -25,7 +25,6 @@ Miniscala Syntax
 Note: Vars, class labels, type labels, and def labels are all taken from the same set.
 Miniscala has no values and no reduction rules, but it reuses those of POT.
 
-
 POT Syntax
 ==========
 
@@ -48,7 +47,6 @@ POT Syntax
                        {z => T}
                        T /\ T
                        T \/ T
-   
 
 Substitution: Only var-by-value.
 
@@ -60,10 +58,8 @@ Substitution: Only var-by-value.
     ----------
     isPath p.l
 
-
 Problem: Define selection 2x? once p.l, once t.l, define step for it 2x?
 That's why we don't have path p ::= x | v | p.l
-
 
 POT reduction rules
 ===================
@@ -89,28 +85,20 @@ POT reduction rules
     -----------
     v t -> v t'
 
-
-
 The translation
 ===============
 
 Needs a context `G` to look up class defs and to collect all inherited members, so that they can be put together in the constructors.
-
-
 
 Translating user types
 ======================
 
 All user types in miniscala are paths p referring to a class, and their translation is always p.branding.C.
 
-
-
 Translating constructors `new p ~> t`
 =====================================
 
 Constructor invocations `new p` translate to `p.create(new {})`
-
-
 
 Dropping the implementation (= extracting the declared type) of a POT definition `dropImpl d = {a: T}`
 ======================================================================================================
@@ -119,13 +107,11 @@ Dropping the implementation (= extracting the declared type) of a POT definition
     (dropImpl (a: T = v)) = {a: T}
     
 
-
 Dropping the implementation of a POT definition list `dropImpls d... = T` (where T is a chained And-type)
 =========================================================================================================
 
     (dropImpls nil) = Top
     (dropImpl (d; ds)) = (dropImpl d) /\ (dropImpls ds)
-
 
 Shorthand (for not repeating the types)
 =======================================
@@ -134,11 +120,9 @@ Shorthand (for not repeating the types)
 
 Note that we depend on annotating val defs with less precise types to get the branding!
 
-
 Translating defs `G |- d ~> (a: T = t)`
 =======================================
 
-    
     t ~> t'
     --------------------------------------------- trDefVal
     G |- (val a: T = t) ~> (a: T.branding.C = t')
@@ -173,9 +157,7 @@ Translating defs `G |- d ~> (a: T = t)`
            }))
          })
 
-
 Note: Undefined for abstract defs, they must be overridden by concrete ones before we can make a constructor.
-
 
 Toplevel "Library"
 ==================
@@ -197,11 +179,8 @@ let AnyRef = new { AnyRef =>
   def create(dummy: Top): AnyRef.branding.C = AnyRef.branding.brand(new {})
 } in ...
 
-
-
 Translating the type of defs `G |- d ~> {a: T}`
 ===============================================
-
 
     G |- d ~> (a: T = t)
     -------------------- trTypOfConcreteDef
@@ -212,13 +191,10 @@ Translating the type of defs `G |- d ~> {a: T}`
     ------------------------------------------------------ trTypOfAbstractDef
     G |- (def m(x: S): T = _abstract_) ~> {m: all(x:S')T'}
 
-
-
 Class lookup `G |- class p extends q { z => d...}`
 ==================================================
 
 Read as "In context `G`, the path `p` refers to a class whose definition is `extends q { z => d...}`".
-
 
     (x: extends q { z => d...}) in G
     ----------------------------------- clLookup1
@@ -229,13 +205,10 @@ Read as "In context `G`, the path `p` refers to a class whose definition is `ext
     -------------------------------------------------------- clLookup2
     G |- class x.l extends q { z => d...}
 
-
-
 Class expansion `G |- p <z d...`
 ================================
 
 Read as "In context `G`, the path `p` refers to a class whose members (including inherited) are `d`, with self ref `z`".
-
 
     -------------------- expandAnyRef
     G |- AnyRef <z empty
@@ -246,13 +219,9 @@ Read as "In context `G`, the path `p` refers to a class whose members (including
     ------------------------------------ expandCls
     G |- p <z d1...; d2...                           note: d2 overrides d1
 
-
-
-
 Translating terms `G |- t ~> t'`
 ================================
 
-    
     ----------- trVar           (no need to check if x in G, because we're not typechecking)
     G |- x ~> x
 
@@ -288,5 +257,3 @@ Translating terms `G |- t ~> t'`
     G, l: extends p { z => d...} |- t2 ~> t2'
     ------------------------------------------------------------- trSeqCls
     G |- (class l extends p { z => d...}; t2) ~> let l = v in t2'
-
-

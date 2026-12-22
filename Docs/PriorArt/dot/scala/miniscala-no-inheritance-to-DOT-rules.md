@@ -23,13 +23,11 @@ Note: This calculus is very lame: No inheritance, no subtyping, no type members.
 
 Note: In the current version, the context G is not needed for the translation, but only for the typechecking (in particalar, to enforce nominality).
 
-
 Translating user types `T ~> U`
 ===============================
 
 Read as "miniscala type T translates to DOT type U".
-Only used for types that user programs can contain, i.e. for paths referring to classes.    
-
+Only used for types that user programs can contain, i.e. for paths referring to classes.
 
     ---------- trTypCls1       (for references to classes which are defined in a term)
     x ~> x.T_x
@@ -39,36 +37,30 @@ Only used for types that user programs can contain, i.e. for paths referring to 
     x.l ~> x.T_l
     
 
-
 Translating the type of a definition `d ~y~> (l: T')...`
 ========================================================
 
 Translates the type of definition `d` occurring in a class whose self reference is `y`.
 
 Does two steps at once (because it's simpler to define like this):
+
 1) turn the definition (including implementation) into a declaration (without implementation)
 2) translate the type of the declaration
 Note that one definition in miniscala can result in 1 or 2 declarations in DOT, so we return a list.
 The y in ~y~> is the name of the outer self ref.
 
-
     (d ~z~> (m: T')...)...
     ------------------------------------------------------------------------------------ trTypOfDefCls
     class l {z => d...} ~y~> (type T_l: {z => /\(m: T')...}); (def new_l(x: Top): y.T_l)
 
-    
     S ~> S'     T ~> T'
     ---------------------------------------- trTypOfDefMtd
     def m(x: S): T = t ~y~> def m(x: S'): T'
 
-
 Note: No rule for val defs yet, because they cannot yet be members of classes.
-
-
 
 Translating defs of classes `G |- d : (l: T) ~y~> d'...`
 ========================================================
-
 
     S ~> S'     T ~> T'      G, x: S |- t: T ~> t'
     --------------------------------------------------------------------- trDefDef
@@ -82,13 +74,10 @@ Translating defs of classes `G |- d : (l: T) ~y~> d'...`
 
 Note: There is no trDefVal rule yet, because excluding top-level uses of the self ref on the RHS of the val def requires some additional tricks (eg "regular & restricted vars").
 
-
-
 Class lookup `G |- class p { z => d...}`
 ========================================
 
 Read as "In context `G`, the path `p` refers to a class whose definition is `{ z => d...}`".
-
 
     (x: class { z => d...}) in G
     ---------------------------- clLookup1
@@ -100,13 +89,10 @@ Read as "In context `G`, the path `p` refers to a class whose definition is `{ z
     ---------------------------------------------------- clLookup2
     G |- class x.l { z => [x/z0]d...}
 
-
-
 Translating terms `G |- t: T ~> u`
 ==================================
 
 Read as "In context G, miniscala term t has type T and translates to DOT term u".
-
 
     (x: T) in G
     -------------- trVar
@@ -173,7 +159,6 @@ Read as "In context G, miniscala term t has type T and translates to DOT term u"
 
 Note: No trSeqDef for the moment because DOT only supports methods as members, not lambdas (could encode them, though).
 
-
 Translating contexts (only needed for proofs) `G ~> G'`
 =======================================================
 
@@ -185,8 +170,6 @@ Translating contexts (only needed for proofs) `G ~> G'`
     ------------------------
     (G, x: T) ~> (G', x: T')
 
-
-
 Theorem (or conjecture)
 =======================
 
@@ -195,5 +178,3 @@ If `empty |- t: T ~> t'`, then there exists `T'` such that `empty |- T ~> T'` an
 To have a strong enough IH, we will have to state it as follows:
 
 If `G |- t: T ~> t'`, then there exist `G'` and `T'` such that `G ~> G'` and `G |- T ~> T'` and `G' |- t': T'` according to the DOT rules.
-
-

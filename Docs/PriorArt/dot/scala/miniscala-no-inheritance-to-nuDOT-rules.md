@@ -21,12 +21,10 @@ Miniscala Syntax
 Miniscala has no values and no reduction rules, but it reuses those of nuDOT.
 Note: This calculus is very lame: No inheritance, no subtyping, no type members...
 
-
 Translating types `G |- T ~> U`
 ===============================
 
 Read as "In context G, miniscala type T translates to nuDOT type U".
-
 
     (maybe some wf-ness/closed-ness conditions)
     ----------------------------------------------------------- trTypClsOfCls
@@ -47,12 +45,10 @@ Note: In the above rule, we see why it's useful to have a G where we can loookup
 But in this simple variant, we could probably also just create a type alias whenever we define a class, so that we don't have to look it up, but just replace p by, say, p.DesignatedAliasName.
 But later when we add inheritance, we might want to collect all members of a class, and then G will definitely be useful.
 
- 
 Translating terms `G |- t: T ~> u`
 ==================================
 
 Read as "In context G, miniscala term t has type T and translates to nuDOT term u".
-
 
     (x: T) in G
     -------------- trVar
@@ -116,7 +112,6 @@ Translating defs of classes `G |- d as z.l : T ~> d'`
 
 Read as "definition d, whose label is l, when it's a member of z (which is already in G), has type T and translates to d'".
 
-
     G |- S ~> S'     G, x: S |- T ~> T'      G, x: S |- t: T ~> t'
     ---------------------------------------------------------------------- trDefDef
     G |- (def m(x: S): T = t) as z0.m : (x: S)T ~> (def m(x: S'): T' = t')
@@ -126,14 +121,9 @@ Read as "definition d, whose label is l, when it's a member of z (which is alrea
     ------------------------------------------------------------------------------------------------ trDefCls
     G |- (class l { z => d...}) as z0.l : class {z => (m: T)...} ~> (val l = [z: /\(m: T') | d'...])
 
-
 Note: There is no trDefVal rule yet, because excluding top-level uses of the self ref on the RHS of the val def requires some additional tricks (eg "regular & restricted vars").
-
-
 
 Theorem (or conjecture)
 =======================
 
 If `empty |- t: T ~> t'`, then there exists `T'` such that `empty |- T ~> T'` and `empty |- t': T'` according to the nuDOT rules.
-
-

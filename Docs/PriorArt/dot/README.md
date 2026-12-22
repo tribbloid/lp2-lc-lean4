@@ -21,4 +21,3 @@ Works in Coq 8.4.6 and OCaml 4.02.3.
 - `opam pin add coq 8.4.6`
 
 Then, run `make` from the `ln` directory.
-

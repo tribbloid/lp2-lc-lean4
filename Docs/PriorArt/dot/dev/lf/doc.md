@@ -114,7 +114,6 @@ Here is [the corresponding Coq script](dot_top_bot.v).
            -------------------------------------------------------
                             G |- d1 & d2: T1 & T2
 
-
 ***
 
 ### Subtyping: `G |- T <: U`
@@ -157,7 +156,6 @@ Here is [the corresponding Coq script](dot_top_bot.v).
                      G |- S2 <: S1   G, x: S2 |- T1 <: T2
                      ------------------------------------
                       G |- all(x: S1)T1 <: all(x: S2)T2
-
 
 *Note:* `G, x: T` is well-defined only if `x` is neither in the domain of `G` nor in
 its free variables.
@@ -301,7 +299,6 @@ Here's a detailed argument why the body of the `cons` method has the required ty
 
      thisList: sci.List & { A = x.A }
 
-
 Generally, we can encode:
 
   - abstract types
@@ -338,16 +335,18 @@ using the rules below.
                               G, x: T ~ s, x = v
 
 ### Definition (Underlying value)
+
 Given a store `s` and a variable `x` bound in `s`,
 the underlying value `s(x)` is the value `v` such that `x = v in s`.
 
 ### Lemma (Weakening)
+
 Let `G = G', x: S`. Then
 
- - If `G' |- t: T` then `G |- t: T`
- - If `G' |-! v: T` then `G |-! v: T`.
- - If `G' |- T <: U` then `G |- T <: U`.
- - If `G' ~ s` then `G ~ s`.
+- If `G' |- t: T` then `G |- t: T`
+- If `G' |-! v: T` then `G |-! v: T`.
+- If `G' |- T <: U` then `G |- T <: U`.
+- If `G' ~ s` then `G ~ s`.
 
 *Proof*: All derivations remain valid in an environment with extra information.
 
@@ -356,30 +355,29 @@ Let `G = G', x: S`. Then
 Environment `G` subsumes `G'`, written `G <: G'`, if
 for all `x: T` in `G'` we have `G |- x: T`.
 
-
 ### Lemma (Narrowing)
 
 If `G <: G'` then:
 
- - If `G' |- t: T` then also `G |- t: T`
- - If `G' |- d: T` then also `G |- d: T`
- - If `G' |- S <: T` then also `G' |- S <: T`
+- If `G' |- t: T` then also `G |- t: T`
+- If `G' |- d: T` then also `G |- d: T`
+- If `G' |- S <: T` then also `G' |- S <: T`
 
 *Proof*: A straightforward induction on typing, subtyping and well-formedness derivations.
-
 
 ### Definition (Environment Renaming)
 
     [x:=y]G = [[x:=y]z: [x:=y]T | z: T in G]
 
 ### Lemma (Renaming)
+
 Let [s] be a renaming `[x0:=y0]` for arbitrary variables `x0`, `y0`. Then
 
- - `     [s]rec(x: T)  =  rec([s]x: [s]T)`
- - `    [s]all(x: T)U  =  all([s]x: [s]T): [s]U`
- - `    [s]new(x: T)d  =  new([s]x: [s]T): [s]d`
- - ` [s]lambda(x: T)t  =  lambda([s]x: [s]T): [s]t`
- - `[s]let x = t in u  =  let [s]x = [s]t in [s]u`
+- `[s]rec(x: T)  =  rec([s]x: [s]T)`
+- `[s]all(x: T)U  =  all([s]x: [s]T): [s]U`
+- `[s]new(x: T)d  =  new([s]x: [s]T): [s]d`
+- `[s]lambda(x: T)t  =  lambda([s]x: [s]T): [s]t`
+- `[s]let x = t in u  =  let [s]x = [s]t in [s]u`
 
 *Proof*. We prove the first equation; the others are analogous. We distinguish whether or not `x0 = x`.
 
@@ -402,6 +400,7 @@ If `x0 != x` then
       rec([s]x0: [s]T)
 
 ### Lemma (Subst)
+
  1. If `G, x: S |- t: T` and `G |- y: [x:=y]S`
 then `G |- [x:=y]t: [x:=y]T`.
  2. If `G, x: S |- d: T` and `G |- y: [x:=y]S`
@@ -528,7 +527,6 @@ Rewriting this gives `G, [s]G' |- [s]{a = t}: [s]{a: T}`.
 
 ***
 
-
 ### Lemma (Subst-<:)
 
 If `G, x: S, G' |- T <: U` and
@@ -562,10 +560,10 @@ By the I.H., `G, [s]G' |- [s]S2 <: [s]S1` and
 By (All-<:-All), `G, [s]G' |- all([s]x: [s]S1)[s]T1 <: all([s]x: [s]S1)[s]T1`.
 By (Renaming), `G, [s]G' |- [s]all(x: S1)T1 <: [s]all(x: S2)T2`.
 
-
 ### Lemma (Corresponding Definition Types)
 
 If `G ~ s` and `s(x) = new(x: S)d` for some definitions `d = d1 & ... & dn` then
+
  1. `x: rec(x: S) in G`.
  2. `S = S1 & ... & Sn` where for each `i` either
 
@@ -581,6 +579,7 @@ it follows that `S` has the form given in (2).
 ### Lemma (Corresponding types)
 
 If `G ~ s` and `x: T in G` then exactly one of the following alternatives applies:
+
  1. `s(x) = lambda(y:S)t` for a term `t` such that `G, x: S |- t: U` and `T = all(x: S)U`.
  2. `s(x) = new(s:S)d` and `T = rec(x:S)`.
 
@@ -615,7 +614,6 @@ By (Corresponding Types) one of the following alternatives applies.
     `rec(x: S1 & ... & Sn)` where exactly one `Si` defines a label `A`. Let `Si = {A: U..U}`.
     It follows that `T1 = U = T2`.
 
-
 ### Definition (Tight bound typing)
 
 A typing or subtyping derivation is *tight* in environment `G` if
@@ -636,7 +634,6 @@ For environments that extend G, full (Sel-<:) and (<:-Sel) are permitted.
 We write `G |-# t: T` if `G |- t: T` with a derivation that is tight in `G`.
 
 We write `G |-# S <: U` if `G |- S <: U` with a derivation that is tight in `G`.
-
 
 ### Definition (Has member)
 
@@ -666,6 +663,7 @@ the judgement is derivable by the following rules.
                         G |-# x: Bot has A: S..U
 
 ### Lemma (Has member inversion)
+
 If `G |- x: T has A: S..U` then one of the following cases applies:
 
  1. `T = {A: S..U}`.
@@ -685,6 +683,7 @@ there is a type `T'` such that `S = T'` and `U = T'`.
 *Proof:* By inspection of definition typing.
 
 ### Lemma (Has member covariance)
+
 If `G ~ s`, `G |-# T1 <: T2` and `G |-# x: T1` and `G |-# x: T2 has A: S2..U2` then
 there exist types `S1`, `U1` such that `G |-# x: T1 has A: S1..U1`
 and `G |-# S2 <: S1` and `G |-# U1 <: U2`.
@@ -744,7 +743,6 @@ By inversion of the subtyping rule, the result follows.
 By (has member inversion), there exists a type `T` such that
 `G |-! y: {B: T..T}` and `G |-# x: T has A: S2..U2`.
 By (Unique tight bounds), `T = T1`, which proves the case.
-
 
 **Case (Sel-<:-tight)**. Then `T1 = y.B` and the last rule is:
 
@@ -841,8 +839,8 @@ If `G |-! lambda(x: S)t: U` then `U = all(x: S)T` for some type `T` such that
 
 If `G |-! new(x: T)(d1 & ... & dn): U` then `U = rec(x: T)` and `T` is of the form `S1 & ... & Sn`, where each `Si` corresponds to exactly one definition `di` in the following way:
 
- - if `di = {a = t}` then `Si = {a: T'}` for some `T'` such that `G |- t: T'`.
- - if `di = {A = T}` then `Si = {A: T..T}`.
+- if `di = {a = t}` then `Si = {a: T'}` for some `T'` such that `G |- t: T'`.
+- if `di = {A = T}` then `Si = {A: T..T}`.
 
 ### Definition (Possible types)
 
@@ -861,6 +859,7 @@ For a variable `x`, value `v`, environment `G`, the set
  8. `Top` in `SS`.
 
 ### Lemma (Tight possible types closure)
+
 If `G ~ s` and `s(x) = v` then
 `Ts(G, x, v)` is closed wrt `G |-# _ <: _`.
 
@@ -938,7 +937,6 @@ Assume now that `v = lambda(x: S)t`. By the definition `|-!`, the proof of `G |-
 `U = all(x: S)T` for some type `T` such that `G, x: S |- t: T`.
 By rule (4) of (Possible Types), `all(x: S)T in Ts(G, x, v)`.
 
-
 ### Lemma (Tight possible types completeness)
 
 If `G ~ s` and `x = v in s` and  `G |-# x: T` then `T in Ts(G, x, v)`.
@@ -997,6 +995,7 @@ v)`. By inversion, `v` must have of the form `new(x: T)d` for some `T`
 and `d`.
 
 ### Lemma (Possible types closure)
+
 If `G ~ s` and `s(x) = v` then `Ts(G, x, v)` is closed wrt `G |- _ <: _`.
 
 *Proof*: By (Tight possible types) and (Equivalence of `G |- _ <: _` and `G |-# _ <: _`).
@@ -1008,6 +1007,7 @@ If `G ~ s` and `x = v in s` and  `G |- x: T` then `T in Ts(G, x, v)`.
 *Proof*: By (Tight possible types completeness) and (Equivalence of `G |- _ : _` and `G |-# _ : _`).
 
 ### Lemma (Possible types)
+
 If `G ~ s` and `G |- x: T` then, for some value `v`,
 `s(x) = v` and `T in Ts(G, x, v)`.
 
@@ -1015,6 +1015,7 @@ If `G ~ s` and `G |- x: T` then, for some value `v`,
 such that `s |= x = v`. By (Possible types completeness), `T in Ts(G, x, v)`.
 
 ### Lemma (Canonical forms 1)
+
 If `G ~ s` and `G |- x: all(x: T)U` then `s(x) = lambda(x: T')t` where
 `G |- T <: T'` and `G, x: T |- t: U`.
 
@@ -1029,6 +1030,7 @@ if, for some `U0`, `G |- T <: T'`, `G, x: T' |- t: U0` and `G, x: T |- U0 <: U`.
 By (Sub) and (Narrowing), `G, x: T |- t: U`.
 
 ### Lemma (Canonical forms 2)
+
 If `G ~ s` and `G |- x: {a: T}` then `s(x) = new(x: S)d` for some type `S`,
 definition `d` such that
 `G |- d: S` and `d` contains a definition `{a = t}` where `G |- t: T`.
@@ -1040,7 +1042,6 @@ if `v` is a `lambda`.
 So `v` must be of the form `new(x: S)d`.
 Again by (Possible Types) the only way an `x` defined as `new(x: S)d` can have a type
 `{a: T}` is if there is a definition `{a = t}` in `d` and `G |- t: T`.
-
 
 <!---
 ### Lemma (Alternative formulation of existential subtyping)
@@ -1063,7 +1064,6 @@ Instead of (Ex-<:) and (<:-Ex) one may equivalently use the three rules below:
 Proof: we can derive each rule in one rule system using the rules of the other.
 -->
 
-
 ### Theorem (Preservation)
 
 If `G |- t: T` and `G ~ s` and `s | t -> s' | t'`, then there exists
@@ -1073,15 +1073,15 @@ an environment `G''` such that, letting `G' = G, G''` one has `G' |- t': T` and 
 
 If `G |- t: T` and `G ~ s` then either
 
- - `t` is a normal form, or
- - `s | t -> s' | t'`, for some store `s'`, term `t'`.
+- `t` is a normal form, or
+- `s | t -> s' | t'`, for some store `s'`, term `t'`.
 
 *Proof*: We prove both theorems together. To be shown:
 
 Let `G |- t: T` and `G ~ s`. Then either
 
- - `t` is a normal form, or
- - there exists a store `s'`, term `t'` such that `s | t -> s' | t'`, and
+- `t` is a normal form, or
+- there exists a store `s'`, term `t'` such that `s | t -> s' | t'`, and
    for any such `s'`, `t'` there exists an environment `G''` such that, letting `G' = G, G''` one has
    `G' |- t': T` and `G' ~ s'`.
 
@@ -1161,5 +1161,3 @@ By the induction hypothesis there exist
  there exists an environment `G' = G, G''` such that `G' |- t': T` and
  `G' ~ s'`. By (Weakening, 2nd clause), `G' |- T <: U`.
 Then by (Sub) it follows that `G' |- t: U`.
-
-

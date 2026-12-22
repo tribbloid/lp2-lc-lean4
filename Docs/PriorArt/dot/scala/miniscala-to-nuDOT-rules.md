@@ -27,13 +27,10 @@ This is very simple to encode because the glueing is done by the core calculus, 
 
 Note: Nominality is not enforced.
 
-
-
 Translating types: `trTyp T = U`
 ================================
 
 Read as "miniscala type T translates to nuDOT type U".
-
 
     ------------------ trTypAnyRef
     trTyp AnyRef = Top
@@ -47,12 +44,10 @@ Read as "miniscala type T translates to nuDOT type U".
     trTyp x.l = x.C_l                 (for references to classes which are members of an object)
     
 
-
 Translating constructor invocations `trCtor c = t`
 ==================================================
 
 miniscala constructor c translates to nuDOT term t (which is always of type "class template")
-
 
     --------------------------- trCtorAnyRef
     trCtor AnyRef = [z: Top | ]
@@ -67,11 +62,8 @@ miniscala constructor c translates to nuDOT term t (which is always of type "cla
     --------------------------- trCtorSel
     trCtor x.l(t) = x.tpl_l(t')
 
-
-
 Translating the template type of a constructor `trTplTypOfCtor c = T`
 =====================================================================
-
 
     ----------------------------------- trTplTypOfCtorAnyRef
     trTplTypOfCtor AnyRef = [z: Top | ]
@@ -84,12 +76,9 @@ Translating the template type of a constructor `trTplTypOfCtor c = T`
     ------------------------------- trTplTypOfCtorSel
     trTplTypOfCtor x.l(t) = x.Tpl_l
 
-
-
 Translating the instance type of a constructor `trInstTypOfCtor c = T`
 ======================================================================
 
- 
     ---------------------------- trInstTypOfCtorAnyRef
     trInstTypOfCtor AnyRef = Top
 
@@ -101,39 +90,32 @@ Translating the instance type of a constructor `trInstTypOfCtor c = T`
     --------------------------------- trInstTypOfCtorSel
     trInstTypOfCtor x.l(t) = x.Inst_l
 
-
-
 Translating the type of a definition `trTypOfDef y d = (l: T')...`
 ==================================================================
 
 Translates the type of definition `d` occurring in a class whose self reference is `y`.
 
 Does two steps at once (because it's simpler to define like this):
+
 1) turn the definition (including implementation) into a declaration (without implementation)
 2) translate the type of the declaration
 Note that one definition in miniscala can result in 1 or 2 or 3 declarations in nuDOT, so we return a list.
 
-
     trTyp S = S'     trTyp T = T'
     ------------------------------------------------------ trTypOfDefDef
     trTypOfDef y (def m(x: S): T = t) = (def m(x: S'): T')
-    
 
-    trInstTypOfCtor c = U                       trTyp R = R'     
+    trInstTypOfCtor c = U                       trTyp R = R'
     (trTypOfDef z d = (m: T')...)...
     -------------------------------------------------------------------------------------------- trTypOfDefCls
     trTypOfDef y (class l(x: R) extends c { z => d...}) = (type Inst_l = { z => U /\ (/\(m: T')...)});
                                                           (type Tpl_l = [ z: y.Inst_l | (/\(m: T')...)]);
                                                           (def tpl_l(x: R'): y.Tpl_l)
 
-
 Note: No rule for val defs yet, because they cannot yet be members of classes.
-
-
 
 Translating defs of classes `trDef y d = d'...`
 ===============================================
-
 
     trDef S = S'     trDef T = T'      trTrm t = t'
     ------------------------------------------------------ trDefDef
@@ -148,14 +130,10 @@ Translating defs of classes `trDef y d = d'...`
                                                      (type Tpl_l = [ z: y.Inst_l | (/\(m: T')...)]);
                                                      (def tpl_l(x: R'): y.Tpl_l = c' & [ z: y.Inst_l | d'...])
 
-
 Note: There is no trDefVal rule yet, because excluding top-level uses of the self ref on the RHS of the val def requires some additional tricks (eg "regular & restricted vars").
-
-
 
 Term translation `trTrm t = t'`
 ===============================
-
 
     ----------- trVar
     trTrm x = x
@@ -194,6 +172,4 @@ Term translation `trTrm t = t'`
             (def tpl(x: R'): l.Tpl = c' & [ z: l.Inst | d'...])
           ] in t2'
 
-
 Note: No trSeqDef for the moment because nuDOT only supports methods as members, not lambdas (could encode them, though).
-
