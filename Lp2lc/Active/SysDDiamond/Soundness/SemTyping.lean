@@ -59,7 +59,7 @@ postcondition `typ`[^dot-iris].
 (`theories/Dot/lr/unary_lr.v`). -/
 def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
   ∀ env,
-    ctx.isSemanticallySatisfiedBy serial env ⊢ (term.evaluate env).isSafe (typ.isSemanticallySatisfiedBy env)
+    ctx.isSemanticallySatisfiedBy serial env ⊢ (term.evaluate env).isSafe (λ v => typ.isSemanticallySatisfiedBy env v)
 
 namespace Binded
 
