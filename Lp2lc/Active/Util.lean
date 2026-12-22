@@ -54,7 +54,8 @@ def Unit (K) := KVRefs K PUnit
 structure Greater (K2 V2) extends KVRefs K V2 where
   upcastK : Embedding K2 K
   upcastV : Embedding V V2 -- distinguishes views made with different value embeddings
-  equivariance : ∀ (receipt : K), get receipt = upcastV (this.get receipt)
+  equivariance : ∀ (receipt : K),
+    get receipt = upcastV (this.get receipt)
 
 -- structure HasEv (K : URef) where
 --   ev : K → Prop -- a subtype of UId with extra contract
@@ -70,7 +71,8 @@ structure Greater (K2 V2) extends KVRefs K V2 where
 structure Lesser (K2 V2) extends KVRefs K2 V2 where
   upcastK : Embedding K2 K
   upcastV : Embedding V2 V
-  equivariance : ∀ (receipt : K2), upcastV (get receipt) = this.get (upcastK receipt)
+  equivariance : ∀ (receipt : K2),
+    upcastV (get receipt) = this.get (upcastK receipt)
 
 -- /-- Read-only access to refined receipts compatible with a base view. -/
 -- structure Lesser (V2)
@@ -95,8 +97,10 @@ end KVRefs
 /-- A bijective lookup: `inv` returns the canonical receipt for a value, with both inverse laws. -/
 structure KVEquiv {K V} (base : KVRefs K V) where
   inv (value : V) : K
-  rightInv : ∀ (value : V), base.get (inv value) = value
-  leftInv : ∀ (k : K), inv (base.get k) = k
+  rightInv : ∀ (value : V),
+    base.get (inv value) = value
+  leftInv : ∀ (k : K),
+    inv (base.get k) = k
 
 namespace KVEquiv
 section variable {K V} {refs : KVRefs K V}
@@ -237,20 +241,23 @@ namespace RecOpt
 section variable {T : Type u} (self : RecOpt T)
 
 def isDecidable (condition: T -> Prop := λ _ => True) : Prop :=
-  ∃ (fuel : Nat), match (self fuel) with
-  | .yield (some v) => condition v
-  | _ => false
+  ∃ (fuel : Nat),
+    match (self fuel) with
+    | .yield (some v) => condition v
+    | _ => false
 
 def isSemiDecidable (condition: T -> Prop := λ _ => True) : Prop :=
-  ∀ (fuel : Nat), match (self fuel) with
-  | .yield none => false
-  | .outOfFuel => true
-  | .yield (some v) => condition v
+  ∀ (fuel : Nat),
+    match (self fuel) with
+    | .yield none => false
+    | .outOfFuel => true
+    | .yield (some v) => condition v
 
 def ifSucceedMustSatisfy (condition: T -> Prop := λ _ => True) : Prop :=
-  ∀ (fuel : Nat), match (self fuel) with
-  | .yield (some v) => condition v
-  | _ => true
+  ∀ (fuel : Nat),
+    match (self fuel) with
+    | .yield (some v) => condition v
+    | _ => true
 
 /-- Share the fuel search, evaluating each attempted fuel value once and stopping at the first match. -/
 private abbrev shouldFinish (condition : Option T → Bool) (minFuel maxFuel : Nat) : Prop :=

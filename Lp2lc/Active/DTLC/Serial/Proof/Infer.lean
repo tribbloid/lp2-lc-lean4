@@ -24,8 +24,9 @@ private theorem termInfer {n} (trm : Trm n) (bindings : CompilerBindings) :
     | zero => exact False.elim (Nat.not_succ_le_zero _ hFuel)
     | succ more =>
       replace hFuel := Nat.le_of_succ_le_succ hFuel
-      have hSame {a b : Typ} : ∀ eqResult, a.sameType b fuel = .yield eqResult →
-          a.sameType b more = .yield eqResult := by
+      have hSame {a b : Typ} : ∀ eqResult,
+          a.sameType b fuel = .yield eqResult →
+            a.sameType b more = .yield eqResult := by
         cases fuel <;> cases more <;> simp_all [sameType]
       cases trm <;> try cases ‹Pure n› <;> try cases ‹Val n›
       all_goals

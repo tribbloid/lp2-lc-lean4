@@ -45,14 +45,16 @@ namespace Conjecture
 
 /-- Evaluation that succeeds with smaller fuel succeeds with the same value at larger fuel. -/
 def termEvalMonotone : Prop :=
-  ∀ {n} (trm : Trm n) (bindings : ExeBindings), (eval trm bindings).Monotone
+  ∀ {n} (trm : Trm n) (bindings : ExeBindings),
+    (eval trm bindings).Monotone
 
 /-- Successful inference excludes evaluation rejection and preserves the inferred type of every result. -/
 def inferEvalSafety : Prop :=
   ∀ {n} (trm : Trm n) (bindings : ExeBindings) (inferFuel : Nat) (typ : Typ),
     infer trm bindings inferFuel = .yield (some typ) →
       (eval trm bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
-        ∃ valueFuel, infer value.value.asTrm value.captured valueFuel = .yield (some typ)))
+        ∃ valueFuel,
+          infer value.value.asTrm value.captured valueFuel = .yield (some typ)))
 
 /-- A successfully inferred type makes the executable term safe at that type. -/
 def fundamentalMain : Prop :=

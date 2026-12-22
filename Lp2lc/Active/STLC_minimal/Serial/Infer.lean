@@ -40,7 +40,10 @@ def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ: 
   self.infer bindings fuel = .yield (.some typ)
 
 def preservesType (source target : RecOpt Typ) : Prop :=
-  ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
+  ∀ {fuel typ},
+    source fuel = .yield (some typ) →
+      ∃ targetFuel,
+        target targetFuel = .yield (some typ)
 
 def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
   ∃ fuel,
@@ -52,25 +55,29 @@ def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
 namespace Conjecture
 
 def termInferMonotone : Prop :=
-  ∀ {n} (trm : Trm n) (bindings : CompilerBindings), (infer trm bindings).Monotone
+  ∀ {n} (trm : Trm n) (bindings : CompilerBindings),
+    (infer trm bindings).Monotone
 
 def inferApplySuccess : Prop :=
   ∀ {n} {fuel} {typ} {entries} {fn arg : Trm n},
     infer (.apply fn arg) entries (fuel + 1) = .yield (some typ) →
-      ∃ input, infer fn entries fuel = .yield (some (.TFn input typ)) ∧
-        infer arg entries fuel = .yield (some input)
+      ∃ input,
+        infer fn entries fuel = .yield (some (.TFn input typ)) ∧
+          infer arg entries fuel = .yield (some input)
 
 def inferFnSuccess : Prop :=
   ∀ {n} {fuel} {typ} {entries} {annotation} {body},
     infer (.pure (.val (.fn annotation body))) entries (fuel + 1) = .yield (some typ) →
       let input := resolveType annotation
-      ∃ output, infer (body.apply .only)
-          (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
-        typ = .TFn input output
+      ∃ output,
+        infer (body.apply .only)
+            (entries.set (n + 1) ⟨n, annotation, .empty⟩) fuel = .yield (some output) ∧
+          typ = .TFn input output
 
 def inferReplace : Prop :=
   ∀ {n} {trm : Trm n} {source target},
-    (∀ index typ, entryFits (source index) typ → entryFits (target index) typ) →
+    (∀ index typ,
+      entryFits (source index) typ → entryFits (target index) typ) →
       preservesType (infer trm source) (infer trm target)
 
 end Conjecture

@@ -34,7 +34,8 @@ namespace Conjecture
 
 /-- Evaluation preserves every completed result, including rejection, when fuel increases. -/
 def termEvalMonotone : Prop :=
-  ∀ {refs} [BuildEnv refs] (trm : refs.base.Trm), trm.eval.Monotone
+  ∀ {refs} [BuildEnv refs] (trm : refs.base.Trm),
+    trm.eval.Monotone
 
 end Conjecture
 

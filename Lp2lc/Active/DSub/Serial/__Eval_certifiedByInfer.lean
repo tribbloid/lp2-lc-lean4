@@ -13,7 +13,8 @@ namespace CertifiedByInfer
 /-- A returned value whose independently inferred type passes the existing subtype check. -/
 abbrev CertifiedVal (typ : CompilerTyp) :=
   {value : ExeVal // (value.value.asTrm.infer value.captured).isDecidable
-    (λ actual => ∃ fuel, actual.subtype typ .empty fuel = .yield true)}
+    (λ actual => ∃ fuel,
+      actual.subtype typ .empty fuel = .yield true)}
 
 /-- Certified evaluation preserves runtime corruption and may exhaust its fuel. -/
 abbrev Result (typ : CompilerTyp) := Rec (Return (CertifiedVal typ))

@@ -107,7 +107,8 @@ end
 
 [^dot-iris]: Corresponds to `fundamental_subtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 def Typ.fundamentalSubtyping : Prop :=
-  ∀ {serial} {ctx} {source : Typ serial} {target}, source.isSubtype ctx target → source.isSemanticSubtype ctx target
+  ∀ {serial} {ctx} {source : Typ serial} {target},
+    source.isSubtype ctx target → source.isSemanticSubtype ctx target
 
 namespace Trm
 
@@ -124,7 +125,9 @@ fuel bound[^dot-iris].
 [^dot-iris]: Corresponds to `type_soundness` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 def typeSoundness : Prop :=
   ∀ {term : Trm} {typ : Typ},
-    term.isTyped .empty typ → ∀ fuel : Nat, term.evaluate .empty fuel ≠ .yield none
+    term.isTyped .empty typ →
+      ∀ fuel : Nat,
+        term.evaluate .empty fuel ≠ .yield none
 
 open Iris.BI in
 /-- Strengthened value-soundness conjecture: whenever a closed well-typed term evaluates to a runtime value `val`,
@@ -133,8 +136,10 @@ open Iris.BI in
 [^dot-iris]: Value-level strengthening of `type_soundness` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/fundamental.v`). -/
 def valueSoundness : Prop :=
-  ∀ {term : Trm} {typ : Typ} {val}, term.isTyped .empty typ → ∀ {fuel},
-    term.evaluate .empty fuel = .yield (some val) → ⊢ typ.isSemanticallySatisfiedBy .empty val
+  ∀ {term : Trm} {typ : Typ} {val},
+    term.isTyped .empty typ →
+      ∀ {fuel},
+        term.evaluate .empty fuel = .yield (some val) → ⊢ typ.isSemanticallySatisfiedBy .empty val
 
 end Trm
 

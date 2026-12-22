@@ -45,13 +45,17 @@ private def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Pr
   match entry with
   | none => False
   | some (.inl ⟨_, input, _⟩) => resolveType input = typ
-  | some (.inr ⟨_, value, captured⟩) => ∃ fuel, semType value.asTrm captured fuel typ
+  | some (.inr ⟨_, value, captured⟩) =>
+    ∃ fuel,
+      semType value.asTrm captured fuel typ
 
 private theorem checkReplace {n} {trm : Trm n}
     {source target} {fuel} {typ}
-    (hReplace : ∀ index typ, entryFits (source index) typ → entryFits (target index) typ)
+    (hReplace : ∀ index typ,
+      entryFits (source index) typ → entryFits (target index) typ)
     (hType : semType trm source fuel typ) :
-    ∃ targetFuel, semType trm target targetFuel typ := by
+    ∃ targetFuel,
+      semType trm target targetFuel typ := by
   induction fuel generalizing n trm source target typ with
   | zero => simp [semType, check, Rec.Outcome.getOrElse] at hType
   | succ fuel ih =>
@@ -135,7 +139,8 @@ private theorem inferSuccessIff {n} (term : Trm n) (entries : CompilerBindings) 
           Option.some.injEq, reduceCtorEq]
     | apply fn arg =>
       change infer (.apply fn arg) entries (budget + 1) = _ ↔
-        ∃ input, semType fn entries budget (.TFn input ty) ∧ semType arg entries budget input
+        ∃ input,
+          semType fn entries budget (.TFn input ty) ∧ semType arg entries budget input
       simp only [infer.eq_5, ← ih]
       cases hFn : infer fn entries budget <;> (try cases ‹Option Typ›)
       case yield.some fnTyp =>

@@ -5,14 +5,18 @@ universe u v
 structure TypeEquiv (A : Type u) (B : Type v) where
   toFun : A -> B
   invFun : B -> A
-  leftInv : forall a, invFun (toFun a) = a
-  rightInv : forall b, toFun (invFun b) = b
+  leftInv : ∀ a,
+    invFun (toFun a) = a
+  rightInv : ∀ b,
+    toFun (invFun b) = b
 
 structure TypeIso (A : Type u) (B : Type v) where
   hom : A -> B
   inv : B -> A
-  invHomId : forall a, inv (hom a) = a
-  homInvId : forall b, hom (inv b) = b
+  invHomId : ∀ a,
+    inv (hom a) = a
+  homInvId : ∀ b,
+    hom (inv b) = b
 
 namespace TypeEquiv
 

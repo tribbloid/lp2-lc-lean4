@@ -73,7 +73,10 @@ def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ :
   self.infer bindings fuel = .yield (some typ)
 
 def preservesType (source target : RecOpt Typ) : Prop :=
-  ∀ {fuel typ}, source fuel = .yield (some typ) → ∃ targetFuel, target targetFuel = .yield (some typ)
+  ∀ {fuel typ},
+    source fuel = .yield (some typ) →
+      ∃ targetFuel,
+        target targetFuel = .yield (some typ)
 
 /-- An entry fits a type when either its hypothetical type or its captured value infers that type. -/
 def entryFits (entry : Option (CompilerTyp ⊕ ExeVal)) (typ : Typ) : Prop :=
@@ -113,13 +116,15 @@ def inferApplySuccess : Prop :=
 def inferFnSuccess : Prop :=
   ∀ {n} {fuel} {typ} {entries} {input} {body},
     infer (.pure (.val (.fn input body))) entries (fuel + 1) = .yield (some typ) →
-      ∃ output, infer (body.apply .only) (entries.set (n + 1) ⟨n, input, .empty⟩) fuel =
-        .yield (some output) ∧ typ = functionType input output
+      ∃ output,
+        infer (body.apply .only) (entries.set (n + 1) ⟨n, input, .empty⟩) fuel =
+          .yield (some output) ∧ typ = functionType input output
 
 /-- Replacing hypothetical entries by inferable runtime values preserves inference. -/
 def inferReplace : Prop :=
   ∀ {n} {trm : Trm n} {source target},
-    (∀ index typ, entryFits (source index) typ → entryFits (target index) typ) →
+    (∀ index typ,
+      entryFits (source index) typ → entryFits (target index) typ) →
       preservesType (infer trm source) (infer trm target)
 
 /-- A completed runtime type check gives exact inference evidence for the normalized annotation. -/

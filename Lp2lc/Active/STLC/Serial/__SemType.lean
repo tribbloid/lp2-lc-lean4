@@ -27,8 +27,9 @@ def check {n} (self : Trm n) (typ : Typ)
         | some (.inr ⟨_, value, captured⟩) => (check value.asTrm typ captured fuel).getOrElse False
         | none => False
       | .apply fn arg, _ =>
-        ∃ input, (check fn (.TFn input typ) bindings fuel).getOrElse False ∧
-          (check arg input bindings fuel).getOrElse False
+        ∃ input,
+          (check fn (.TFn input typ) bindings fuel).getOrElse False ∧
+            (check arg input bindings fuel).getOrElse False
       | .pure (.val (.fnPrimitive tOut _)), _ => typ = .TFn .TLit (resolveType tOut))
 
 def semType {n} (self : Trm n) (bindings : CompilerBindings) (fuel : Nat) (typ: Typ) : Prop :=
@@ -39,7 +40,8 @@ namespace Fundamental
 /-- Evaluation cannot reject, and every returned closure has the requested type. -/
 def safety {n} (trm : Trm n) (bindings : ExeBindings) (typ : Typ) : Prop :=
   (trm.eval bindings).isSemiDecidable (λ result => result.isSafe (λ value =>
-    ∃ fuel, semType value.value.asTrm value.captured fuel typ))
+    ∃ fuel,
+      semType value.value.asTrm value.captured fuel typ))
 
 end Fundamental
 

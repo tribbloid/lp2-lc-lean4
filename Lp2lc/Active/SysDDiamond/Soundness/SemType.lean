@@ -15,11 +15,12 @@ Each application splits the fuel budget between function, argument, and body, so
 [^dot-iris]: Corresponds to weakest precondition `wp` (`WP e {{ Φ }}`, `theories/pure_program_logic/weakestpre.v`) and
 `interp_expr` (`sE⟦ τ ⟧`, `theories/iris_extra/lty.v`) in `Blaisorblade/dot-iris` v1.0. -/
 def isSafe (run : RecOpt SysDDiamond.ExeVal) (post : SysDDiamond.ExeVal → SiProp) : SiProp where
-  holds step := ∀ fuel : Nat, 3 ^ fuel ≤ step →
-    match run fuel with
-    | .outOfFuel => True
-    | .yield none => False
-    | .yield (some val) => (post val).holds (step - 3 ^ fuel)
+  holds step := ∀ fuel : Nat,
+    3 ^ fuel ≤ step →
+      match run fuel with
+      | .outOfFuel => True
+      | .yield none => False
+      | .yield (some val) => (post val).holds (step - 3 ^ fuel)
   closed := by sorry
 
 end Lp2lc.Active.Util.RecOpt
@@ -58,17 +59,19 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
     match val.value with
     | .fn _ _ _
     | .fnPrimitive _ _ =>
-      step.atNextStep (λ nextStep _ => iprop(∀ argVal, isSemanticallySatisfiedUpTo input step env argVal →
-        (val.apply argVal).isSafe
-          (isSemanticallySatisfiedUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
+      step.atNextStep (λ nextStep _ => iprop(∀ argVal,
+        isSemanticallySatisfiedUpTo input step env argVal →
+          (val.apply argVal).isSafe
+            (isSemanticallySatisfiedUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
     | _ => iprop(False)
   | .TOnlyMember lower upper =>
     match val.value with
     | .onlyTypeDef memberTyp =>
       step.atNextStep (λ nextStep _ =>
         let exact := isSemanticallySatisfiedUpTo memberTyp nextStep val.captured
-        iprop(▷ ∀ elemVal, (isSemanticallySatisfiedUpTo lower nextStep env elemVal → exact elemVal) ∧
-          (exact elemVal → isSemanticallySatisfiedUpTo upper nextStep env elemVal)))
+        iprop(▷ ∀ elemVal,
+          (isSemanticallySatisfiedUpTo lower nextStep env elemVal → exact elemVal) ∧
+            (exact elemVal → isSemanticallySatisfiedUpTo upper nextStep env elemVal)))
     | _ => iprop(False)
   | .TOnlySelection path =>
     match Pure.evaluate path env with

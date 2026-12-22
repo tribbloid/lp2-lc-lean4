@@ -14,15 +14,18 @@ where `RecOpt.isSafe` alone is vacuous[^dot-iris].
 [^dot-iris]: Corresponds to `iptp` (`Γ ⊨p p : T , i`) / `sptp` (`Γ s⊨p p : τ , i`) built on `path_wp` in
 `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/unary_lr.v`, `theories/Dot/lr/path_wp.v`). -/
 def isSemanticallyTyped {serial} (path : Pure serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
-  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢
-    ∃ val, ⌜path.evaluate env = some val⌝ ∧ typ.isSemanticallySatisfiedBy env val
+  ∀ env,
+    ctx.isSemanticallySatisfiedBy serial env ⊢
+      ∃ val,
+        ⌜path.evaluate env = some val⌝ ∧ typ.isSemanticallySatisfiedBy env val
 
 /-- Semantic compatibility lemma for variable lookup in a typing context[^dot-iris].
 
 [^dot-iris]: Corresponds to `sP_Var` / `P_Var` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingVariable : Prop :=
-  ∀ {serial} {ctx} {path : Pure serial} {typ}, ctx.hasVariable path typ → path.isSemanticallyTyped ctx typ
+  ∀ {serial} {ctx} {path : Pure serial} {typ},
+    ctx.hasVariable path typ → path.isSemanticallyTyped ctx typ
 
 /-- Semantic compatibility lemma for pure-path subsumption[^dot-iris].
 
@@ -37,7 +40,8 @@ def semanticTypingSubsumption : Prop :=
 [^dot-iris]: Analogous to `sP_Nat_I` / `sP_Bool_I` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
 def semanticTypingLiteral : Prop :=
-  ∀ {serial} {ctx} (repr : String), isSemanticallyTyped (serial := serial) (.val (.lit repr)) ctx .TLit
+  ∀ {serial} {ctx} (repr : String),
+    isSemanticallyTyped (serial := serial) (.val (.lit repr)) ctx .TLit
 
 /-- Semantic compatibility lemma for dependent function values[^dot-iris].
 
@@ -68,15 +72,18 @@ namespace Typ
 
 /-- Semantic call-site judgment sharing the evaluated argument across all matching overloads of `callee`. -/
 def hasSemanticCallResult {serial} (callee : Typ serial) (ctx : Ctx) (arg : Trm serial) (result : Typ serial) : Prop :=
-  ∀ env, ctx.isSemanticallySatisfiedBy serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
-    iprop(∀ fnVal, callee.isSemanticallySatisfiedBy env fnVal →
-      (fnVal.apply argVal).isSafe (result.isSemanticallySatisfiedBy env)))
+  ∀ env,
+    ctx.isSemanticallySatisfiedBy serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
+      iprop(∀ fnVal,
+        callee.isSemanticallySatisfiedBy env fnVal →
+          (fnVal.apply argVal).isSafe (result.isSemanticallySatisfiedBy env)))
 
 /-- Reflexivity of semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeReflexive : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, typ.isSemanticSubtype ctx typ
+  ∀ {serial} {ctx} {typ : Typ serial},
+    typ.isSemanticSubtype ctx typ
 
 /-- Transitivity of semantic subtyping[^dot-iris].
 
@@ -89,25 +96,29 @@ def semanticSubtypeTransitive : Prop :=
 
 [^dot-iris]: Corresponds to `sStp_Top` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeTop : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, typ.isSemanticSubtype ctx .TTop
+  ∀ {serial} {ctx} {typ : Typ serial},
+    typ.isSemanticSubtype ctx .TTop
 
 /-- Bottom-type lower bound in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sBot_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeBottom : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial}, isSemanticSubtype .TBot ctx typ
+  ∀ {serial} {ctx} {typ : Typ serial},
+    isSemanticSubtype .TBot ctx typ
 
 /-- Left projection of intersection types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sAnd1_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndLeft : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, isSemanticSubtype (.TAnd leftTyp rightTyp) ctx leftTyp
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+    isSemanticSubtype (.TAnd leftTyp rightTyp) ctx leftTyp
 
 /-- Right projection of intersection types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sAnd2_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndRight : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, isSemanticSubtype (.TAnd leftTyp rightTyp) ctx rightTyp
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+    isSemanticSubtype (.TAnd leftTyp rightTyp) ctx rightTyp
 
 /-- Introduction of intersection types in semantic subtyping[^dot-iris].
 
@@ -121,13 +132,15 @@ def semanticSubtypeAndIntroduction : Prop :=
 
 [^dot-iris]: Corresponds to `sStp_Or1` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrLeft : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, leftTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+    leftTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
 
 /-- Right injection into union types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Or2` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrRight : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial}, rightTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
+  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+    rightTyp.isSemanticSubtype ctx (.TOr leftTyp rightTyp)
 
 /-- Elimination of union types in semantic subtyping[^dot-iris].
 
@@ -269,7 +282,10 @@ bound[^dot-iris].
 [^dot-iris]: Corresponds to `wp_adequacy` / `wp_safe` in `Blaisorblade/dot-iris` v1.0
 (`theories/pure_program_logic/adequacy.v`). -/
 def safetyAdequacy : Prop :=
-  ∀ {post} {run : RecOpt SysDDiamond.ExeVal}, (⊢ run.isSafe post) → ∀ fuel : Nat, run fuel ≠ .yield none
+  ∀ {post} {run : RecOpt SysDDiamond.ExeVal},
+    (⊢ run.isSafe post) →
+      ∀ fuel : Nat,
+        run fuel ≠ .yield none
 
 /-- Value adequacy of `RecOpt.isSafe`: whenever a globally safe computation yields `some val`, `post val` holds at every
 step index[^dot-iris].
@@ -277,7 +293,9 @@ step index[^dot-iris].
 [^dot-iris]: Corresponds to `wp_adequacy` in `Blaisorblade/dot-iris` v1.0
 (`theories/pure_program_logic/adequacy.v`). -/
 def safetyValueAdequacy : Prop :=
-  ∀ {post} {run : RecOpt SysDDiamond.ExeVal} {val}, (⊢ run.isSafe post) → ∀ {fuel},
-    run fuel = .yield (some val) → ⊢ post val
+  ∀ {post} {run : RecOpt SysDDiamond.ExeVal} {val},
+    (⊢ run.isSafe post) →
+      ∀ {fuel},
+        run fuel = .yield (some val) → ⊢ post val
 
 end Lp2lc.Active.Util.RecOpt
