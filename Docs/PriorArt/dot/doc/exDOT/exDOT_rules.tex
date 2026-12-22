@@ -1,0 +1,120 @@
+\documentclass{llncs}
+
+\setlength{\textwidth}{13.5cm}
+\advance\evensidemargin by -.65cm
+\advance\oddsidemargin by -.65cm
+
+\usepackage{fleqn}
+\usepackage{listings}
+\usepackage{math}
+\usepackage{amsmath}
+\usepackage{latexsym}
+\usepackage{bcprules}
+\usepackage[T1]{fontenc}
+
+% Prooftree formatting
+\usepackage{prooftree}
+
+\usepackage[bookmarks=true]{hyperref}
+\usepackage{bookmark}
+
+\usepackage{xcolor}
+
+\input{dot_macros.tex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\thispagestyle{plain}
+\pagestyle{plain}
+\mainmatter
+
+\title{[DRAFT] The exDOT Calculus}
+\author{Samuel Gruetter, Nada Amin, Martin Odersky}
+\institute{EPFL}
+
+\maketitle
+\sloppy
+\newcommand{\lindent}{\hspace{-4mm}}
+
+%\newcommand{\highlight}[1]{\fcolorbox{lightgray}{lightgray}{#1}}
+
+\newcommand{\highlight}[1]{\colorbox{lightgray}{#1}}
+
+\newcommand{\HIGHLIGHT}[1]{\colorbox{lightgray}{$#1$}}
+
+This document presents gDOT, and the additions made by exDOT are \highlight{highlighted} in gray.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+\figurebox{
+%\renewcommand{\baselinestretch}{0.95}
+\pdfbookmark[0]{Syntax}{syntax}
+\input{syntax.tex}
+}
+%\caption{The DOT Calculus : Syntax}\label{dot-syntax}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+\figurebox{
+\pdfbookmark[0]{Reduction}{reduction}
+\input{reduction.tex}
+}
+%\caption{The DOT Calculus : Reduction}\label{dot-red}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+\figurebox{
+\input{decls.tex}
+}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+\figurebox{
+\pdfbookmark[0]{Membership}{membership}
+\input{membership.tex}
+}
+\end{figure}
+
+% Note: stable_typ restriction not included here!!
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+  \figurebox{
+\pdfbookmark[0]{Well-formedness}{wf}
+\input{wf.tex}
+  }
+
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+  \figurebox{
+\pdfbookmark[0]{Subtyping}{subtyping}
+\input{subtyping.tex}
+}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{figure}
+\figurebox{
+\pdfbookmark[0]{Typing}{typing}
+\input{termtyping.tex}
+}
+
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{document}

@@ -1,0 +1,4 @@
+val a = new (type Foo = { val x: Top })
+val b = new (type Foo = ({val x: Top} & { val y: Top }))
+val c: a.Foo | b.Foo = new (val x: Top = new ())
+c.x
