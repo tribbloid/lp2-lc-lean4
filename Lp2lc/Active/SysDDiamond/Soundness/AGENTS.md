@@ -14,11 +14,11 @@ The monotonicity of their guards (fuel/step-index) can be easily proven.
       referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
       `Ctx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
-      `Pure.isTyped`, `Ctx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites whenever the
-      receiver is a subject variable (annotating the receiver's implicit binder with its subject type when needed for
-      resolution, while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare `Pre.AST`
-      constructors, `Binded.apply` results, or pattern-extracted subterms). This namespace rule does not apply to
-      external subjects (such as `Nat` or `RecOpt`); keep their predicates in the local namespace rather than
+      `Pure.isSemanticallyTyped`, `Ctx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
+      whenever the receiver is a subject variable (annotating the receiver's implicit binder with its subject type when
+      needed for resolution, while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare
+      `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This namespace rule does not apply
+      to external subjects (such as `Nat` or `RecOpt`); keep their predicates in the local namespace rather than
       extending external namespaces.
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in

@@ -49,33 +49,10 @@ inductive Typ.isSubtype : {serial : Nat} → (source : Typ serial) → (ctx : Ct
       (codomain : Typ.isSubtype (output₁.apply .only) (ctx.extend input₂) (output₂.apply .only)) :
       Typ.isSubtype (.TFn input₁ output₁) ctx (.TFn input₂ output₂)
 
-  | selectionLower {path : Pure serial} {lower : Typ serial} (pathTyped : path.isTyped ctx (.TOnlyMember lower upper)) :
+  | selectionLower {lower : Typ serial} (pathTyped : Trm.isTyped (.pure path) ctx (.TOnlyMember lower upper)) :
       lower.isSubtype ctx (.TOnlySelection path)
-  | selectionUpper {path : Pure serial} (pathTyped : path.isTyped ctx (.TOnlyMember lower upper)) :
+  | selectionUpper (pathTyped : Trm.isTyped (.pure path) ctx (.TOnlyMember lower upper)) :
       Typ.isSubtype (.TOnlySelection path) ctx (.TLater upper)
-
-/-- Declarative pure-path typing judgment: `path.isTyped ctx typ` reads a stable path's type. An ordinary function
-contributes only its declared signature here, even as a call argument; `Trm.isTyped.pure` checks the body.
-`def keep(p: { type Type })(x: p.Type): p.Type = x`[^dot-iris]
-
-[^dot-iris]: Corresponds to `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/typing/subtyping.v`). -/
-inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (ctx : Ctx) → (typ : Typ serial) → Prop where
-  | variable {path : Pure serial} (hasVar : ctx.hasVariable path typ) : path.isTyped ctx typ
-  | literal (repr : String) : Pure.isTyped (.val (.lit repr)) ctx .TLit
-
-  | function : Pure.isTyped (.val (.fn input output body)) ctx (.TFn input output)
-  | primitiveFunction {output : Binded serial .typ} {op} (sound : output.isSatisfiedByPrimitive ctx op) :
-      Pure.isTyped (.val (.fnPrimitive output op)) ctx (.TFn .TLit output)
-
-  | onlyTypeDefinition : Pure.isTyped (.val (.onlyTypeDef typ)) ctx (.TOnlyMember typ typ)
-
-  | subsumption {path : Pure serial} {source : Typ serial} (pathTyped : path.isTyped ctx source)
-      (sub : source.isSubtype ctx target) : path.isTyped ctx target
-
-end
-
-mutual
 
 /-- Declarative call-site typing judgment: `callee.hasCallResult ctx arg result` assigns result type `result` to a call
 on a callee of type `callee` with argument `arg`, supporting dependent instantiation, avoidance, and intersection/union
@@ -104,13 +81,19 @@ inductive Typ.hasCallResult :
 /-- Declarative term-typing judgment: `term.isTyped ctx typ` derives type `typ` for term `term` in context `ctx`.
 `val result: Int = ((x: Int) => x)(42)`[^dot-iris]
 
-[^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/typing/typing.v`). -/
+[^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) and `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris`
+v1.0 (`theories/Dot/typing/typing.v`, `theories/Dot/typing/subtyping.v`). -/
 inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (ctx : Ctx) → (typ : Typ serial) → Prop where
-  | pure {path : Pure serial} (pathTyped : path.isTyped ctx typ)
-      (check : ∀ {input output body} (_isFn : path = .val (.fn input output body)),
-        Trm.isTyped (body.apply .only) (ctx.extend input) (output.apply .only)) :
-      Trm.isTyped (.pure path) ctx typ
+  | variable (hasVar : ctx.hasVariable path typ) : Trm.isTyped (.pure path) ctx typ
+  | literal (repr : String) : Trm.isTyped (.pure (.val (.lit repr))) ctx .TLit
+
+  | function (bodyTyped : Trm.isTyped (body.apply .only) (ctx.extend input) (output.apply .only)) :
+      Trm.isTyped (.pure (.val (.fn input output body))) ctx (.TFn input output)
+  | primitiveFunction {output : Binded serial .typ} {op} (sound : output.isSatisfiedByPrimitive ctx op) :
+      Trm.isTyped (.pure (.val (.fnPrimitive output op))) ctx (.TFn .TLit output)
+
+  | onlyTypeDefinition : Trm.isTyped (.pure (.val (.onlyTypeDef typ))) ctx (.TOnlyMember typ typ)
+
   | apply {fn : Trm serial} {callee : Typ serial} (fnTyped : fn.isTyped ctx callee)
       (call : callee.hasCallResult ctx arg result) : Trm.isTyped (.apply fn arg) ctx result
 
