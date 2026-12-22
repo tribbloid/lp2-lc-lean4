@@ -115,14 +115,16 @@ namespace Trm
 
 [^dot-iris]: Corresponds to `fundamental_typed` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 def fundamentalSoundness : Prop :=
-  ∀ {serial} {ctx} {term : Trm serial} {typ}, term.isTyped ctx typ → term.isSemanticallyTyped ctx typ
+  ∀ {serial} {ctx} {term : Trm serial} {typ},
+    term.isTyped ctx typ → term.isSemanticallyTyped ctx typ
 
 /-- End-to-end type soundness conjecture: no closed well-typed term ever evaluates to stuck (`.yield none`) for any
 fuel bound[^dot-iris].
 
 [^dot-iris]: Corresponds to `type_soundness` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 def typeSoundness : Prop :=
-  ∀ {term : Trm} {typ : Typ}, term.isTyped .empty typ → ∀ fuel : Nat, term.evaluate .empty fuel ≠ .yield none
+  ∀ {term : Trm} {typ : Typ},
+    term.isTyped .empty typ → ∀ fuel : Nat, term.evaluate .empty fuel ≠ .yield none
 
 open Iris.BI in
 /-- Strengthened value-soundness conjecture: whenever a closed well-typed term evaluates to a runtime value `val`,
