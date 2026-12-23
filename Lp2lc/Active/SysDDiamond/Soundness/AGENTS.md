@@ -2,19 +2,23 @@
 
 System D_<> is pure and stateless, with no heap, invariants, or separation logic.
 
-System D_<> is undecidable, but all of its algorithms (e.g. typing, subtyping, compilation, evaluation) are guarded
-recursions;
-The monotonicity of their guards (fuel/step-index) can be easily proven.
+Type checking and subtyping in System D_<> are undecidable. Guard recursive algorithms with fuel and recursive
+semantic judgments with a step index. Increasing the bound should preserve completed results.
 
 ## Rules
 
+- In Scala examples and semantic arguments, trace each `.ref` to a function parameter or, where supported, a recursive
+      self binder. A local `val` introduces no new binder. Follow the value or selection it names.
+      For `val x: { type Type = Any } = new { type Type = Any }`, encode `x.Type` as
+      `.TOnlySelection (.val (.onlyTypeDef .TTop))`. In `def keep(x: { type Type }): x.Type => x.Type = y => y`,
+      `x` is a parameter. When comparing closures, distinguish the open type `x.Type` from its interpretation at a call.
 - Use full words in all declaration and inductive constructor names coined here (no abbreviations such as `Sem`, `Sub`,
       `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`); external abbreviations defined outside this directory
-      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeBindings`, `Ctx`, `RecOpt`, `SiProp`) may appear only when
+      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeBindings`, `CompilerCtx`, `RecOpt`, `SiProp`) may appear only when
       referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
-      `Ctx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
-      `Pure.isSemanticallyTyped`, `Ctx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
+      `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
+      `Pure.isSemanticallyTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
       whenever the receiver is a subject variable (annotating the receiver's implicit binder with its subject type when
       needed for resolution, while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare
       `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This namespace rule does not apply
@@ -27,12 +31,12 @@ The monotonicity of their guards (fuel/step-index) can be easily proven.
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
       instead (e.g. `serial`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
 - Keep the three numeric indices distinct in code, comments, and documentation:
-    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `Ctx.isSemanticallySatisfiedBy`).
+    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `CompilerCtx.isSemanticallySatisfiedBy`).
     - `fuel` strictly for the operational evaluation bound passed to `Trm.evaluate`, `ExeVal.apply`, and `RecOpt`.
     - `step` for the semantic step index (`SiProp`, `Typ.isSemanticallySatisfiedUpTo`), which strictly decreases at
           later/next steps (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
-      judgments (`RecOpt.isSafe`, `Typ.isSemanticallySatisfiedBy`, `Ctx.isSemanticallySatisfiedBy`,
+      judgments (`RecOpt.isSafe`, `Typ.isSemanticallySatisfiedBy`, `CompilerCtx.isSemanticallySatisfiedBy`,
       `Typ.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
       `Pure.isSemanticallyTyped`, `Typ.hasSemanticCallResult`).
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
