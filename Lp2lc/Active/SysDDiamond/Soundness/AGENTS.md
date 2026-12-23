@@ -19,7 +19,7 @@ also holds at smaller steps.
       only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
       `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
-      `Pure.isSemanticallyTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
+      `Pure.isTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
       whenever the receiver is a subject variable (annotating the receiver's implicit binder with its subject type when
       needed for resolution, while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare
       `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This namespace rule does not apply
