@@ -136,6 +136,7 @@ Lean rules in this section do not apply to [Docs](Docs/AGENTS.md), which holds p
 - Do not import temporary Lean files in a module aggregator.
 - Do not import or modify Lean files in ".obsolete" directory.
 - Do not `open` a namespace if it is defined in the same file.
+- Do not declare functions or other definitions in the `_root_` namespace.
 - Do not use the following Lean keywords:
     - `forall` (use `∀`)
     - `exists` (use `∃`)
