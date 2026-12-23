@@ -13,7 +13,7 @@ def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ d
     ∀ env,
       source.isSemanticallySatisfiedBy env = target.isSemanticallySatisfiedBy env
 
-namespace Ctx
+namespace CompilerCtx
 
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
 Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
@@ -39,7 +39,7 @@ def hasVariable {serial} (ctx : CompilerCtx) (path : Pure serial) (typ : Typ ser
       ctx under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ
   | .val _ => False
 
-end Ctx
+end CompilerCtx
 
 /-- Semantic subtyping judgment: under every runtime environment satisfying `ctx`, every value satisfying `source` also
 satisfies `target`[^dot-iris].

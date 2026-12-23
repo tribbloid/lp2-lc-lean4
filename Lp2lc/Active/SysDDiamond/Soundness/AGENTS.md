@@ -2,8 +2,9 @@
 
 System D_<> is pure and stateless, with no heap, invariants, or separation logic.
 
-Type checking and subtyping in System D_<> are undecidable. Guard recursive algorithms with fuel and recursive
-semantic judgments with a step index. Increasing the bound should preserve completed results.
+Type checking and subtyping in System D_<> are undecidable. Evaluation uses fuel, and semantic type interpretation
+uses a step index. More fuel preserves completed evaluations. A semantic predicate that holds at a given step
+also holds at smaller steps.
 
 ## Rules
 
