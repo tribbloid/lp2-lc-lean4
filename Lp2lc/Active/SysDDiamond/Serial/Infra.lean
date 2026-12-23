@@ -7,7 +7,7 @@ open Lp2lc.Active.Util
 /-- Runtime imports seed inference and lambda parameters introduce hypothetical types. -/
 structure CompilerBindings where
   runtime : ExeBindings
-  types : Ctx
+  types : CompilerCtx
 
 def ExeBindings.asCompilerBindings (self : ExeBindings) : CompilerBindings := ⟨self, .empty⟩
 

@@ -13,7 +13,7 @@ where `RecOpt.isSafe` alone is vacuous[^dot-iris].
 
 [^dot-iris]: Corresponds to `iptp` (`Γ ⊨p p : T , i`) / `sptp` (`Γ s⊨p p : τ , i`) built on `path_wp` in
 `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/unary_lr.v`, `theories/Dot/lr/path_wp.v`). -/
-def isSemanticallyTyped {serial} (path : Pure serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
+def isSemanticallyTyped {serial} (path : Pure serial) (ctx : CompilerCtx) (typ : Typ serial) : Prop :=
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢
       ∃ val,
@@ -71,7 +71,7 @@ end Pure
 namespace Typ
 
 /-- Semantic call-site judgment sharing the evaluated argument across all matching overloads of `callee`. -/
-def hasSemanticCallResult {serial} (callee : Typ serial) (ctx : Ctx) (arg : Trm serial) (result : Typ serial) : Prop :=
+def hasSemanticCallResult {serial} (callee : Typ serial) (ctx : CompilerCtx) (arg : Trm serial) (result : Typ serial) : Prop :=
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
       iprop(∀ fnVal,

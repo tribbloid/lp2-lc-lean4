@@ -21,7 +21,7 @@ earlier slots of `env`[^dot-iris].
 
 [^dot-iris]: Corresponds to `env_oltyped` (`sG⟦ Γ ⟧* ρ`, `theories/iris_extra/lty.v`) and `G⟦ Γ ⟧ ρ`
 (`theories/Dot/lr/unary_lr.v`) in `Blaisorblade/dot-iris` v1.0. -/
-def isSemanticallySatisfiedBy (ctx : Ctx) (serial : Nat) (env : ExeBindings) : SiProp :=
+def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
   match serial, ctx with
   | 0, .empty => iprop(True)
   | prevSerial + 1, .set prev key entry =>
@@ -32,7 +32,7 @@ def isSemanticallySatisfiedBy (ctx : Ctx) (serial : Nat) (env : ExeBindings) : S
   | _, _ => iprop(False)
 
 /-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
-def hasVariable {serial} (ctx : Ctx) (path : Pure serial) (typ : Typ serial) : Prop :=
+def hasVariable {serial} (ctx : CompilerCtx) (path : Pure serial) (typ : Typ serial) : Prop :=
   match path with
   | .ref _ under =>
     ∃ entry,
@@ -46,7 +46,7 @@ satisfies `target`[^dot-iris].
 
 [^dot-iris]: Corresponds to `istpd` (`Γ ⊨ T1 <:[ i ] T2`) / `sstpd` (`Γ s⊨ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris`
 v1.0 (`theories/Dot/lr/unary_lr.v`). -/
-def Typ.isSemanticSubtype {serial} (source : Typ serial) (ctx : Ctx) (target : Typ serial) : Prop :=
+def Typ.isSemanticSubtype {serial} (source : Typ serial) (ctx : CompilerCtx) (target : Typ serial) : Prop :=
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢
       ∀ val,
@@ -57,7 +57,7 @@ postcondition `typ`[^dot-iris].
 
 [^dot-iris]: Corresponds to `ietp` (`Γ ⊨ e : T`) / `setp` (`Γ s⊨ e : τ`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/lr/unary_lr.v`). -/
-def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : Ctx) (typ : Typ serial) : Prop :=
+def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : CompilerCtx) (typ : Typ serial) : Prop :=
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢ (term.evaluate env).isSafe (λ v => typ.isSemanticallySatisfiedBy env v)
 
@@ -81,7 +81,7 @@ def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
 `output`. The primitive sees the literal payload, while its result annotation sees the whole argument[^dot-iris].
 
 [^dot-iris]: Analogous to `un_op_semtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
-def isSatisfiedByPrimitive (ctx : Ctx) (op : String → Val serial) : Prop :=
+def isSatisfiedByPrimitive (ctx : CompilerCtx) (op : String → Val serial) : Prop :=
   ∀ env argSerial captured repr,
     ctx.isSemanticallySatisfiedBy serial env ⊢
       Typ.isSemanticallySatisfiedBy (output.apply .only) (env.set (serial + 1) ⟨argSerial, .lit repr, captured⟩)

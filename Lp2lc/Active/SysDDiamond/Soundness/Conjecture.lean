@@ -21,7 +21,7 @@ type `target` in context `ctx`[^dot-iris].
 
 [^dot-iris]: Corresponds to `subtype` (`Γ t⊢ₜ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/subtyping.v`). -/
-inductive Typ.isSubtype : {serial : Nat} → (source : Typ serial) → (ctx : Ctx) → (target : Typ serial) → Prop where
+inductive Typ.isSubtype : {serial : Nat} → (source : Typ serial) → (ctx : CompilerCtx) → (target : Typ serial) → Prop where
   | reflexive {typ : Typ serial} : typ.isSubtype ctx typ
   | transitive {source mid : Typ serial} (left : source.isSubtype ctx mid) (right : mid.isSubtype ctx target) :
       source.isSubtype ctx target
@@ -59,7 +59,7 @@ on a callee of type `callee` with argument `arg`, supporting dependent instantia
 overloads without collapsing function intersections.
 `def call[A, R](f: A => R, a: A): R = f(a)` -/
 inductive Typ.hasCallResult :
-    {serial : Nat} → (callee : Typ serial) → (ctx : Ctx) → (arg : Trm serial) → (result : Typ serial) → Prop where
+    {serial : Nat} → (callee : Typ serial) → (ctx : CompilerCtx) → (arg : Trm serial) → (result : Typ serial) → Prop where
   | pure {output : Binded serial .typ} (argTyped : Trm.isTyped (.pure path) ctx input)
       (inst : output.instantiatesTo path result) :
       Typ.hasCallResult (.TFn input output) ctx (.pure path) result
@@ -83,7 +83,7 @@ inductive Typ.hasCallResult :
 
 [^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) and `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris`
 v1.0 (`theories/Dot/typing/typing.v`, `theories/Dot/typing/subtyping.v`). -/
-inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (ctx : Ctx) → (typ : Typ serial) → Prop where
+inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (ctx : CompilerCtx) → (typ : Typ serial) → Prop where
   | variable (hasVar : ctx.hasVariable path typ) : Trm.isTyped (.pure path) ctx typ
   | literal (repr : String) : Trm.isTyped (.pure (.val (.lit repr))) ctx .TLit
 
