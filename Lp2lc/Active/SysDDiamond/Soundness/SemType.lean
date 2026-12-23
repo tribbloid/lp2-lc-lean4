@@ -80,15 +80,15 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
     | _ => iprop(False)
   | .TLater inner => step.atNextStep (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo inner nextStep env val)))
 
-/-- Semantic value interpretation of a type `typ` under runtime environment `env`, stating that runtime value `val`
-inhabits `typ` at every step index[^dot-iris].
+end Typ
+
+/-- Step-indexed membership of `val` in `typ`. Free paths in the expected type resolve in its own captured
+bindings, independently of the bindings captured by `val`[^dot-iris].
 
 [^dot-iris]: Corresponds to `pty_interp` (`V⟦ T ⟧`) in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/dot_lty.v`,
 `theories/Dot/lr/unary_lr.v`). -/
-def isSemanticallySatisfiedBy {serial} (typ : Typ serial) (env : ExeBindings) (val : ExeVal) : SiProp where
-  holds step := (typ.isSemanticallySatisfiedUpTo step env val).holds step
+def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVal) : SiProp where
+  holds step := (typ.value.isSemanticallySatisfiedUpTo step typ.captured val).holds step
   closed := by sorry
-
-end Typ
 
 end Lp2lc.Active.SysDDiamond

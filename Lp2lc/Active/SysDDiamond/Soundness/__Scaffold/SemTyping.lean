@@ -17,7 +17,7 @@ def isSemanticallyTyped {serial} (path : Pure serial) (ctx : CompilerCtx) (typ :
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢
       ∃ val,
-        ⌜path.evaluate env = some val⌝ ∧ typ.isSemanticallySatisfiedBy env val
+        ⌜path.evaluate env = some val⌝ ∧ (ExeTyp.mk typ env).isSemanticallySatisfiedBy val
 
 /-- Semantic compatibility lemma for variable lookup in a typing context[^dot-iris].
 
@@ -75,8 +75,8 @@ def hasSemanticCallResult {serial} (callee : Typ serial) (ctx : CompilerCtx) (ar
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
       iprop(∀ fnVal,
-        callee.isSemanticallySatisfiedBy env fnVal →
-          (fnVal.apply argVal).isSafe (result.isSemanticallySatisfiedBy env)))
+        (ExeTyp.mk callee env).isSemanticallySatisfiedBy fnVal →
+          (fnVal.apply argVal).isSafe (ExeTyp.mk result env).isSemanticallySatisfiedBy))
 
 /-- Reflexivity of semantic subtyping[^dot-iris].
 

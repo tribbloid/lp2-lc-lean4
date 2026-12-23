@@ -15,8 +15,8 @@ also holds at smaller steps.
       `x` is a parameter. When comparing closures, distinguish the open type `x.Type` from its interpretation at a call.
 - Use full words in all declaration and inductive constructor names coined here (no abbreviations such as `Sem`, `Sub`,
       `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`); external abbreviations defined outside this directory
-      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeBindings`, `CompilerCtx`, `RecOpt`, `SiProp`) may appear only when
-      referencing those external declarations or namespaces.
+      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeTyp`, `ExeBindings`, `CompilerCtx`, `RecOpt`, `SiProp`) may appear
+      only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
       `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
       `Pure.isSemanticallyTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
@@ -37,14 +37,14 @@ also holds at smaller steps.
     - `step` for the semantic step index (`SiProp`, `Typ.isSemanticallySatisfiedUpTo`), which strictly decreases at
           later/next steps (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
-      judgments (`RecOpt.isSafe`, `Typ.isSemanticallySatisfiedBy`, `CompilerCtx.isSemanticallySatisfiedBy`,
+      judgments (`RecOpt.isSafe`, `ExeTyp.isSemanticallySatisfiedBy`, `CompilerCtx.isSemanticallySatisfiedBy`,
       `Typ.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
       `Pure.isSemanticallyTyped`, `Typ.hasSemanticCallResult`).
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
           relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
           generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
-- Do not use `OFE.Contractive` or `Iris.fixpoint` in this module; define `Typ.isSemanticallySatisfiedBy` directly as a
-      `SiProp` via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `Nat.atNextStep`,
+- Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeTyp.isSemanticallySatisfiedBy` directly as a `SiProp`
+      via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `Nat.atNextStep`,
       letting Lean infer termination on `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and
       binder-level index-equality casts.

@@ -139,7 +139,7 @@ def valueSoundness : Prop :=
   ∀ {term : Trm} {typ : Typ} {val},
     term.isTyped .empty typ →
       ∀ {fuel},
-        term.evaluate .empty fuel = .yield (some val) → ⊢ typ.isSemanticallySatisfiedBy .empty val
+        term.evaluate .empty fuel = .yield (some val) → ⊢ (ExeTyp.mk typ .empty).isSemanticallySatisfiedBy val
 
 end Trm
 

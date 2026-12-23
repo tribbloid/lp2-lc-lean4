@@ -26,6 +26,11 @@ end Val
 abbrev ExeVal := Closure (Val ·)
 abbrev ExeBindings := NatBindings ExeVal
 
+/-- A source type interpreted in the runtime bindings that give its free paths meaning. -/
+structure ExeTyp (serial : Nat) where
+  value : Typ serial
+  captured : ExeBindings
+
 /-- A source type with its lexical context and captured type bindings. -/
 abbrev CompilerTyp := Closure (Typ ·)
 abbrev CompilerCtx := NatBindings CompilerTyp

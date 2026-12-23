@@ -11,7 +11,7 @@ changing its semantic value interpretation. -/
 def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ dstSerial) : Prop :=
   srcSerial ≤ dstSerial ∧
     ∀ env,
-      source.isSemanticallySatisfiedBy env = target.isSemanticallySatisfiedBy env
+      (ExeTyp.mk source env).isSemanticallySatisfiedBy = (ExeTyp.mk target env).isSemanticallySatisfiedBy
 
 namespace CompilerCtx
 
@@ -28,7 +28,7 @@ def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindi
     iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = prev⌝ ∧
       isSemanticallySatisfiedBy prev prevSerial env ∧
       ∃ val,
-        ⌜env key = some val⌝ ∧ entry.value.isSemanticallySatisfiedBy env val)
+        ⌜env key = some val⌝ ∧ (ExeTyp.mk entry.value env).isSemanticallySatisfiedBy val)
   | _, _ => iprop(False)
 
 /-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
@@ -50,7 +50,7 @@ def Typ.isSemanticSubtype {serial} (source : Typ serial) (ctx : CompilerCtx) (ta
   ∀ env,
     ctx.isSemanticallySatisfiedBy serial env ⊢
       ∀ val,
-        source.isSemanticallySatisfiedBy env val → target.isSemanticallySatisfiedBy env val
+        (ExeTyp.mk source env).isSemanticallySatisfiedBy val → (ExeTyp.mk target env).isSemanticallySatisfiedBy val
 
 /-- Semantic typing judgment: under every runtime environment satisfying `ctx`, evaluating `term` is safe with
 postcondition `typ`[^dot-iris].
@@ -59,12 +59,17 @@ postcondition `typ`[^dot-iris].
 (`theories/Dot/lr/unary_lr.v`). -/
 def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : CompilerCtx) (typ : Typ serial) : Prop :=
   ∀ env,
-    ctx.isSemanticallySatisfiedBy serial env ⊢ (term.evaluate env).isSafe (λ v => typ.isSemanticallySatisfiedBy env v)
+    ctx.isSemanticallySatisfiedBy serial env ⊢
+      (term.evaluate env).isSafe (ExeTyp.mk typ env).isSemanticallySatisfiedBy
 
 namespace Binded
 
 section
 variable {serial} (output : Binded serial .typ)
+
+/-- Open the dependent result type and bind its parameter to the actual argument closure. -/
+private def instantiate (env : ExeBindings) (argVal : ExeVal) : ExeTyp (serial + 1) :=
+  ⟨output.apply .only, env.set (serial + 1) argVal⟩
 
 /-- Semantic path substitution: substitutes a stable argument `path` into dependent output type `output` by equating
 the opened output in the extended environment with `result`[^dot-iris].
@@ -74,8 +79,8 @@ path replacement (`theories/Dot/syn/path_repl.v`) in `Blaisorblade/dot-iris` v1.
 def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
   ∀ env argVal,
     path.evaluate env = some argVal →
-      Typ.isSemanticallySatisfiedBy (output.apply .only) (env.set (serial + 1) argVal) =
-        result.isSemanticallySatisfiedBy env
+      (output.instantiate env argVal).isSemanticallySatisfiedBy =
+        (ExeTyp.mk result env).isSemanticallySatisfiedBy
 
 /-- Semantic soundness obligation for a primitive function callback `op` against its declared dependent result type
 `output`. The primitive sees the literal payload, while its result annotation sees the whole argument[^dot-iris].
@@ -84,8 +89,7 @@ def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
 def isSatisfiedByPrimitive (ctx : CompilerCtx) (op : String → Val serial) : Prop :=
   ∀ env argSerial captured repr,
     ctx.isSemanticallySatisfiedBy serial env ⊢
-      Typ.isSemanticallySatisfiedBy (output.apply .only) (env.set (serial + 1) ⟨argSerial, .lit repr, captured⟩)
-        ⟨serial, op repr, env⟩
+      (output.instantiate env ⟨argSerial, .lit repr, captured⟩).isSemanticallySatisfiedBy ⟨serial, op repr, env⟩
 
 end
 
