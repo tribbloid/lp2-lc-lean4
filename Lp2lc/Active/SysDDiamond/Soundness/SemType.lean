@@ -33,7 +33,7 @@ local stepindex Nat
 
 /-- Guards a step-indexed proposition at `step` by returning `True` at step zero and invoking `body` at `nextStep < step`
 to support well-founded recursion over the step index. -/
-private def _root_.Nat.atNextStep (step : Nat) (body : (nextStep : Nat) → nextStep < step → SiProp) : SiProp :=
+private def atNextStep (step : Nat) (body : (nextStep : Nat) → nextStep < step → SiProp) : SiProp :=
   match step with
   | 0 => iprop(True)
   | nextStep + 1 => body nextStep (Nat.lt_succ_self nextStep)
@@ -59,7 +59,7 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
     match val.value with
     | .fn _ _ _
     | .fnPrimitive _ _ =>
-      step.atNextStep (λ nextStep _ => iprop(∀ argVal,
+      atNextStep step (λ nextStep _ => iprop(∀ argVal,
         isSemanticallySatisfiedUpTo input step env argVal →
           (val.apply argVal).isSafe
             (isSemanticallySatisfiedUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
@@ -67,7 +67,7 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
   | .TOnlyMember lower upper =>
     match val.value with
     | .onlyTypeDef memberTyp =>
-      step.atNextStep (λ nextStep _ =>
+      atNextStep step (λ nextStep _ =>
         let exact := isSemanticallySatisfiedUpTo memberTyp nextStep val.captured
         iprop(▷ ∀ elemVal,
           (isSemanticallySatisfiedUpTo lower nextStep env elemVal → exact elemVal) ∧
@@ -76,9 +76,9 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
   | .TOnlySelection path =>
     match Pure.evaluate path env with
     | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
-      step.atNextStep (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo memberTyp nextStep captured val)))
+      atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo memberTyp nextStep captured val)))
     | _ => iprop(False)
-  | .TLater inner => step.atNextStep (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo inner nextStep env val)))
+  | .TLater inner => atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo inner nextStep env val)))
 
 end Typ
 

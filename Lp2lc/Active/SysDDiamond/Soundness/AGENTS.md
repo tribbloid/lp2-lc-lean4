@@ -45,6 +45,6 @@ also holds at smaller steps.
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
           generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
 - Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeTyp.isSemanticallySatisfiedBy` directly as a `SiProp`
-      via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `Nat.atNextStep`,
+      via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `atNextStep`,
       letting Lean infer termination on `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and
       binder-level index-equality casts.
