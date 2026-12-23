@@ -1,7 +1,7 @@
 import «Lp2lc».Active.Parameters
 
 /-!
-Syntax for System D_<> (`D_diamond`), adapted from [Ddia.v](../../../original/dot/stable/Ddia.v)
+Syntax for System D_<> (`D_diamond`), adapted from [Ddia.v](../../../Docs/PriorArt/dot/stable/Ddia.v)
 on top of [DSubDef.lean](../DSub/DSubDef.lean).
 It extends `DSub` (`DSubSup` / `D<:>`) with intersection (`TAnd`) and union (`TOr`) types,
 turning the `TTop`/`TBot`-bounded subtyping order into a bounded lattice while keeping a single
