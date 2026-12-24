@@ -9,8 +9,6 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Lean (Json)
 
-@[match_pattern] private abbrev bind := @Pre.Binded.mk
-
 private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
     (sig : P.I.Index ⊕ P.B → Json) : Json :=
   match self with
@@ -19,14 +17,15 @@ private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index
   | .TLit => "primitive"
   | .TAnd left right => .arr #["and", visit left get sig, visit right get sig]
   | .TOr left right => .arr #["or", visit left get sig, visit right get sig]
-  | .TFn input (bind output) => .arr #["fn", visit input get sig, visit (output (get P.Next.index)) get sig]
+  | .TFn input (.mk output) => .arr #["fn", visit input get sig, visit (output (get P.Next.index)) get sig]
   | .lit repr => .arr #["lit", sig (.inr repr)]
-  | .fn input (bind output) (bind body) =>
+  | .fn input (.mk output) (.mk body) =>
     let x := get P.Next.index
     .arr #["lam", visit (body x) get sig, visit input get sig, visit (output x) get sig]
-  | .fnPrimitive (bind output) _ => .arr #["primitiveFn", visit (output (get P.Next.index)) get sig]
+  | .fnPrimitive (.mk output) _ => .arr #["primitiveFn", visit (output (get P.Next.index)) get sig]
   | .TOnlyMember lower upper => .arr #["member", visit lower get sig, visit upper get sig]
   | .TOnlySelection value => .arr #["select", visit value get sig]
+  | .TSingleton pure => .arr #["singleton", visit pure get sig]
   | .onlyTypeDef typ => .arr #["typeDef", visit typ get sig]
   | .ref _ under => .arr #["ref", sig (.inl under.sourceIndex)]
   | .val value => .arr #["val", visit value get sig]

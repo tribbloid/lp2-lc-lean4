@@ -93,6 +93,8 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | TOnlyMember {P} (lower upper : AST P .typ) : AST P .typ
 /-- `value.Type`, selecting the sole type member of a stable pure expression. -/
 | TOnlySelection {P} (pure : AST P .pure) : AST P .typ
+/-- `p.type`, the singleton of the value denoted by a pure expression. -/
+| TSingleton {P} (pure : AST P .pure) : AST P .typ
 /-- `new { type Type = T }` -/
 | onlyTypeDef {P} (typ : AST P .typ) : AST P .val
 

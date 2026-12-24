@@ -38,6 +38,70 @@ private def atNextStep (step : Nat) (body : (nextStep : Nat) → nextStep < step
   | 0 => iprop(True)
   | nextStep + 1 => body nextStep (Nat.lt_succ_self nextStep)
 
+namespace Pre
+
+mutual
+
+/-- Compare syntax under a correspondence between reference slots. Opening binders at their serial
+proxies exposes all references, including those in annotations and every primitive result. -/
+private def AST.sameSyntax {params serial label} (left : AST params label) (right : SysDDiamond.AST serial label)
+    (get : ∀ index, params.I.getTRef index) (encode : (repr : params.B) → String)
+    (related : (source : params.I.Index) → (target : Nat) → Prop) : Prop :=
+  match left, right with
+  | .TTop, .TTop
+  | .TBot, .TBot
+  | .TLit, .TLit => True
+  | .lit first, .lit second => encode first = second
+  | .ref _ first, .ref _ second => related first.sourceIndex second.sourceIndex.down
+  | .TAnd left₁ left₂, .TAnd right₁ right₂
+  | .TOr left₁ left₂, .TOr right₁ right₂
+  | .TOnlyMember left₁ left₂, .TOnlyMember right₁ right₂
+  | .apply left₁ left₂, .apply right₁ right₂ =>
+    left₁.sameSyntax right₁ get encode related ∧ left₂.sameSyntax right₂ get encode related
+  | .TOnlySelection first, .TOnlySelection second
+  | .TSingleton first, .TSingleton second
+  | .onlyTypeDef first, .onlyTypeDef second
+  | .val first, .val second
+  | .pure first, .pure second
+  | .TLater first, .TLater second
+  | .skip first, .skip second => first.sameSyntax second get encode related
+  | .TFn input₁ output₁, .TFn input₂ output₂ =>
+    input₁.sameSyntax input₂ get encode related ∧ output₁.sameSyntax output₂ get encode related
+  | .fn input₁ output₁ body₁, .fn input₂ output₂ body₂ =>
+    input₁.sameSyntax input₂ get encode related ∧ output₁.sameSyntax output₂ get encode related ∧
+    body₁.sameSyntax body₂ get encode related
+  | .fnPrimitive output₁ operation₁, .fnPrimitive output₂ operation₂ =>
+    output₁.sameSyntax output₂ get encode related ∧ ∀ repr,
+      (operation₁ repr).sameSyntax (operation₂ (encode repr)) get encode related
+  | _, _ => False
+
+/-- Compare both bodies at the next binder, keeping the original correspondence for free references. -/
+private def Binded.sameSyntax {params serial label} (left : Binded params label)
+    (right : SysDDiamond.Binded serial label) (get : ∀ index, params.I.getTRef index)
+    (encode : (repr : params.B) → String) (related : (source : params.I.Index) → (target : Nat) → Prop) : Prop :=
+  match left with
+  | .mk body => (body (get params.Next.index)).sameSyntax (right.apply .only) get encode related
+
+end
+
+end Pre
+
+/-- Singleton identity compares local binders by their position inside the value and free references
+by their captured values. Folding the closure builds a comparison for each slot, but only referenced
+slots constrain equality. Unresolved references inside open syntax retain their slot number. -/
+def ExeVal.sameValue (left right : ExeVal) : Prop :=
+  left.recOn (motive_1 := λ _ => ExeVal → Prop) (motive_2 := λ _ => Util.NatBindings (ExeVal → Prop))
+    (λ serial value _ captured other =>
+      value.sameSyntax other.value (λ _ => .only) id (λ source target =>
+        match source.down - serial, target - other.serial with
+        | 0, 0 =>
+          match captured source.down, other.captured target with
+          | some compare, some found => compare found
+          | none, none => source.down = target
+          | _, _ => False
+        | first, second => first = second))
+    .empty (λ _ index _ previous compare => previous.set index compare) right
+
 namespace Typ
 
 /-- Interprets a type `typ` as a step-indexed value predicate up to step index `step`. Stored types and function bodies
@@ -78,6 +142,10 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
     | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
       atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo memberTyp nextStep captured val)))
     | _ => iprop(False)
+  | .TSingleton path =>
+    match Pure.evaluate path env with
+    | some expected => iprop(⌜expected.sameValue val⌝)
+    | none => iprop(False)
   | .TLater inner => atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo inner nextStep env val)))
 
 end Typ
