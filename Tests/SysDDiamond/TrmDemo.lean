@@ -1,3 +1,5 @@
+import «Lp2lc».Active.SysDDiamond.Hash
+import «Lp2lc».Active.SysDDiamond.Soundness.Eval
 import «Tests».SysDDiamond.TypDemo
 
 namespace Tests.SysDDiamond.Sanity
@@ -148,6 +150,38 @@ end InDSub
 namespace InSysDDiamond
 
 open Typ.InSysDDiamond
+
+section singleton
+
+private def singleton : Typ 1 := .TSingleton (.ref IndexEncoding.SerialProxy.only .same)
+
+def keep : Trm := lambda .TTop singleton (λ x => .pure (.ref x .same))
+
+def use : Trm :=
+  curried Typ.idFn singleton Typ.idFn (λ _ g =>
+    lambda .TLit .TLit (λ b => .apply (.pure (outerRef g)) (.pure (.ref b .same))))
+
+def useKept : Trm := .apply (.apply (.apply use primitiveIdFn) (.apply keep primitiveIdFn)) vTrue.asTrm
+
+-- Slot one names x in keep and f in use. Each singleton must retain its own preceding context.
+#guard Id.run do
+  let recover (domain : Typ) (annotation : Typ 1) : Option Typ := do
+    let ctx : CompilerCtx := NatBindings.empty.extend domain
+    let ⟨1, .TSingleton (.ref _ under), captured⟩ ← ctx.extend annotation 2 | none
+    let ⟨0, original, .empty⟩ ← captured under.sourceIndex.down | none
+    return original
+  let .pure (.val (.fn input output _)) := keep | return false
+  let .pure (.val (.fn callee _ body)) := use | return false
+  let .pure (.val (.fn alias _ _)) := body.apply .only | return false
+  let some .TTop := recover input (output.apply .only) | return false
+  let some (.TFn .TLit _) := recover callee alias | return false
+  return !astBEq alias (selected : Typ 1) Lean.toJson Lean.toJson
+
+#guard match useKept.evaluate .empty 4 with
+  | .yield (some ⟨_, .lit repr, _⟩) => repr == bTrue
+  | _ => false
+
+end singleton
 
 private def callWith (callee : Typ) (parameter : Typ 1) (result : Typ 2)
     (argument : (arg : Trm 2) → Trm 2 := id) : Trm :=

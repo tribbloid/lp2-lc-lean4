@@ -408,6 +408,12 @@ object TrmDemo {
 
     import TypDemo.InSysDDiamond.*
 
+    def keep(x: Any): x.type = x
+
+    def use(f: TypDemo.idFn)(g: f.type)(b: Boolean): Boolean = g(b)
+
+    val useKept: Boolean = use(primitiveIdFn)(keep(primitiveIdFn))(vTrue)
+
     def applyAndLeft(f: fnAnd)(a: Boolean): b1 = f(a)
 
     def applyAndRight(f: fnAnd)(a: TypDemo.idFn): b2 = f(a)

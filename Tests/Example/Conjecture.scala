@@ -62,6 +62,13 @@ object Conjecture {
 
     /* The selected type p.Type is a subtype of its declared upper bound */
     def selUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
+
+    /* Two aliases can exchange their selected types in either direction. */
+    def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Type =:= y.Type]
+
+    private val unrelatedSelections: false = scala.compiletime.testing.typeChecks(
+      "def transport(x: { type Type })(y: { type Type })(a: x.Type): y.Type = a"
+    )
   }
 
   object PureTyping {
