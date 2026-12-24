@@ -51,6 +51,14 @@ inductive Typ.isSubtype : {serial : Nat} → (source : Typ serial) → (ctx : Co
       lower.isSubtype ctx (.TOnlySelection path)
   | selectionUpper {path : Pure _} (pathTyped : path.isTyped ctx (.TOnlyMember lower upper)) :
       Typ.isSubtype (.TOnlySelection path) ctx (.TLater upper)
+  /-- `p.type <: S` uses the checked term, including the body of a function literal. -/
+  | singleton (checked : Trm.isTyped (.pure path) ctx typ) :
+      Typ.isSubtype (.TSingleton path) ctx typ
+  /-- `def transport(x: { type Type })(y: x.type)(a: x.Type): y.Type = a`.
+  Swap the two aliases for the reverse direction. Both select the same checked member. -/
+  | selectionAlias {first second : Pure _} (memberTyped : Trm.isTyped (.pure path) ctx (.TOnlyMember lower upper))
+      (left : first.isTyped ctx (.TSingleton path)) (right : second.isTyped ctx (.TSingleton path)) :
+      Typ.isSubtype (.TOnlySelection first) ctx (.TOnlySelection second)
 
 /-- `path.isTyped ctx typ` reads a stable path's type for selection. It uses a function's declared signature.
 `Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.
@@ -68,11 +76,10 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (ctx : Comp
 
   | onlyTypeDefinition : Pure.isTyped (.val (.onlyTypeDef typ)) ctx (.TOnlyMember typ typ)
 
+  /-- `def keep(x: Any): x.type = x`. Only a checked pure term can introduce its own singleton. -/
+  | singleton {path : Pure _} (checked : Trm.isTyped (.pure path) ctx typ) :
+      path.isTyped ctx (.TSingleton path)
   | subsumption {path : Pure _} {src} (base : path.isTyped ctx src) (sub : src.isSubtype ctx dst) : path.isTyped ctx dst
-
-end
-
-mutual
 
 /-- Declarative call-site typing judgment: `callee.hasCallResult ctx arg result` assigns result type `result` to a call
 on a callee of type `callee` with argument `arg`, supporting dependent instantiation, avoidance, and intersection/union
