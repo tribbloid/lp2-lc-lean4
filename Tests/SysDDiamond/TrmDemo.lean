@@ -1,3 +1,5 @@
+import «Lp2lc».Active.SysDDiamond.Hash
+import «Lp2lc».Active.SysDDiamond.Serial.Infra
 import «Tests».SysDDiamond.TypDemo
 
 namespace Tests.SysDDiamond.Sanity
@@ -128,6 +130,42 @@ def boundedDependentId : Trm :=
   curried Typ.InDSub.boundedMember selected .TLit (λ _ value => .pure (.ref value .same))
 
 def boundedDependentApplication : Trm := .apply (.apply boundedDependentId boolType) vTrue.asTrm
+
+section instantiate
+
+open Lean (toJson)
+
+/-- Follow the open selection in the result of `keep` to its typed argument binding. -/
+private def delayedArgument (argument : CompilerPure) : Option CompilerPure := do
+  let keep : CompilerTyp := ⟨0, Typ.InDSub.dependentId, .empty⟩
+  let result ← keep.instantiate argument
+  let .TFn (.TOnlySelection (.ref _ parameter)) _ := result.value | none
+  let .inl entry ← result.captured parameter.sourceIndex.down | none
+  let .TOnlyMember .TBot .TTop := entry.typ.value | none
+  entry.argument
+
+-- The caller's first parameter and the callee's formal both occupy slot one.
+#guard Id.run do
+  let .pure (.val first) := boolType | return false
+  let .pure (.val second) := fnType | return false
+  let imports : ExeBindings := .set (.set .empty 1 ⟨0, first, .empty⟩) 2 ⟨0, second, .empty⟩
+  let resolves (path : Lp2lc.Active.SysDDiamond.Pure 2) (expected : Val) := Id.run do
+    let some ⟨2, .ref _ source, caller⟩ := delayedArgument ⟨2, path, imports⟩ | return false
+    let some (.inr actual) := caller source.sourceIndex.down | return false
+    return astBEq actual.value expected toJson toJson
+  return resolves (outerRef .only) first && resolves (.ref IndexEncoding.SerialProxy.only .same) second
+
+-- The value `new { type Type = x.Type }` captures the abstract parameter, before its own slot exists.
+#guard Id.run do
+  let .pure (.val (.fn input _ body)) := dependentType | return false
+  let .pure value := body.apply .only | return false
+  let ctx := (CompilerCtx.extend .empty input).extend Typ.InDSub.abstractMember (some value)
+  let some ⟨_, some saved⟩ := ctx 2 | return false
+  let some ⟨1, .val (.onlyTypeDef (.TOnlySelection (.ref _ outer))), caller⟩ := delayedArgument saved | return false
+  let some (.inl parameter) := caller outer.sourceIndex.down | return false
+  return parameter.argument.isNone && (caller 2).isNone
+
+end instantiate
 
 namespace Malformed
 
