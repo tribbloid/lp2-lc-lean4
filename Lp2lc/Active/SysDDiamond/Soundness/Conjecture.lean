@@ -51,6 +51,11 @@ inductive Typ.isSubtype : {serial : Nat} → (source : Typ serial) → (ctx : Co
       lower.isSubtype ctx (.TOnlySelection path)
   | selectionUpper {path : Pure _} (pathTyped : path.isTyped ctx (.TOnlyMember lower upper)) :
       Typ.isSubtype (.TOnlySelection path) ctx (.TLater upper)
+  /-- A known parameter and its argument select the same member in either direction. -/
+  | selectionAlias {left right : Pure _} (leftTyped : left.isTyped ctx (.TOnlyMember lower₁ upper₁))
+      (rightTyped : right.isTyped ctx (.TOnlyMember lower₂ upper₂))
+      (alias : ctx.aliasesSelection left right ∨ ctx.aliasesSelection right left) :
+      Typ.isSubtype (.TOnlySelection left) ctx (.TOnlySelection right)
 
 /-- `path.isTyped ctx typ` reads a stable path's type for selection. It uses a function's declared signature.
 `Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.

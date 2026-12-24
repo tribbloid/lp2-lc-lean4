@@ -19,18 +19,22 @@ def ExeBindings.agreesThrough (prior : ExeBindings) (serial : Nat) (env : ExeBin
   ∀ index,
     index ≤ serial → prior index = env index
 
-namespace CompilerCtx
+/-- Only arguments in the declaration's own scope can be used as lexical aliases. -/
+private def CompilerPure.sharesScope (saved : CompilerPure) (declaration : CompilerTyp) : Prop :=
+  saved.serial = declaration.serial ∧ saved.captured = declaration.captured
 
 /-- A known argument was evaluated before its parameter was bound. In particular a source
 value captures that earlier environment, never the slot containing the value itself. -/
-private def realizesArgument (ctx : CompilerCtx) (serial : Nat) (argument : Option CompilerPure)
+private def CompilerTyp.realizesArgument (declaration : CompilerTyp) (argument : Option CompilerPure)
     (env : ExeBindings) (val : ExeVal) : Prop :=
   match argument with
   | none => True
   | some saved =>
-    saved.serial = serial ∧ saved.captured = ⟨.empty, ctx⟩ ∧
+    saved.sharesScope declaration ∧
       ∃ prior : ExeBindings,
-        prior.agreesThrough serial env ∧ saved.value.evaluate prior = some val
+        prior.agreesThrough saved.serial env ∧ saved.value.evaluate prior = some val
+
+namespace CompilerCtx
 
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
 Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
@@ -45,17 +49,39 @@ def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindi
     iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = ⟨.empty, prev⟩⌝ ∧
       isSemanticallySatisfiedBy prev prevSerial env ∧
       ∃ val,
-        ⌜realizesArgument prev prevSerial argument env val⌝ ∧
+        ⌜entry.realizesArgument argument env val⌝ ∧
         ⌜env key = some val⌝ ∧ (ExeTyp.mk entry.value env).isSemanticallySatisfiedBy val)
   | _, _ => iprop(False)
 
-/-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
-def hasVariable {serial} (ctx : CompilerCtx) (path : Pure serial) (typ : Typ serial) : Prop :=
+section
+variable {serial} (ctx : CompilerCtx) (path : Pure serial)
+
+/-- Only a parameter reference can name an entry of the lexical context. -/
+private def bindingFor : Option CompilerBinding :=
   match path with
-  | .ref _ under =>
-    ∃ entry,
-      ctx under.sourceIndex.down = some entry ∧ entry.typ.value.weakensTo typ
-  | .val _ => False
+  | .ref _ under => ctx under.sourceIndex.down
+  | .val _ => none
+
+/-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
+def hasVariable (typ : Typ serial) : Prop :=
+  ∃ entry,
+    ctx.bindingFor path = some entry ∧ entry.typ.value.weakensTo typ
+
+/-- For `x = p`, recognize the original parameter of `p` under further binders. For a value,
+transport its guarded selection from the scope before `x` was bound to the current scope. -/
+def aliasesSelection (replacement : Pure serial) : Prop :=
+  ∃ declaration saved,
+    ctx.bindingFor path = some ⟨declaration, some saved⟩ ∧ saved.sharesScope declaration ∧
+    match saved.value, replacement with
+    | .ref _ original, .ref _ current => original.sourceIndex.down = current.sourceIndex.down
+    | .val (.onlyTypeDef _), .val (.onlyTypeDef _) =>
+      ∀ (prior : ExeBindings) env,
+        prior.agreesThrough saved.serial env →
+          (ExeTyp.mk (.TOnlySelection saved.value) prior).isSemanticallySatisfiedBy =
+            (ExeTyp.mk (.TOnlySelection replacement) env).isSemanticallySatisfiedBy
+    | _, _ => False
+
+end
 
 end CompilerCtx
 
