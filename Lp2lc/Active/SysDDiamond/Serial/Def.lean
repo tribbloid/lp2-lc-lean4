@@ -31,8 +31,33 @@ structure ExeTyp (serial : Nat) where
   value : Typ serial
   captured : ExeBindings
 
-/-- A source type with its lexical context and captured type bindings. -/
-abbrev CompilerTyp := Closure (Typ ·)
-abbrev CompilerCtx := NatBindings CompilerTyp
+mutual
+
+/-- A source type with its lexical context, including delayed substitutions. -/
+structure CompilerTyp where
+  serial : Nat
+  value : Typ serial
+  captured : CompilerBindings
+
+/-- A stable argument in the caller's scope, which can differ from the parameter's scope. -/
+structure CompilerPure where
+  serial : Nat
+  value : Pure serial
+  captured : CompilerBindings
+
+/-- A formal parameter retains its declared type even when the actual argument is known. -/
+structure CompilerBinding where
+  typ : CompilerTyp
+  argument : Option CompilerPure
+
+/-- Runtime imports seed inference and lambda parameters introduce hypothetical types. -/
+structure CompilerBindings where
+  runtime : ExeBindings
+  types : NatBindings CompilerBinding
+
+end
+
+/-- Lexical assumptions and definitions, indexed by the parameter's source slot. -/
+abbrev CompilerCtx := NatBindings CompilerBinding
 
 end Lp2lc.Active.SysDDiamond

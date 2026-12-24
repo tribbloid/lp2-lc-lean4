@@ -1,3 +1,4 @@
+import «Lp2lc».Active.SysDDiamond.Serial.Infra
 import «Lp2lc».Active.SysDDiamond.Soundness.SemType
 
 namespace Lp2lc.Active.SysDDiamond
@@ -13,21 +14,38 @@ def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ d
     ∀ env,
       (ExeTyp.mk source env).isSemanticallySatisfiedBy = (ExeTyp.mk target env).isSemanticallySatisfiedBy
 
+/-- The earlier environment gives every reference in scope the same value as the extended one. -/
+def ExeBindings.agreesThrough (prior : ExeBindings) (serial : Nat) (env : ExeBindings) : Prop :=
+  ∀ index,
+    index ≤ serial → prior index = env index
+
 namespace CompilerCtx
+
+/-- A known argument was evaluated before its parameter was bound. In particular a source
+value captures that earlier environment, never the slot containing the value itself. -/
+private def realizesArgument (ctx : CompilerCtx) (serial : Nat) (argument : Option CompilerPure)
+    (env : ExeBindings) (val : ExeVal) : Prop :=
+  match argument with
+  | none => True
+  | some saved =>
+    saved.serial = serial ∧ saved.captured = ⟨.empty, ctx⟩ ∧
+      ∃ prior : ExeBindings,
+        prior.agreesThrough serial env ∧ saved.value.evaluate prior = some val
 
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
 Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
-earlier slots of `env`[^dot-iris].
+earlier slots of `env`. A known binding also realizes its recorded argument[^dot-iris].
 
 [^dot-iris]: Corresponds to `env_oltyped` (`sG⟦ Γ ⟧* ρ`, `theories/iris_extra/lty.v`) and `G⟦ Γ ⟧ ρ`
 (`theories/Dot/lr/unary_lr.v`) in `Blaisorblade/dot-iris` v1.0. -/
 def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
   match serial, ctx with
   | 0, .empty => iprop(True)
-  | prevSerial + 1, .set prev key entry =>
-    iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = prev⌝ ∧
+  | prevSerial + 1, .set prev key ⟨entry, argument⟩ =>
+    iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = ⟨.empty, prev⟩⌝ ∧
       isSemanticallySatisfiedBy prev prevSerial env ∧
       ∃ val,
+        ⌜realizesArgument prev prevSerial argument env val⌝ ∧
         ⌜env key = some val⌝ ∧ (ExeTyp.mk entry.value env).isSemanticallySatisfiedBy val)
   | _, _ => iprop(False)
 
@@ -36,7 +54,7 @@ def hasVariable {serial} (ctx : CompilerCtx) (path : Pure serial) (typ : Typ ser
   match path with
   | .ref _ under =>
     ∃ entry,
-      ctx under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ
+      ctx under.sourceIndex.down = some entry ∧ entry.typ.value.weakensTo typ
   | .val _ => False
 
 end CompilerCtx
