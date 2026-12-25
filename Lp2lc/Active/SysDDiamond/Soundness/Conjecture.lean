@@ -77,11 +77,11 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
   | variable {path : Pure serial} {typ : CompilerTyp} (hasVariable : typ.hasVariable path) : path.isTyped typ
   | literal (repr : String) : Pure.isTyped (serial := serial) (.val (.lit repr)) ⟨serial, .TLit, ctx⟩
 
-  | function : Pure.isTyped (serial := serial) (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩
+  | function : Pure.isTyped (.val (.fn input output body)) ⟨_, .TFn input output, ctx⟩
   | primitiveFunction {output : Binded serial .typ} {op} (sound : output.isSatisfiedByPrimitive ctx op) :
       Pure.isTyped (.val (.fnPrimitive output op)) ⟨serial, .TFn .TLit output, ctx⟩
 
-  | onlyTypeDefinition : Pure.isTyped (serial := serial) (.val (.onlyTypeDef typ)) ⟨serial, .TOnlyMember typ typ, ctx⟩
+  | onlyTypeDefinition : Pure.isTyped (.val (.onlyTypeDef typ)) ⟨_, .TOnlyMember typ typ, ctx⟩
 
   /-- `def keep(x: Any): x.type = x`. Only a checked pure term can introduce its own singleton. -/
   | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) typ) :

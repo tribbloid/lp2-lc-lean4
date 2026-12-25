@@ -105,7 +105,7 @@ def semanticSubtypeTop : Prop :=
 
 [^dot-iris]: Corresponds to `sBot_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeBottom : Prop :=
-  ∀ {typ : CompilerTyp},
+  ∀ {typ},
     isSemanticSubtype { typ with value := .TBot } typ
 
 /-- Left projection of intersection types in semantic subtyping[^dot-iris].
@@ -149,7 +149,7 @@ def semanticSubtypeOrRight : Prop :=
 
 [^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrElimination : Prop :=
-  ∀ {target : CompilerTyp} {leftTyp rightTyp},
+  ∀ {target leftTyp rightTyp},
     isSemanticSubtype { target with value := leftTyp } target →
       isSemanticSubtype { target with value := rightTyp } target →
       isSemanticSubtype { target with value := .TOr leftTyp rightTyp } target
