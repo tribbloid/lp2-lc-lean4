@@ -15,16 +15,16 @@ also holds at smaller steps.
       `x` is a parameter. When comparing closures, distinguish the open type `x.Type` from its interpretation at a call.
 - Use full words in all declaration and inductive constructor names coined here (no abbreviations such as `Sem`, `Sub`,
       `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`); external abbreviations defined outside this directory
-      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeTyp`, `ExeBindings`, `CompilerCtx`, `RecOpt`, `SiProp`) may appear
-      only when referencing those external declarations or namespaces.
+      (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeTyp`, `ExeBindings`, `CompilerTyp`, `CompilerCtx`, `RecOpt`, `SiProp`)
+      may appear only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
-      `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`, `Typ.isSubtype`,
-      `Pure.isTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at their reference sites
-      whenever the receiver is a subject variable (annotating the receiver's implicit binder with its subject type when
-      needed for resolution, while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare
-      `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This namespace rule does not apply
-      to external subjects (such as `Nat` or `RecOpt`); keep their predicates in the local namespace rather than
-      extending external namespaces.
+      `CompilerTyp`, `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`,
+      `CompilerTyp.isSubtype`, `Pure.isTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at
+      their reference sites whenever the receiver is a subject variable (annotating the receiver's implicit binder with
+      its subject type when needed for resolution, while keeping prefix form where Lean unfolds the receiver past the
+      `abbrev`—such as bare `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This
+      namespace rule does not apply to external subjects (such as `Nat` or `RecOpt`); keep their predicates in the local
+      namespace rather than extending external namespaces.
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
       `Blaisorblade/dot-iris`), cite both the upstream library and its corresponding definition/lemma name in a
@@ -38,8 +38,8 @@ also holds at smaller steps.
           later/next steps (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
       judgments (`RecOpt.isSafe`, `ExeTyp.isSemanticallySatisfiedBy`, `CompilerCtx.isSemanticallySatisfiedBy`,
-      `Typ.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
-      `Pure.isSemanticallyTyped`, `Typ.hasSemanticCallResult`).
+      `CompilerTyp.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
+      `Pure.isSemanticallyTyped`, `CompilerTyp.hasSemanticCallResult`).
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
           relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be

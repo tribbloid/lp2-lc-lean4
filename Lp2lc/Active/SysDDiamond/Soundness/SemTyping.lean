@@ -13,15 +13,13 @@ def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ d
     ∀ env,
       (ExeTyp.mk source env).isSemanticallySatisfiedBy = (ExeTyp.mk target env).isSemanticallySatisfiedBy
 
-namespace CompilerCtx
-
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
 Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
 earlier slots of `env`[^dot-iris].
 
 [^dot-iris]: Corresponds to `env_oltyped` (`sG⟦ Γ ⟧* ρ`, `theories/iris_extra/lty.v`) and `G⟦ Γ ⟧ ρ`
 (`theories/Dot/lr/unary_lr.v`) in `Blaisorblade/dot-iris` v1.0. -/
-def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
+def CompilerCtx.isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
   match serial, ctx with
   | 0, .empty => iprop(True)
   | prevSerial + 1, .set prev key entry =>
@@ -31,36 +29,42 @@ def isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindi
         ⌜env key = some val⌝ ∧ (ExeTyp.mk entry.value env).isSemanticallySatisfiedBy val)
   | _, _ => iprop(False)
 
-/-- Looks up a lexical variable reference `path` in typing context `ctx` and weakens its stored annotation to `typ`. -/
-def hasVariable {serial} (ctx : CompilerCtx) (path : Pure serial) (typ : Typ serial) : Prop :=
-  match path with
-  | .ref _ under =>
-    ∃ entry,
-      ctx under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ
-  | .val _ => False
+namespace CompilerTyp
 
-end CompilerCtx
+/-- Looks up a lexical variable reference `path` in `typ.captured` and weakens its stored annotation to `typ.value`. -/
+def hasVariable {serial} (typ : CompilerTyp) (path : Pure serial) : Prop :=
+  typ.serial = serial ∧
+    match path with
+    | .ref _ under =>
+      ∃ entry,
+        typ.captured under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ.value
+    | .val _ => False
 
-/-- Semantic subtyping judgment: under every runtime environment satisfying `ctx`, every value satisfying `source` also
-satisfies `target`[^dot-iris].
+/-- Semantic subtyping judgment: `source` and `target` share a lexical typing context, and under every runtime
+environment satisfying that context, every value satisfying `source` also satisfies `target`[^dot-iris].
 
 [^dot-iris]: Corresponds to `istpd` (`Γ ⊨ T1 <:[ i ] T2`) / `sstpd` (`Γ s⊨ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris`
 v1.0 (`theories/Dot/lr/unary_lr.v`). -/
-def Typ.isSemanticSubtype {serial} (source : Typ serial) (ctx : CompilerCtx) (target : Typ serial) : Prop :=
-  ∀ env,
-    ctx.isSemanticallySatisfiedBy serial env ⊢
-      ∀ val,
-        (ExeTyp.mk source env).isSemanticallySatisfiedBy val → (ExeTyp.mk target env).isSemanticallySatisfiedBy val
+def isSemanticSubtype (source target : CompilerTyp) : Prop :=
+  source.serial = target.serial ∧ source.captured = target.captured ∧
+    ∀ env,
+      CompilerCtx.isSemanticallySatisfiedBy source.captured source.serial env ⊢
+        ∀ val,
+          (ExeTyp.mk source.value env).isSemanticallySatisfiedBy val →
+            (ExeTyp.mk target.value env).isSemanticallySatisfiedBy val
 
-/-- Semantic typing judgment: under every runtime environment satisfying `ctx`, evaluating `term` is safe with
+end CompilerTyp
+
+/-- Semantic typing judgment: under every runtime environment satisfying `typ.captured`, evaluating `term` is safe with
 postcondition `typ`[^dot-iris].
 
 [^dot-iris]: Corresponds to `ietp` (`Γ ⊨ e : T`) / `setp` (`Γ s⊨ e : τ`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/lr/unary_lr.v`). -/
-def Trm.isSemanticallyTyped {serial} (term : Trm serial) (ctx : CompilerCtx) (typ : Typ serial) : Prop :=
-  ∀ env,
-    ctx.isSemanticallySatisfiedBy serial env ⊢
-      (term.evaluate env).isSafe (ExeTyp.mk typ env).isSemanticallySatisfiedBy
+def Trm.isSemanticallyTyped {serial} (term : Trm serial) (typ : CompilerTyp) : Prop :=
+  typ.serial = serial ∧
+    ∀ env,
+      CompilerCtx.isSemanticallySatisfiedBy typ.captured serial env ⊢
+        (term.evaluate env).isSafe (ExeTyp.mk typ.value env).isSemanticallySatisfiedBy
 
 namespace Binded
 
