@@ -1,13 +1,20 @@
 
 ### What `iprop(...)` means
 
-`iprop(...)` is a **recursive syntax-rewriting macro** ([Notation.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/Notation.lean#L18-L49)) that reinterprets standard logical symbols (`True`, `False`, `∧`, `∨`, `→`, `¬`, `∀`, `∃`, …) as connectives of a BI proposition type (here `SiProp`) instead of Lean's built-in `Prop`.
+`iprop(...)` is a **recursive syntax-rewriting macro**
+([Notation.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/Notation.lean#L18-L49))
+that reinterprets standard logical symbols (`True`, `False`, `∧`, `∨`, `→`, `¬`, `∀`, `∃`, …) as connectives of a BI
+proposition type (here `SiProp`) instead of Lean's built-in `Prop`.
 
 - Unrecognized subexpressions fall back to ordinary Lean terms.
 - `term(t)` explicitly escapes back to ordinary Lean syntax.
-- `iprop(...)` pushes through `(P)`, `(P : T)`, `if c then t else e`, `fun xs => P`, and every arm of `match ... with | ... => rhs`.
+- `iprop(...)` pushes through `(P)`, `(P : T)`, `if c then t else e`, `fun xs => P`, and every arm of
+    `match ... with | ... => rhs`.
 - `iprop% P` is a paren-free version that consumes to the end of the expression.
-- The top-level judgment notations **`P ⊢ Q`**, **`⊢ P`**, and **`P ⊣⊢ Q`** automatically wrap their operands in `iprop(...)` ([BIBase.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/BIBase.lean#L72), [L248-L251](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/BIBase.lean#L248-L251)).
+- The top-level judgment notations **`P ⊢ Q`**, **`⊢ P`**, and **`P ⊣⊢ Q`** automatically wrap their operands in
+    `iprop(...)`
+    ([BIBase.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/BIBase.lean#L72),
+    [L248-L251](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/BIBase.lean#L248-L251)).
 
 ---
 
@@ -59,4 +66,5 @@ Other `iris-lean` modules extend `iprop(...)` with additional `macro_rules`:
 - **Big operators**: `[∗list] x ∈ l, P`, `[∧list]`, `[∨list]`, etc. ([BigOp.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/BigOp/BigOp.lean#L232-L244))
 - **Telescope quantifiers**: `∀.. xs, P`, `∃.. xs, P` ([Telescopes.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/Telescopes.lean#L32-L33))
 - **Embeddings**: `⎡P⎤` ([Embedding.lean](file:///Users/pengcheng/git/__MATH/lp2-lc-lean4/.lake/packages/iris/Iris/Iris/BI/Embedding.lean#L45))
-- **Updates / invariants / program logic** (irrelevant to `System D_<>`): `|==> P`, `P ==∗ Q`, `|={E₁,E₂}=> P`, `l ↦ v`, `AU`, `<<{ ... }>>`.
+- **Updates / invariants / program logic** (irrelevant to `System D_<>`): `|==> P`, `P ==∗ Q`, `|={E₁,E₂}=> P`,
+    `l ↦ v`, `AU`, `<<{ ... }>>`.
