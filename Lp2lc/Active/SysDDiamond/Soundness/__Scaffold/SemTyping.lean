@@ -49,7 +49,7 @@ def semanticTypingLiteral : Prop :=
 [^dot-iris]: Corresponds to `sT_All_I` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingFunction : Prop :=
-  ∀ {serial} {ctx : CompilerCtx} {input} {output : Binded serial .typ} {body : Binded serial .trm},
+  ∀ {serial} {ctx input} {output : Binded serial .typ} {body : Binded serial .trm},
     Trm.isSemanticallyTyped (body.apply .only) ⟨serial + 1, output.apply .only, ctx.extend input⟩ →
       isSemanticallyTyped (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩
 
@@ -64,7 +64,7 @@ def semanticTypingPrimitiveFunction : Prop :=
 [^dot-iris]: Analogous to `sD_Typ_Abs` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/defs_lr.v`). -/
 def semanticTypingOnlyTypeDefinition : Prop :=
-  ∀ {serial} {ctx} {typ : Typ serial},
+  ∀ {serial} {ctx typ},
     isSemanticallyTyped (.val (.onlyTypeDef typ)) ⟨serial, .TOnlyMember typ typ, ctx⟩
 
 end Pure
@@ -112,14 +112,14 @@ def semanticSubtypeBottom : Prop :=
 
 [^dot-iris]: Corresponds to `sAnd1_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndLeft : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+  ∀ {serial} {ctx leftTyp rightTyp},
     isSemanticSubtype ⟨serial, .TAnd leftTyp rightTyp, ctx⟩ ⟨serial, leftTyp, ctx⟩
 
 /-- Right projection of intersection types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sAnd2_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndRight : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+  ∀ {serial} {ctx leftTyp rightTyp},
     isSemanticSubtype ⟨serial, .TAnd leftTyp rightTyp, ctx⟩ ⟨serial, rightTyp, ctx⟩
 
 /-- Introduction of intersection types in semantic subtyping[^dot-iris].
@@ -135,14 +135,14 @@ def semanticSubtypeAndIntroduction : Prop :=
 
 [^dot-iris]: Corresponds to `sStp_Or1` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrLeft : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+  ∀ {serial} {ctx leftTyp rightTyp},
     isSemanticSubtype ⟨serial, leftTyp, ctx⟩ ⟨serial, .TOr leftTyp rightTyp, ctx⟩
 
 /-- Right injection into union types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Or2` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrRight : Prop :=
-  ∀ {serial} {ctx} {leftTyp rightTyp : Typ serial},
+  ∀ {serial} {ctx leftTyp rightTyp},
     isSemanticSubtype ⟨serial, rightTyp, ctx⟩ ⟨serial, .TOr leftTyp rightTyp, ctx⟩
 
 /-- Elimination of union types in semantic subtyping[^dot-iris].
@@ -159,7 +159,7 @@ def semanticSubtypeOrElimination : Prop :=
 [^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndMemberTighten : Prop :=
-  ∀ {serial} {ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
+  ∀ {serial} {ctx lower₁ lower₂ upper₁ upper₂},
     isSemanticSubtype ⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩
       ⟨serial, .TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂), ctx⟩
 
@@ -167,7 +167,7 @@ def semanticSubtypeAndMemberTighten : Prop :=
 
 [^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeMember : Prop :=
-  ∀ {serial} {ctx} {lower₁ lower₂ upper₁ upper₂ : Typ serial},
+  ∀ {serial} {ctx lower₁ lower₂ upper₁ upper₂},
     isSemanticSubtype ⟨serial, lower₂, ctx⟩ ⟨serial, lower₁, ctx⟩ →
       isSemanticSubtype ⟨serial, upper₁, ctx⟩ ⟨serial, upper₂, ctx⟩ →
       isSemanticSubtype ⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
@@ -177,7 +177,7 @@ def semanticSubtypeMember : Prop :=
 [^dot-iris]: Corresponds to `sAll_Stp_All` / `All_Stp_All` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeFunction : Prop :=
-  ∀ {serial} {ctx : CompilerCtx} {input₁ input₂ : Typ serial} {output₁ output₂ : Binded serial .typ},
+  ∀ {serial} {ctx input₁ input₂} {output₁ output₂ : Binded serial .typ},
     isSemanticSubtype ⟨serial, input₂, ctx⟩ ⟨serial, input₁, ctx⟩ →
       isSemanticSubtype ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩
         ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩ →
@@ -214,8 +214,7 @@ actual argument type, reversing the order in negative positions[^dot-iris].
 [^dot-iris]: Analogous to `sT_All_E` / `T_All_E` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticCallAvoid : Prop :=
-  ∀ {serial} {ctx : CompilerCtx} {input argTyp result : Typ serial} {output : Binded serial .typ} {arg : Trm serial}
-      {wide : Typ (serial + 1)},
+  ∀ {serial} {ctx input argTyp} {result : Typ serial} {output : Binded serial .typ} {arg : Trm serial} {wide},
     arg.isSemanticallyTyped ⟨serial, argTyp, ctx⟩ →
       isSemanticSubtype ⟨serial, argTyp, ctx⟩ ⟨serial, input, ctx⟩ →
       isSemanticSubtype ⟨serial + 1, output.apply .only, ctx.extend argTyp⟩ ⟨serial + 1, wide, ctx.extend argTyp⟩ →
@@ -231,14 +230,14 @@ def semanticCallSubsumption : Prop :=
 
 /-- Semantic compatibility lemma combining call results across an intersection callee. -/
 def semanticCallAnd : Prop :=
-  ∀ {serial} {ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg : Trm serial},
+  ∀ {serial} {ctx result₁ result₂ callee₁ callee₂} {arg : Trm serial},
     hasSemanticCallResult ⟨serial, callee₁, ctx⟩ arg ⟨serial, result₁, ctx⟩ →
       hasSemanticCallResult ⟨serial, callee₂, ctx⟩ arg ⟨serial, result₂, ctx⟩ →
       hasSemanticCallResult ⟨serial, .TAnd callee₁ callee₂, ctx⟩ arg ⟨serial, .TAnd result₁ result₂, ctx⟩
 
 /-- Semantic compatibility lemma combining call results across a union callee. -/
 def semanticCallOr : Prop :=
-  ∀ {serial} {ctx} {result₁ result₂ callee₁ callee₂ : Typ serial} {arg : Trm serial},
+  ∀ {serial} {ctx result₁ result₂ callee₁ callee₂} {arg : Trm serial},
     hasSemanticCallResult ⟨serial, callee₁, ctx⟩ arg ⟨serial, result₁, ctx⟩ →
       hasSemanticCallResult ⟨serial, callee₂, ctx⟩ arg ⟨serial, result₂, ctx⟩ →
       hasSemanticCallResult ⟨serial, .TOr callee₁ callee₂, ctx⟩ arg ⟨serial, .TOr result₁ result₂, ctx⟩
@@ -272,7 +271,7 @@ def semanticTypingSkip : Prop :=
 
 [^dot-iris]: Analogous to `sT_All_E` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingApply : Prop :=
-  ∀ {serial} {callee : CompilerTyp} {result} {arg fn : Trm serial},
+  ∀ {serial} {callee : CompilerTyp} {result arg} {fn : Trm serial},
     fn.isSemanticallyTyped callee → callee.hasSemanticCallResult arg result →
       isSemanticallyTyped (.apply fn arg) result
 
