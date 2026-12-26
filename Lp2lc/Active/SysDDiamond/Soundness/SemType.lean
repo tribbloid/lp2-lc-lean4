@@ -95,10 +95,12 @@ end
 
 end Pre
 
+namespace ExeVal
+
 /-- Singleton identity compares local binders by their position inside the value and free references
 by their captured values. Folding the closure builds a comparison for each slot, but only referenced
 slots constrain equality. Unresolved references inside open syntax retain their slot number. -/
-def ExeVal.sameValue (left right : ExeVal) : Prop :=
+def sameValue (left right : ExeVal) : Prop :=
   left.recOn (motive_1 := λ _ => ExeVal → Prop) (motive_2 := λ _ => Util.NatBindings (ExeVal → Prop))
     (λ serial value _ captured other =>
       value.sameSyntax other.value (λ _ => .only) id (λ source target =>
@@ -111,19 +113,16 @@ def ExeVal.sameValue (left right : ExeVal) : Prop :=
         | first, second => first = second))
     .empty (λ _ index _ previous compare => previous.set index compare) right
 
-namespace Typ
-
 /-- Interprets a type `typ` as a step-indexed value predicate up to step index `step`. Stored types and function bodies
 restart at strictly smaller indices in the environment captured by their definition. -/
-private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat) (env : ExeBindings)
-    (val : ExeVal) : SiProp :=
+private def canInhabitUpTo {serial} (typ : Typ serial) (step : Nat) (env : ExeBindings) (val : ExeVal) : SiProp :=
   match typ with
   | .TTop => iprop(True)
   | .TBot => iprop(False)
   | .TAnd left right =>
-    iprop(isSemanticallySatisfiedUpTo left step env val ∧ isSemanticallySatisfiedUpTo right step env val)
+    iprop(val.canInhabitUpTo left step env ∧ val.canInhabitUpTo right step env)
   | .TOr left right =>
-    iprop(isSemanticallySatisfiedUpTo left step env val ∨ isSemanticallySatisfiedUpTo right step env val)
+    iprop(val.canInhabitUpTo left step env ∨ val.canInhabitUpTo right step env)
   | .TLit =>
     match val.value with
     | .lit _ => iprop(True)
@@ -133,44 +132,43 @@ private def isSemanticallySatisfiedUpTo {serial} (typ : Typ serial) (step : Nat)
     | .fn _ _ _
     | .fnPrimitive _ _ =>
       atNextStep step (λ nextStep _ => iprop(∀ argVal,
-        isSemanticallySatisfiedUpTo input step env argVal →
+        argVal.canInhabitUpTo input step env →
           (val.apply argVal).isSafe
-            (isSemanticallySatisfiedUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
+            (canInhabitUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
     | _ => iprop(False)
   | .TOnlyMember lower upper =>
     match val.value with
     | .onlyTypeDef memberTyp =>
       atNextStep step (λ nextStep _ =>
-        let exact := isSemanticallySatisfiedUpTo memberTyp nextStep val.captured
+        let exact := canInhabitUpTo memberTyp nextStep val.captured
         iprop(▷ ∀ elemVal,
-          (isSemanticallySatisfiedUpTo lower nextStep env elemVal → exact elemVal) ∧
-            (exact elemVal → isSemanticallySatisfiedUpTo upper nextStep env elemVal)))
+          (elemVal.canInhabitUpTo lower nextStep env → exact elemVal) ∧
+            (exact elemVal → elemVal.canInhabitUpTo upper nextStep env)))
     | _ => iprop(False)
   | .TOnlySelection path =>
     match Pure.evaluate path env with
     | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
-      atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo memberTyp nextStep captured val)))
+      atNextStep step (λ nextStep _ => iprop(▷ (val.canInhabitUpTo memberTyp nextStep captured)))
     | _ => iprop(False)
   | .TSingleton path =>
     match Pure.evaluate path env with
     | some expected => iprop(⌜expected.sameValue val⌝)
     | none => iprop(False)
-  | .TLater inner => atNextStep step (λ nextStep _ => iprop(▷ (isSemanticallySatisfiedUpTo inner nextStep env val)))
-
-end Typ
+  | .TLater inner => atNextStep step (λ nextStep _ => iprop(▷ (val.canInhabitUpTo inner nextStep env)))
 
 /-- Step-indexed membership of `val` in `typ`. Free paths in the expected type resolve in its own captured
-bindings, independently of the bindings captured by `val`[^dot-iris].
+bindings, independently of the bindings captured by `val`. Keeping the value last lets `canInhabit typ` serve as a
+postcondition[^dot-iris].
 
 [^dot-iris]: Corresponds to `pty_interp` (`V⟦ T ⟧`) in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/dot_lty.v`,
 `theories/Dot/lr/unary_lr.v`). -/
-def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVal) : SiProp where
-  holds step := (typ.value.isSemanticallySatisfiedUpTo step typ.captured val).holds step
+def canInhabit {serial} (typ : ExeTyp serial) (val : ExeVal) : SiProp where
+  holds step := (val.canInhabitUpTo typ.value step typ.captured).holds step
   closed {highStep lowStep} holdsHigh stepBounded :=
     let rec stepBoundIrrelevant {currentSerial} (currentTyp : Typ currentSerial) (targetStep bound : Nat)
         (currentEnv : ExeBindings) (currentVal : ExeVal) (boundAtLeast : targetStep ≤ bound) :
-        (currentTyp.isSemanticallySatisfiedUpTo bound currentEnv currentVal).holds targetStep ↔
-          (currentTyp.isSemanticallySatisfiedUpTo targetStep currentEnv currentVal).holds targetStep :=
+        (currentVal.canInhabitUpTo currentTyp bound currentEnv).holds targetStep ↔
+          (currentVal.canInhabitUpTo currentTyp targetStep currentEnv).holds targetStep :=
       have guardedLaterEquivalence {guardProp : Nat → SiProp}
           (nextEquivalence : ∀ nextTarget nextBound,
             targetStep = nextTarget + 1 → bound = nextBound + 1 → nextTarget ≤ nextBound →
@@ -195,42 +193,42 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
           (subEnv : ExeBindings) (elemVal : ExeVal),
         subStep < targetStep ∨ (subStep = targetStep ∧ sizeOf subTyp < sizeOf currentTyp) →
           subStep ≤ highBound → subStep ≤ lowBound →
-            ((subTyp.isSemanticallySatisfiedUpTo highBound subEnv elemVal).holds subStep ↔
-              (subTyp.isSemanticallySatisfiedUpTo lowBound subEnv elemVal).holds subStep) :=
+            ((elemVal.canInhabitUpTo subTyp highBound subEnv).holds subStep ↔
+              (elemVal.canInhabitUpTo subTyp lowBound subEnv).holds subStep) :=
         λ subTyp highBound lowBound subStep subEnv elemVal smallerMeasure highAtLeast lowAtLeast =>
           (stepBoundIrrelevant subTyp subStep highBound subEnv elemVal highAtLeast).trans
             (stepBoundIrrelevant subTyp subStep lowBound subEnv elemVal lowAtLeast).symm
       match currentTyp with
-      | .TTop => by simp only [Typ.isSemanticallySatisfiedUpTo]
-      | .TBot => by simp only [Typ.isSemanticallySatisfiedUpTo]
+      | .TTop => by simp only [canInhabitUpTo]
+      | .TBot => by simp only [canInhabitUpTo]
       | .TAnd leftTyp rightTyp => by
-        simp only [Typ.isSemanticallySatisfiedUpTo, SiProp.and_holds]
+        simp only [canInhabitUpTo, SiProp.and_holds]
         exact and_congr
           (stepBoundIrrelevant leftTyp targetStep bound currentEnv currentVal boundAtLeast)
           (stepBoundIrrelevant rightTyp targetStep bound currentEnv currentVal boundAtLeast)
       | .TOr leftTyp rightTyp => by
-        simp only [Typ.isSemanticallySatisfiedUpTo, SiProp.or_holds]
+        simp only [canInhabitUpTo, SiProp.or_holds]
         exact or_congr
           (stepBoundIrrelevant leftTyp targetStep bound currentEnv currentVal boundAtLeast)
           (stepBoundIrrelevant rightTyp targetStep bound currentEnv currentVal boundAtLeast)
-      | .TLit => by simp only [Typ.isSemanticallySatisfiedUpTo]
-      | .TSingleton _ => by simp only [Typ.isSemanticallySatisfiedUpTo]
+      | .TLit => by simp only [canInhabitUpTo]
+      | .TSingleton _ => by simp only [canInhabitUpTo]
       | .TLater innerTyp => by
-        simp only [Typ.isSemanticallySatisfiedUpTo]
+        simp only [canInhabitUpTo]
         exact guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
           have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
           stepBoundIrrelevant innerTyp nextTarget nextBound currentEnv currentVal nextBounded)
       | .TOnlySelection _ => by
         have selectionBranch : ∀ {memberSerial} (memberTyp : Typ memberSerial) (captured : ExeBindings),
           (atNextStep bound (λ nextStep _ =>
-            iprop(▷ (memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)))).holds targetStep ↔
+            iprop(▷ (currentVal.canInhabitUpTo memberTyp nextStep captured)))).holds targetStep ↔
           (atNextStep targetStep (λ nextStep _ =>
-            iprop(▷ (memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)))).holds targetStep :=
+            iprop(▷ (currentVal.canInhabitUpTo memberTyp nextStep captured)))).holds targetStep :=
           λ memberTyp captured =>
             guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
               have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
               stepBoundIrrelevant memberTyp nextTarget nextBound captured currentVal nextBounded)
-        simp only [Typ.isSemanticallySatisfiedUpTo]
+        simp only [canInhabitUpTo]
         split
         · rename_i memberSerial memberTyp captured _
           exact selectionBranch memberTyp captured
@@ -238,16 +236,16 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
       | .TOnlyMember lowerTyp upperTyp => by
         have memberBranch : ∀ (memberTyp : Typ currentVal.serial),
           (atNextStep bound (λ nextStep _ =>
-            let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
+            let exact := canInhabitUpTo memberTyp nextStep currentVal.captured
             iprop(▷ ∀ elemVal,
-              (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
-                (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))).holds
+              (elemVal.canInhabitUpTo lowerTyp nextStep currentEnv → exact elemVal) ∧
+                (exact elemVal → elemVal.canInhabitUpTo upperTyp nextStep currentEnv)))).holds
               targetStep ↔
           (atNextStep targetStep (λ nextStep _ =>
-            let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
+            let exact := canInhabitUpTo memberTyp nextStep currentVal.captured
             iprop(▷ ∀ elemVal,
-              (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
-                (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))).holds
+              (elemVal.canInhabitUpTo lowerTyp nextStep currentEnv → exact elemVal) ∧
+                (exact elemVal → elemVal.canInhabitUpTo upperTyp nextStep currentEnv)))).holds
               targetStep :=
           λ memberTyp =>
             guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded => by
@@ -267,7 +265,7 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
                     imp_congr
                       (atNext memberTyp currentVal.captured elemVal subStepBounded)
                       (atNext upperTyp currentEnv elemVal subStepBounded))))))
-        simp only [Typ.isSemanticallySatisfiedUpTo]
+        simp only [canInhabitUpTo]
         split
         · rename_i memberTyp _
           exact memberBranch memberTyp
@@ -275,14 +273,14 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
       | .TFn inputTyp outputTyp => by
         have functionBranch :
             (atNextStep bound (λ nextStep _ => iprop(∀ argVal,
-              Typ.isSemanticallySatisfiedUpTo inputTyp bound currentEnv argVal →
+              argVal.canInhabitUpTo inputTyp bound currentEnv →
                 (currentVal.apply argVal).isSafe
-                  (Typ.isSemanticallySatisfiedUpTo (outputTyp.apply .only) nextStep
+                  (canInhabitUpTo (outputTyp.apply .only) nextStep
                     (currentEnv.set (currentSerial + 1) argVal))))).holds targetStep ↔
             (atNextStep targetStep (λ nextStep _ => iprop(∀ argVal,
-              Typ.isSemanticallySatisfiedUpTo inputTyp targetStep currentEnv argVal →
+              argVal.canInhabitUpTo inputTyp targetStep currentEnv →
                 (currentVal.apply argVal).isSafe
-                  (Typ.isSemanticallySatisfiedUpTo (outputTyp.apply .only) nextStep
+                  (canInhabitUpTo (outputTyp.apply .only) nextStep
                     (currentEnv.set (currentSerial + 1) argVal))))).holds targetStep :=
           match targetStep with
           | 0 =>
@@ -326,7 +324,7 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
                     (currentEnv.set (currentSerial + 1) argVal) resultValue
                     (.inl (Nat.lt_succ_of_le remainingBounded))
                     (Nat.le_trans remainingBounded nextBounded) remainingBounded
-        simp only [Typ.isSemanticallySatisfiedUpTo]
+        simp only [canInhabitUpTo]
         split
         · exact functionBranch
         · exact functionBranch
@@ -341,6 +339,8 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
         | exact Prod.Lex.left _ _ stepStrict
         | exact Prod.Lex.right _ (by decreasing_trivial)
     (stepBoundIrrelevant typ.value lowStep highStep typ.captured val stepBounded).mp
-      ((typ.value.isSemanticallySatisfiedUpTo highStep typ.captured val).closed holdsHigh stepBounded)
+      ((val.canInhabitUpTo typ.value highStep typ.captured).closed holdsHigh stepBounded)
+
+end ExeVal
 
 end Lp2lc.Active.SysDDiamond

@@ -18,8 +18,8 @@ also holds at smaller steps.
       (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeTyp`, `ExeBindings`, `CompilerTyp`, `CompilerCtx`, `RecOpt`, `SiProp`)
       may appear only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
-      `CompilerTyp`, `CompilerCtx`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`,
-      `CompilerTyp.isSubtype`, `Pure.isTyped`, `CompilerCtx.isSemanticallySatisfiedBy`), and prefer dot notation at
+      `CompilerTyp`, `ExeBindings`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`,
+      `CompilerTyp.isSubtype`, `Pure.isTyped`, `ExeBindings.canInhabit`), and prefer dot notation at
       their reference sites whenever the receiver is a subject variable (annotating the receiver's implicit binder with
       its subject type when needed for resolution, while keeping prefix form where Lean unfolds the receiver past the
       `abbrev`—such as bare `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This
@@ -32,19 +32,19 @@ also holds at smaller steps.
 - Avoid single-letter argument names unless already defined in a nearby `AGENTS.md`; use concrete terminology
       instead (e.g. `serial`, `ctx`, `env`, `typ`, `val`, `term`, `path`, `post`, `fuel`, `step`).
 - Keep the three numeric indices distinct in code, comments, and documentation:
-    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `CompilerCtx.isSemanticallySatisfiedBy`).
+    - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `ExeBindings.canInhabit`).
     - `fuel` strictly for the operational evaluation bound passed to `Trm.evaluate`, `ExeVal.apply`, and `RecOpt`.
-    - `step` for the semantic step index (`SiProp`, `Typ.isSemanticallySatisfiedUpTo`), which strictly decreases at
+    - `step` for the semantic step index (`SiProp`, `ExeVal.canInhabitUpTo`), which strictly decreases at
           later/next steps (`nextStep < step`).
 - Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
-      judgments (`RecOpt.isSafe`, `ExeTyp.isSemanticallySatisfiedBy`, `CompilerCtx.isSemanticallySatisfiedBy`,
+      judgments (`RecOpt.isSafe`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`,
       `CompilerTyp.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
       `Pure.isSemanticallyTyped`, `CompilerTyp.hasSemanticCallResult`).
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
           relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
           generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
-- Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeTyp.isSemanticallySatisfiedBy` directly as a `SiProp`
-      via step-bounded well-founded recursion (`Typ.isSemanticallySatisfiedUpTo` with `atNextStep`,
+- Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeVal.canInhabit` directly as a `SiProp`
+      via step-bounded well-founded recursion (`ExeVal.canInhabitUpTo` with `atNextStep`,
       letting Lean infer termination on `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and
       binder-level index-equality casts.

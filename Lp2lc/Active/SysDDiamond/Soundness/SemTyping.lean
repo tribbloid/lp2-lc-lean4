@@ -11,7 +11,7 @@ changing its semantic value interpretation. -/
 def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ dstSerial) : Prop :=
   srcSerial ≤ dstSerial ∧
     ∀ env,
-      (ExeTyp.mk source env).isSemanticallySatisfiedBy = (ExeTyp.mk target env).isSemanticallySatisfiedBy
+      ExeVal.canInhabit ⟨source, env⟩ = ExeVal.canInhabit ⟨target, env⟩
 
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env`.
 Each annotation captures exactly the preceding context, and its free references are realized by the corresponding
@@ -19,14 +19,14 @@ earlier slots of `env`[^dot-iris].
 
 [^dot-iris]: Corresponds to `env_oltyped` (`sG⟦ Γ ⟧* ρ`, `theories/iris_extra/lty.v`) and `G⟦ Γ ⟧ ρ`
 (`theories/Dot/lr/unary_lr.v`) in `Blaisorblade/dot-iris` v1.0. -/
-def CompilerCtx.isSemanticallySatisfiedBy (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
+def ExeBindings.canInhabit (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings) : SiProp :=
   match serial, ctx with
   | 0, .empty => iprop(True)
   | prevSerial + 1, .set prev key entry =>
     iprop(⌜key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = prev⌝ ∧
-      isSemanticallySatisfiedBy prev prevSerial env ∧
+      env.canInhabit prev prevSerial ∧
       ∃ val,
-        ⌜env key = some val⌝ ∧ (ExeTyp.mk entry.value env).isSemanticallySatisfiedBy val)
+        ⌜env key = some val⌝ ∧ val.canInhabit ⟨entry.value, env⟩)
   | _, _ => iprop(False)
 
 namespace CompilerTyp
@@ -48,10 +48,10 @@ v1.0 (`theories/Dot/lr/unary_lr.v`). -/
 def isSemanticSubtype (source target : CompilerTyp) : Prop :=
   source.serial = target.serial ∧ source.captured = target.captured ∧
     ∀ env,
-      CompilerCtx.isSemanticallySatisfiedBy source.captured source.serial env ⊢
-        ∀ val,
-          (ExeTyp.mk source.value env).isSemanticallySatisfiedBy val →
-            (ExeTyp.mk target.value env).isSemanticallySatisfiedBy val
+      env.canInhabit source.captured source.serial ⊢
+        ∀ val : ExeVal,
+          val.canInhabit ⟨source.value, env⟩ →
+            val.canInhabit ⟨target.value, env⟩
 
 end CompilerTyp
 
@@ -63,8 +63,8 @@ postcondition `typ`[^dot-iris].
 def Trm.isSemanticallyTyped {serial} (term : Trm serial) (typ : CompilerTyp) : Prop :=
   typ.serial = serial ∧
     ∀ env,
-      CompilerCtx.isSemanticallySatisfiedBy typ.captured serial env ⊢
-        (term.evaluate env).isSafe (ExeTyp.mk typ.value env).isSemanticallySatisfiedBy
+      env.canInhabit typ.captured serial ⊢
+        (term.evaluate env).isSafe (ExeVal.canInhabit ⟨typ.value, env⟩)
 
 namespace Binded
 
@@ -83,8 +83,8 @@ path replacement (`theories/Dot/syn/path_repl.v`) in `Blaisorblade/dot-iris` v1.
 def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
   ∀ env argVal,
     path.evaluate env = some argVal →
-      (output.instantiate env argVal).isSemanticallySatisfiedBy =
-        (ExeTyp.mk result env).isSemanticallySatisfiedBy
+      ExeVal.canInhabit (output.instantiate env argVal) =
+        ExeVal.canInhabit ⟨result, env⟩
 
 /-- Semantic soundness obligation for a primitive function callback `op` against its declared dependent result type
 `output`. The primitive sees the literal payload, while its result annotation sees the whole argument[^dot-iris].
@@ -92,8 +92,8 @@ def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
 [^dot-iris]: Analogous to `un_op_semtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
 def isSatisfiedByPrimitive (ctx : CompilerCtx) (op : String → Val serial) : Prop :=
   ∀ env argSerial captured repr,
-    ctx.isSemanticallySatisfiedBy serial env ⊢
-      (output.instantiate env ⟨argSerial, .lit repr, captured⟩).isSemanticallySatisfiedBy ⟨serial, op repr, env⟩
+    env.canInhabit ctx serial ⊢
+      ExeVal.canInhabit (output.instantiate env ⟨argSerial, .lit repr, captured⟩) ⟨serial, op repr, env⟩
 
 end
 

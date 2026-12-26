@@ -171,7 +171,7 @@ def valueSoundness : Prop :=
   ∀ {term : Trm} {typ : Typ} {val},
     term.isTyped ⟨0, typ, .empty⟩ →
       ∀ {fuel},
-        term.evaluate .empty fuel = .yield (some val) → ⊢ (ExeTyp.mk typ .empty).isSemanticallySatisfiedBy val
+        term.evaluate .empty fuel = .yield (some val) → ⊢ val.canInhabit ⟨typ, .empty⟩
 
 end Trm
 

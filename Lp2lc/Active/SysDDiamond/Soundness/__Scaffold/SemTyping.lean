@@ -16,9 +16,9 @@ where `RecOpt.isSafe` alone is vacuous[^dot-iris].
 def isSemanticallyTyped {serial} (path : Pure serial) (typ : CompilerTyp) : Prop :=
   typ.serial = serial ∧
     ∀ env,
-      CompilerCtx.isSemanticallySatisfiedBy typ.captured serial env ⊢
+      env.canInhabit typ.captured serial ⊢
         ∃ val,
-          ⌜path.evaluate env = some val⌝ ∧ (ExeTyp.mk typ.value env).isSemanticallySatisfiedBy val
+          ⌜path.evaluate env = some val⌝ ∧ val.canInhabit ⟨typ.value, env⟩
 
 /-- Semantic compatibility lemma for variable lookup in a typing context[^dot-iris].
 
@@ -75,10 +75,10 @@ namespace CompilerTyp
 def hasSemanticCallResult {serial} (callee : CompilerTyp) (arg : Trm serial) (result : CompilerTyp) : Prop :=
   callee.serial = serial ∧ result.serial = serial ∧ callee.captured = result.captured ∧
     ∀ env,
-      CompilerCtx.isSemanticallySatisfiedBy callee.captured serial env ⊢ (arg.evaluate env).isSafe (λ argVal =>
-        iprop(∀ fnVal,
-          (ExeTyp.mk callee.value env).isSemanticallySatisfiedBy fnVal →
-            (fnVal.apply argVal).isSafe (ExeTyp.mk result.value env).isSemanticallySatisfiedBy))
+      env.canInhabit callee.captured serial ⊢ (arg.evaluate env).isSafe (λ argVal =>
+        iprop(∀ fnVal : ExeVal,
+          fnVal.canInhabit ⟨callee.value, env⟩ →
+            (fnVal.apply argVal).isSafe (ExeVal.canInhabit ⟨result.value, env⟩)))
 
 /-- Reflexivity of semantic subtyping[^dot-iris].
 
