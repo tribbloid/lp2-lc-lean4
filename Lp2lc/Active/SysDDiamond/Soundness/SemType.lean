@@ -171,6 +171,35 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
         (currentEnv : ExeBindings) (currentVal : ExeVal) (boundAtLeast : targetStep ≤ bound) :
         (currentTyp.isSemanticallySatisfiedUpTo bound currentEnv currentVal).holds targetStep ↔
           (currentTyp.isSemanticallySatisfiedUpTo targetStep currentEnv currentVal).holds targetStep :=
+      have guardedLaterEquivalence {guardProp : Nat → SiProp}
+          (nextEquivalence : ∀ nextTarget nextBound,
+            targetStep = nextTarget + 1 → bound = nextBound + 1 → nextTarget ≤ nextBound →
+              ((guardProp nextBound).holds nextTarget ↔ (guardProp nextTarget).holds nextTarget)) :
+          (atNextStep bound (λ nextStep _ => iprop(▷ (guardProp nextStep)))).holds targetStep ↔
+            (atNextStep targetStep (λ nextStep _ => iprop(▷ (guardProp nextStep)))).holds targetStep :=
+        match targetStep with
+        | 0 =>
+          match bound with
+          | 0 => Iff.rfl
+          | _ + 1 => by
+            simp only [atNextStep, SiProp.later_holds_zero]
+            exact ⟨λ _ => trivial, λ _ => trivial⟩
+        | nextTarget + 1 =>
+          match bound with
+          | 0 => absurd boundAtLeast (Nat.not_succ_le_zero nextTarget)
+          | nextBound + 1 => by
+            have stepEquivalence := nextEquivalence nextTarget nextBound rfl rfl
+              (Nat.le_of_succ_le_succ boundAtLeast)
+            simpa only [atNextStep, SiProp.later_holds_succ] using stepEquivalence
+      have compareAtSubStep : ∀ {subSerial} (subTyp : Typ subSerial) (highBound lowBound subStep : Nat)
+          (subEnv : ExeBindings) (elemVal : ExeVal),
+        subStep < targetStep ∨ (subStep = targetStep ∧ sizeOf subTyp < sizeOf currentTyp) →
+          subStep ≤ highBound → subStep ≤ lowBound →
+            ((subTyp.isSemanticallySatisfiedUpTo highBound subEnv elemVal).holds subStep ↔
+              (subTyp.isSemanticallySatisfiedUpTo lowBound subEnv elemVal).holds subStep) :=
+        λ subTyp highBound lowBound subStep subEnv elemVal smallerMeasure highAtLeast lowAtLeast =>
+          (stepBoundIrrelevant subTyp subStep highBound subEnv elemVal highAtLeast).trans
+            (stepBoundIrrelevant subTyp subStep lowBound subEnv elemVal lowAtLeast).symm
       match currentTyp with
       | .TTop => by simp only [Typ.isSemanticallySatisfiedUpTo]
       | .TBot => by simp only [Typ.isSemanticallySatisfiedUpTo]
@@ -186,34 +215,25 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
           (stepBoundIrrelevant rightTyp targetStep bound currentEnv currentVal boundAtLeast)
       | .TLit => by simp only [Typ.isSemanticallySatisfiedUpTo]
       | .TSingleton _ => by simp only [Typ.isSemanticallySatisfiedUpTo]
-      | .TLater innerTyp =>
-        match targetStep, bound with
-        | 0, 0 => Iff.rfl
-        | 0, _ + 1 => by
-          simp only [Typ.isSemanticallySatisfiedUpTo, atNextStep, SiProp.later_holds_zero]
-          exact ⟨λ _ => trivial, λ _ => trivial⟩
-        | targetPred + 1, 0 => absurd boundAtLeast (Nat.not_succ_le_zero targetPred)
-        | targetPred + 1, boundPred + 1 => by
-          have innerEquivalence := stepBoundIrrelevant innerTyp targetPred boundPred currentEnv currentVal
-            (Nat.le_of_succ_le_succ boundAtLeast)
-          simpa only [Typ.isSemanticallySatisfiedUpTo, atNextStep, SiProp.later_holds_succ] using innerEquivalence
+      | .TLater innerTyp => by
+        simpa only [Typ.isSemanticallySatisfiedUpTo] using
+          guardedLaterEquivalence
+            (guardProp := λ nextStep => Typ.isSemanticallySatisfiedUpTo innerTyp nextStep currentEnv currentVal)
+            (λ nextTarget nextBound targetEq _ nextBounded =>
+              have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+              stepBoundIrrelevant innerTyp nextTarget nextBound currentEnv currentVal nextBounded)
       | .TOnlySelection _ => by
         have selectionBranch : ∀ {memberSerial} (memberTyp : Typ memberSerial) (captured : ExeBindings),
           (atNextStep bound (λ nextStep _ =>
-            iprop(▷ (Typ.isSemanticallySatisfiedUpTo memberTyp nextStep captured currentVal)))).holds targetStep ↔
+            iprop(▷ (memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)))).holds targetStep ↔
           (atNextStep targetStep (λ nextStep _ =>
-            iprop(▷ (Typ.isSemanticallySatisfiedUpTo memberTyp nextStep captured currentVal)))).holds targetStep :=
+            iprop(▷ (memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)))).holds targetStep :=
           λ memberTyp captured =>
-            match targetStep, bound with
-            | 0, 0 => Iff.rfl
-            | 0, _ + 1 => by
-              simp only [atNextStep, SiProp.later_holds_zero]
-              exact ⟨λ _ => trivial, λ _ => trivial⟩
-            | targetPred + 1, 0 => absurd boundAtLeast (Nat.not_succ_le_zero targetPred)
-            | targetPred + 1, boundPred + 1 => by
-              have memberEquivalence := stepBoundIrrelevant memberTyp targetPred boundPred captured currentVal
-                (Nat.le_of_succ_le_succ boundAtLeast)
-              simpa only [atNextStep, SiProp.later_holds_succ] using memberEquivalence
+            guardedLaterEquivalence
+              (guardProp := λ nextStep => memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)
+              (λ nextTarget nextBound targetEq _ nextBounded =>
+                have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+                stepBoundIrrelevant memberTyp nextTarget nextBound captured currentVal nextBounded)
         simp only [Typ.isSemanticallySatisfiedUpTo]
         split
         · rename_i memberSerial memberTyp captured _
@@ -222,58 +242,41 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
       | .TOnlyMember lowerTyp upperTyp => by
         have memberBranch : ∀ (memberTyp : Typ currentVal.serial),
           (atNextStep bound (λ nextStep _ =>
-            let exact := Typ.isSemanticallySatisfiedUpTo memberTyp nextStep currentVal.captured
+            let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
             iprop(▷ ∀ elemVal,
               (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
                 (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))).holds
               targetStep ↔
           (atNextStep targetStep (λ nextStep _ =>
-            let exact := Typ.isSemanticallySatisfiedUpTo memberTyp nextStep currentVal.captured
+            let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
             iprop(▷ ∀ elemVal,
               (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
                 (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))).holds
               targetStep :=
           λ memberTyp =>
-            match targetStep, bound with
-            | 0, 0 => Iff.rfl
-            | 0, _ + 1 => by
-              simp only [atNextStep, SiProp.later_holds_zero]
-              exact ⟨λ _ => trivial, λ _ => trivial⟩
-            | targetPred + 1, 0 => absurd boundAtLeast (Nat.not_succ_le_zero targetPred)
-            | targetPred + 1, boundPred + 1 => by
-              have predecessorBounded : targetPred ≤ boundPred := Nat.le_of_succ_le_succ boundAtLeast
-              have lowerEquivalence : ∀ elemVal subStep,
-                subStep ≤ targetPred →
-                  ((Typ.isSemanticallySatisfiedUpTo lowerTyp boundPred currentEnv elemVal).holds subStep ↔
-                    (Typ.isSemanticallySatisfiedUpTo lowerTyp targetPred currentEnv elemVal).holds subStep) :=
-                λ elemVal subStep subStepBounded =>
-                  (stepBoundIrrelevant lowerTyp subStep boundPred currentEnv elemVal
-                    (Nat.le_trans subStepBounded predecessorBounded)).trans
-                    (stepBoundIrrelevant lowerTyp subStep targetPred currentEnv elemVal subStepBounded).symm
-              have memberEquivalence : ∀ elemVal subStep,
-                subStep ≤ targetPred →
-                  ((Typ.isSemanticallySatisfiedUpTo memberTyp boundPred currentVal.captured elemVal).holds subStep ↔
-                    (Typ.isSemanticallySatisfiedUpTo memberTyp targetPred currentVal.captured elemVal).holds subStep) :=
-                λ elemVal subStep subStepBounded =>
-                  (stepBoundIrrelevant memberTyp subStep boundPred currentVal.captured elemVal
-                    (Nat.le_trans subStepBounded predecessorBounded)).trans
-                    (stepBoundIrrelevant memberTyp subStep targetPred currentVal.captured elemVal subStepBounded).symm
-              have upperEquivalence : ∀ elemVal subStep,
-                subStep ≤ targetPred →
-                  ((Typ.isSemanticallySatisfiedUpTo upperTyp boundPred currentEnv elemVal).holds subStep ↔
-                    (Typ.isSemanticallySatisfiedUpTo upperTyp targetPred currentEnv elemVal).holds subStep) :=
-                λ elemVal subStep subStepBounded =>
-                  (stepBoundIrrelevant upperTyp subStep boundPred currentEnv elemVal
-                    (Nat.le_trans subStepBounded predecessorBounded)).trans
-                    (stepBoundIrrelevant upperTyp subStep targetPred currentEnv elemVal subStepBounded).symm
-              simp only [atNextStep, SiProp.later_holds_succ, SiProp.forall_holds, SiProp.and_holds]
-              exact forall_congr' (λ elemVal => and_congr
-                (forall_congr' (λ subStep => forall_congr' (λ subStepBounded =>
-                  imp_congr (lowerEquivalence elemVal subStep subStepBounded)
-                    (memberEquivalence elemVal subStep subStepBounded))))
-                (forall_congr' (λ subStep => forall_congr' (λ subStepBounded =>
-                  imp_congr (memberEquivalence elemVal subStep subStepBounded)
-                    (upperEquivalence elemVal subStep subStepBounded)))))
+            guardedLaterEquivalence
+              (guardProp := λ nextStep =>
+                let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
+                iprop(∀ elemVal,
+                  (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
+                    (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))
+              (λ nextTarget nextBound targetEq _ nextBounded => by
+                have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+                have atNext {subSerial} (subTyp : Typ subSerial) (subEnv : ExeBindings) (elemVal : ExeVal)
+                    {subStep} (subStepBounded : subStep ≤ nextTarget) :=
+                  compareAtSubStep subTyp nextBound nextTarget subStep subEnv elemVal
+                    (.inl (Nat.lt_of_le_of_lt subStepBounded stepStrict))
+                    (Nat.le_trans subStepBounded nextBounded) subStepBounded
+                simp only [SiProp.forall_holds, SiProp.and_holds]
+                exact forall_congr' (λ elemVal => and_congr
+                  (forall_congr' (λ _ => forall_congr' (λ subStepBounded =>
+                    imp_congr
+                      (atNext lowerTyp currentEnv elemVal subStepBounded)
+                      (atNext memberTyp currentVal.captured elemVal subStepBounded))))
+                  (forall_congr' (λ _ => forall_congr' (λ subStepBounded =>
+                    imp_congr
+                      (atNext memberTyp currentVal.captured elemVal subStepBounded)
+                      (atNext upperTyp currentEnv elemVal subStepBounded))))))
         simp only [Typ.isSemanticallySatisfiedUpTo]
         split
         · rename_i memberTyp _
@@ -291,53 +294,48 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
                 (currentVal.apply argVal).isSafe
                   (Typ.isSemanticallySatisfiedUpTo (outputTyp.apply .only) nextStep
                     (currentEnv.set (currentSerial + 1) argVal))))).holds targetStep :=
-          match targetStep, bound with
-          | 0, 0 => Iff.rfl
-          | 0, _ + 1 => by
-            simp only [atNextStep, SiProp.forall_holds]
-            refine ⟨λ _ => trivial, λ _ argVal subStep subStepBounded _ callFuel callBudgetBounded => ?_⟩
-            have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
-            exact absurd (Nat.le_trans positiveBudget (Nat.le_trans callBudgetBounded subStepBounded))
-              (Nat.not_succ_le_zero 0)
-          | targetPred + 1, 0 => absurd boundAtLeast (Nat.not_succ_le_zero targetPred)
-          | targetPred + 1, boundPred + 1 => by
-            have predecessorBounded : targetPred ≤ boundPred := Nat.le_of_succ_le_succ boundAtLeast
-            have inputEquivalence : ∀ argVal subStep,
-              subStep ≤ targetPred + 1 →
-                ((Typ.isSemanticallySatisfiedUpTo inputTyp (boundPred + 1) currentEnv argVal).holds subStep ↔
-                  (Typ.isSemanticallySatisfiedUpTo inputTyp (targetPred + 1) currentEnv argVal).holds subStep) :=
-              λ argVal subStep subStepBounded =>
-                (stepBoundIrrelevant inputTyp subStep (boundPred + 1) currentEnv argVal
-                  (Nat.le_trans subStepBounded boundAtLeast)).trans
-                  (stepBoundIrrelevant inputTyp subStep (targetPred + 1) currentEnv argVal subStepBounded).symm
-            have outputEquivalence : ∀ argVal subStep,
-              subStep ≤ targetPred + 1 →
-                ∀ callFuel,
-                  3 ^ callFuel ≤ subStep →
-                    ∀ resultValue,
-                      (Typ.isSemanticallySatisfiedUpTo (outputTyp.apply .only) boundPred
-                        (currentEnv.set (currentSerial + 1) argVal) resultValue).holds (subStep - 3 ^ callFuel) ↔
-                      (Typ.isSemanticallySatisfiedUpTo (outputTyp.apply .only) targetPred
-                        (currentEnv.set (currentSerial + 1) argVal) resultValue).holds (subStep - 3 ^ callFuel) :=
-              λ argVal subStep subStepBounded callFuel callBudgetBounded resultValue =>
-                have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
-                have remainingBounded : subStep - 3 ^ callFuel ≤ targetPred := by omega
-                (stepBoundIrrelevant (outputTyp.apply .only) (subStep - 3 ^ callFuel) boundPred
-                  (currentEnv.set (currentSerial + 1) argVal) resultValue
-                  (Nat.le_trans remainingBounded predecessorBounded)).trans
-                  (stepBoundIrrelevant (outputTyp.apply .only) (subStep - 3 ^ callFuel) targetPred
-                    (currentEnv.set (currentSerial + 1) argVal) resultValue remainingBounded).symm
-            simp only [atNextStep, SiProp.forall_holds]
-            refine forall_congr' (λ argVal => forall_congr' (λ subStep => forall_congr' (λ subStepBounded => ?_)))
-            refine imp_congr (inputEquivalence argVal subStep subStepBounded)
-              (forall_congr' (λ callFuel => forall_congr' (λ callBudgetBounded => ?_)))
-            cases currentVal.apply argVal callFuel with
-            | outOfFuel => exact Iff.rfl
-            | yield outcome =>
-              cases outcome with
-              | none => exact Iff.rfl
-              | some resultValue =>
-                exact outputEquivalence argVal subStep subStepBounded callFuel callBudgetBounded resultValue
+          match targetStep with
+          | 0 =>
+            match bound with
+            | 0 => Iff.rfl
+            | _ + 1 => by
+              simp only [atNextStep, SiProp.forall_holds]
+              refine ⟨λ _ => trivial, λ _ argVal subStep subStepBounded _ callFuel callBudgetBounded => ?_⟩
+              have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
+              exact absurd (Nat.le_trans positiveBudget (Nat.le_trans callBudgetBounded subStepBounded))
+                (Nat.not_succ_le_zero 0)
+          | nextTarget + 1 =>
+            match bound with
+            | 0 => absurd boundAtLeast (Nat.not_succ_le_zero nextTarget)
+            | nextBound + 1 => by
+              have nextBounded : nextTarget ≤ nextBound := Nat.le_of_succ_le_succ boundAtLeast
+              have inputSmaller : ∀ subStep,
+                subStep ≤ nextTarget + 1 →
+                  subStep < nextTarget + 1 ∨
+                    (subStep = nextTarget + 1 ∧ sizeOf inputTyp < sizeOf (Pre.AST.TFn inputTyp outputTyp)) :=
+                λ subStep subStepBounded =>
+                  match Nat.lt_or_eq_of_le subStepBounded with
+                  | .inl stepStrict => .inl stepStrict
+                  | .inr stepEqual => .inr ⟨stepEqual, by decreasing_trivial⟩
+              simp only [atNextStep, SiProp.forall_holds]
+              refine forall_congr' (λ argVal => forall_congr' (λ subStep => forall_congr' (λ subStepBounded => ?_)))
+              refine imp_congr
+                (compareAtSubStep inputTyp (nextBound + 1) (nextTarget + 1) subStep currentEnv argVal
+                  (inputSmaller subStep subStepBounded)
+                  (Nat.le_trans subStepBounded boundAtLeast) subStepBounded)
+                (forall_congr' (λ callFuel => forall_congr' (λ callBudgetBounded => ?_)))
+              cases currentVal.apply argVal callFuel with
+              | outOfFuel => exact Iff.rfl
+              | yield outcome =>
+                cases outcome with
+                | none => exact Iff.rfl
+                | some resultValue =>
+                  have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
+                  have remainingBounded : subStep - 3 ^ callFuel ≤ nextTarget := by omega
+                  exact compareAtSubStep (outputTyp.apply .only) nextBound nextTarget (subStep - 3 ^ callFuel)
+                    (currentEnv.set (currentSerial + 1) argVal) resultValue
+                    (.inl (Nat.lt_succ_of_le remainingBounded))
+                    (Nat.le_trans remainingBounded nextBounded) remainingBounded
         simp only [Typ.isSemanticallySatisfiedUpTo]
         split
         · exact functionBranch
@@ -347,10 +345,10 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
     decreasing_by
       all_goals simp_wf
       all_goals first
-        | exact Prod.Lex.left _ _ (by omega)
-        | (rcases Nat.lt_or_eq_of_le subStepBounded with subStepStrict | rfl
-           · exact Prod.Lex.left _ _ subStepStrict
-           · exact Prod.Lex.right _ (by decreasing_trivial))
+        | (rcases smallerMeasure with stepStrict | ⟨rfl, sizeStrict⟩
+           · exact Prod.Lex.left _ _ stepStrict
+           · exact Prod.Lex.right _ sizeStrict)
+        | exact Prod.Lex.left _ _ stepStrict
         | exact Prod.Lex.right _ (by decreasing_trivial)
     (stepBoundIrrelevant typ.value lowStep highStep typ.captured val stepBounded).mp
       ((typ.value.isSemanticallySatisfiedUpTo highStep typ.captured val).closed holdsHigh stepBounded)
