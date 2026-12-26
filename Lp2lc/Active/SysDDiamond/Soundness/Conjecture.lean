@@ -161,9 +161,8 @@ def typeSoundness : Prop :=
       ∀ fuel : Nat,
         term.evaluate .empty fuel ≠ .yield none
 
-open Iris.BI in
 /-- Strengthened value-soundness conjecture: whenever a closed well-typed term evaluates to a runtime value `val`,
-`val` semantically satisfies `typ` in the empty environment[^dot-iris].
+`val` semantically satisfies `typ` in the empty environment at every step index[^dot-iris].
 
 [^dot-iris]: Value-level strengthening of `type_soundness` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/fundamental.v`). -/
@@ -171,7 +170,9 @@ def valueSoundness : Prop :=
   ∀ {term : Trm} {typ : Typ} {val},
     term.isTyped ⟨0, typ, .empty⟩ →
       ∀ {fuel},
-        term.evaluate .empty fuel = .yield (some val) → ⊢ val.canInhabit ⟨typ, .empty⟩
+        term.evaluate .empty fuel = .yield (some val) →
+          ∀ step,
+            val.canInhabit ⟨typ, .empty⟩ step
 
 end Trm
 

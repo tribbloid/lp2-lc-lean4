@@ -1,51 +1,24 @@
-import Iris.BI.SIProp
-
 import «Lp2lc».Active.SysDDiamond.Soundness.Eval
 
 namespace Lp2lc.Active.Util.RecOpt
 
-open Iris Iris.BI
-
-local stepindex Nat
-
-/-- Step-indexed operational safety of a fuel-bounded computation `run` with postcondition `post`.
+/-- Step-indexed operational safety of a fuel-bounded computation `run` with postcondition `post` at step index `step`.
 Each application splits the fuel budget between function, argument, and body, so fuel depth `fuel` consumes
 `3 ^ fuel` steps[^dot-iris].
 
 [^dot-iris]: Corresponds to weakest precondition `wp` (`WP e {{ Φ }}`, `theories/pure_program_logic/weakestpre.v`) and
 `interp_expr` (`sE⟦ τ ⟧`, `theories/iris_extra/lty.v`) in `Blaisorblade/dot-iris` v1.0. -/
-def isSafe (run : RecOpt SysDDiamond.ExeVal) (post : SysDDiamond.ExeVal → SiProp) : SiProp where
-  holds step := ∀ fuel : Nat,
+def isSafe (run : RecOpt SysDDiamond.ExeVal) (post : SysDDiamond.ExeVal → Nat → Prop) (step : Nat) : Prop :=
+  ∀ fuel : Nat,
     3 ^ fuel ≤ step →
       match run fuel with
       | .outOfFuel => True
       | .yield none => False
-      | .yield (some val) => (post val).holds (step - 3 ^ fuel)
-  closed holdsHigh stepBounded fuel budgetBounded := by
-    have holdsAtHigh := holdsHigh fuel (Nat.le_trans budgetBounded stepBounded)
-    revert holdsAtHigh
-    cases run fuel with
-    | outOfFuel => exact id
-    | yield outcome =>
-      cases outcome with
-      | none => exact id
-      | some resultValue =>
-        exact λ postHigh => (post resultValue).closed postHigh (Nat.sub_le_sub_right stepBounded (3 ^ fuel))
+      | .yield (some val) => post val (step - 3 ^ fuel)
 
 end Lp2lc.Active.Util.RecOpt
 
 namespace Lp2lc.Active.SysDDiamond
-
-open Iris Iris.BI
-
-local stepindex Nat
-
-/-- Guards a step-indexed proposition at `step` by returning `True` at step zero and invoking `body` at `nextStep < step`
-to support well-founded recursion over the step index. -/
-private def atNextStep (step : Nat) (body : (nextStep : Nat) → nextStep < step → SiProp) : SiProp :=
-  match step with
-  | 0 => iprop(True)
-  | nextStep + 1 => body nextStep (Nat.lt_succ_self nextStep)
 
 namespace Pre
 
@@ -113,233 +86,72 @@ def sameValue (left right : ExeVal) : Prop :=
         | first, second => first = second))
     .empty (λ _ index _ previous compare => previous.set index compare) right
 
-/-- Interprets a type `typ` as a step-indexed value predicate up to step index `step`. Stored types and function bodies
-restart at strictly smaller indices in the environment captured by their definition. -/
-private def canInhabitUpTo {serial} (typ : Typ serial) (step : Nat) (env : ExeBindings) (val : ExeVal) : SiProp :=
-  match typ with
-  | .TTop => iprop(True)
-  | .TBot => iprop(False)
-  | .TAnd left right =>
-    iprop(val.canInhabitUpTo left step env ∧ val.canInhabitUpTo right step env)
-  | .TOr left right =>
-    iprop(val.canInhabitUpTo left step env ∨ val.canInhabitUpTo right step env)
-  | .TLit =>
-    match val.value with
-    | .lit _ => iprop(True)
-    | _ => iprop(False)
-  | .TFn input output =>
-    match val.value with
-    | .fn _ _ _
-    | .fnPrimitive _ _ =>
-      atNextStep step (λ nextStep _ => iprop(∀ argVal,
-        argVal.canInhabitUpTo input step env →
-          (val.apply argVal).isSafe
-            (canInhabitUpTo (output.apply .only) nextStep (env.set (serial + 1) argVal))))
-    | _ => iprop(False)
-  | .TOnlyMember lower upper =>
-    match val.value with
-    | .onlyTypeDef memberTyp =>
-      atNextStep step (λ nextStep _ =>
-        let exact := canInhabitUpTo memberTyp nextStep val.captured
-        iprop(▷ ∀ elemVal,
-          (elemVal.canInhabitUpTo lower nextStep env → exact elemVal) ∧
-            (exact elemVal → elemVal.canInhabitUpTo upper nextStep env)))
-    | _ => iprop(False)
-  | .TOnlySelection path =>
-    match Pure.evaluate path env with
-    | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
-      atNextStep step (λ nextStep _ => iprop(▷ (val.canInhabitUpTo memberTyp nextStep captured)))
-    | _ => iprop(False)
-  | .TSingleton path =>
-    match Pure.evaluate path env with
-    | some expected => iprop(⌜expected.sameValue val⌝)
-    | none => iprop(False)
-  | .TLater inner => atNextStep step (λ nextStep _ => iprop(▷ (val.canInhabitUpTo inner nextStep env)))
+attribute [local wf_preprocess] Util.RecOpt.isSafe.eq_def
 
-/-- Step-indexed membership of `val` in `typ`. Free paths in the expected type resolve in its own captured
-bindings, independently of the bindings captured by `val`. Keeping the value last lets `canInhabit typ` serve as a
-postcondition[^dot-iris].
+/-- Step-indexed membership of `val` in `typ` at step index `step`. Free paths in the expected type resolve in its own
+captured bindings, independently of the bindings captured by `val`. Keeping `val` and `step` last lets
+`canInhabit typ` serve directly as a postcondition[^dot-iris].
 
 [^dot-iris]: Corresponds to `pty_interp` (`V⟦ T ⟧`) in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/dot_lty.v`,
 `theories/Dot/lr/unary_lr.v`). -/
-def canInhabit {serial} (typ : ExeTyp serial) (val : ExeVal) : SiProp where
-  holds step := (val.canInhabitUpTo typ.value step typ.captured).holds step
-  closed {highStep lowStep} holdsHigh stepBounded :=
-    let rec stepBoundIrrelevant {currentSerial} (currentTyp : Typ currentSerial) (targetStep bound : Nat)
-        (currentEnv : ExeBindings) (currentVal : ExeVal) (boundAtLeast : targetStep ≤ bound) :
-        (currentVal.canInhabitUpTo currentTyp bound currentEnv).holds targetStep ↔
-          (currentVal.canInhabitUpTo currentTyp targetStep currentEnv).holds targetStep :=
-      have guardedLaterEquivalence {guardProp : Nat → SiProp}
-          (nextEquivalence : ∀ nextTarget nextBound,
-            targetStep = nextTarget + 1 → bound = nextBound + 1 → nextTarget ≤ nextBound →
-              ((guardProp nextBound).holds nextTarget ↔ (guardProp nextTarget).holds nextTarget)) :
-          (atNextStep bound (λ nextStep _ => iprop(▷ (guardProp nextStep)))).holds targetStep ↔
-            (atNextStep targetStep (λ nextStep _ => iprop(▷ (guardProp nextStep)))).holds targetStep :=
-        match targetStep with
-        | 0 =>
-          match bound with
-          | 0 => Iff.rfl
-          | _ + 1 => by
-            simp only [atNextStep, SiProp.later_holds_zero]
-            exact ⟨λ _ => trivial, λ _ => trivial⟩
-        | nextTarget + 1 =>
-          match bound with
-          | 0 => absurd boundAtLeast (Nat.not_succ_le_zero nextTarget)
-          | nextBound + 1 => by
-            have stepEquivalence := nextEquivalence nextTarget nextBound rfl rfl
-              (Nat.le_of_succ_le_succ boundAtLeast)
-            simpa only [atNextStep, SiProp.later_holds_succ] using stepEquivalence
-      have compareAtSubStep : ∀ {subSerial} (subTyp : Typ subSerial) (highBound lowBound subStep : Nat)
-          (subEnv : ExeBindings) (elemVal : ExeVal),
-        subStep < targetStep ∨ (subStep = targetStep ∧ sizeOf subTyp < sizeOf currentTyp) →
-          subStep ≤ highBound → subStep ≤ lowBound →
-            ((elemVal.canInhabitUpTo subTyp highBound subEnv).holds subStep ↔
-              (elemVal.canInhabitUpTo subTyp lowBound subEnv).holds subStep) :=
-        λ subTyp highBound lowBound subStep subEnv elemVal smallerMeasure highAtLeast lowAtLeast =>
-          (stepBoundIrrelevant subTyp subStep highBound subEnv elemVal highAtLeast).trans
-            (stepBoundIrrelevant subTyp subStep lowBound subEnv elemVal lowAtLeast).symm
-      match currentTyp with
-      | .TTop => by simp only [canInhabitUpTo]
-      | .TBot => by simp only [canInhabitUpTo]
-      | .TAnd leftTyp rightTyp => by
-        simp only [canInhabitUpTo, SiProp.and_holds]
-        exact and_congr
-          (stepBoundIrrelevant leftTyp targetStep bound currentEnv currentVal boundAtLeast)
-          (stepBoundIrrelevant rightTyp targetStep bound currentEnv currentVal boundAtLeast)
-      | .TOr leftTyp rightTyp => by
-        simp only [canInhabitUpTo, SiProp.or_holds]
-        exact or_congr
-          (stepBoundIrrelevant leftTyp targetStep bound currentEnv currentVal boundAtLeast)
-          (stepBoundIrrelevant rightTyp targetStep bound currentEnv currentVal boundAtLeast)
-      | .TLit => by simp only [canInhabitUpTo]
-      | .TSingleton _ => by simp only [canInhabitUpTo]
-      | .TLater innerTyp => by
-        simp only [canInhabitUpTo]
-        exact guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
-          have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-          stepBoundIrrelevant innerTyp nextTarget nextBound currentEnv currentVal nextBounded)
-      | .TOnlySelection _ => by
-        have selectionBranch : ∀ {memberSerial} (memberTyp : Typ memberSerial) (captured : ExeBindings),
-          (atNextStep bound (λ nextStep _ =>
-            iprop(▷ (currentVal.canInhabitUpTo memberTyp nextStep captured)))).holds targetStep ↔
-          (atNextStep targetStep (λ nextStep _ =>
-            iprop(▷ (currentVal.canInhabitUpTo memberTyp nextStep captured)))).holds targetStep :=
-          λ memberTyp captured =>
-            guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
-              have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-              stepBoundIrrelevant memberTyp nextTarget nextBound captured currentVal nextBounded)
-        simp only [canInhabitUpTo]
-        split
-        · rename_i memberSerial memberTyp captured _
-          exact selectionBranch memberTyp captured
-        · exact Iff.rfl
-      | .TOnlyMember lowerTyp upperTyp => by
-        have memberBranch : ∀ (memberTyp : Typ currentVal.serial),
-          (atNextStep bound (λ nextStep _ =>
-            let exact := canInhabitUpTo memberTyp nextStep currentVal.captured
-            iprop(▷ ∀ elemVal,
-              (elemVal.canInhabitUpTo lowerTyp nextStep currentEnv → exact elemVal) ∧
-                (exact elemVal → elemVal.canInhabitUpTo upperTyp nextStep currentEnv)))).holds
-              targetStep ↔
-          (atNextStep targetStep (λ nextStep _ =>
-            let exact := canInhabitUpTo memberTyp nextStep currentVal.captured
-            iprop(▷ ∀ elemVal,
-              (elemVal.canInhabitUpTo lowerTyp nextStep currentEnv → exact elemVal) ∧
-                (exact elemVal → elemVal.canInhabitUpTo upperTyp nextStep currentEnv)))).holds
-              targetStep :=
-          λ memberTyp =>
-            guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded => by
-                have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-                have atNext {subSerial} (subTyp : Typ subSerial) (subEnv : ExeBindings) (elemVal : ExeVal)
-                    {subStep} (subStepBounded : subStep ≤ nextTarget) :=
-                  compareAtSubStep subTyp nextBound nextTarget subStep subEnv elemVal
-                    (.inl (Nat.lt_of_le_of_lt subStepBounded stepStrict))
-                    (Nat.le_trans subStepBounded nextBounded) subStepBounded
-                simp only [SiProp.forall_holds, SiProp.and_holds]
-                exact forall_congr' (λ elemVal => and_congr
-                  (forall_congr' (λ _ => forall_congr' (λ subStepBounded =>
-                    imp_congr
-                      (atNext lowerTyp currentEnv elemVal subStepBounded)
-                      (atNext memberTyp currentVal.captured elemVal subStepBounded))))
-                  (forall_congr' (λ _ => forall_congr' (λ subStepBounded =>
-                    imp_congr
-                      (atNext memberTyp currentVal.captured elemVal subStepBounded)
-                      (atNext upperTyp currentEnv elemVal subStepBounded))))))
-        simp only [canInhabitUpTo]
-        split
-        · rename_i memberTyp _
-          exact memberBranch memberTyp
-        · exact Iff.rfl
-      | .TFn inputTyp outputTyp => by
-        have functionBranch :
-            (atNextStep bound (λ nextStep _ => iprop(∀ argVal,
-              argVal.canInhabitUpTo inputTyp bound currentEnv →
-                (currentVal.apply argVal).isSafe
-                  (canInhabitUpTo (outputTyp.apply .only) nextStep
-                    (currentEnv.set (currentSerial + 1) argVal))))).holds targetStep ↔
-            (atNextStep targetStep (λ nextStep _ => iprop(∀ argVal,
-              argVal.canInhabitUpTo inputTyp targetStep currentEnv →
-                (currentVal.apply argVal).isSafe
-                  (canInhabitUpTo (outputTyp.apply .only) nextStep
-                    (currentEnv.set (currentSerial + 1) argVal))))).holds targetStep :=
-          match targetStep with
-          | 0 =>
-            match bound with
-            | 0 => Iff.rfl
-            | _ + 1 => by
-              simp only [atNextStep, SiProp.forall_holds]
-              refine ⟨λ _ => trivial, λ _ argVal subStep subStepBounded _ callFuel callBudgetBounded => ?_⟩
-              have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
-              exact absurd (Nat.le_trans positiveBudget (Nat.le_trans callBudgetBounded subStepBounded))
-                (Nat.not_succ_le_zero 0)
-          | nextTarget + 1 =>
-            match bound with
-            | 0 => absurd boundAtLeast (Nat.not_succ_le_zero nextTarget)
-            | nextBound + 1 => by
-              have nextBounded : nextTarget ≤ nextBound := Nat.le_of_succ_le_succ boundAtLeast
-              have inputSmaller : ∀ subStep,
-                subStep ≤ nextTarget + 1 →
-                  subStep < nextTarget + 1 ∨
-                    (subStep = nextTarget + 1 ∧ sizeOf inputTyp < sizeOf (Pre.AST.TFn inputTyp outputTyp)) :=
-                λ subStep subStepBounded =>
-                  match Nat.lt_or_eq_of_le subStepBounded with
-                  | .inl stepStrict => .inl stepStrict
-                  | .inr stepEqual => .inr ⟨stepEqual, by decreasing_trivial⟩
-              simp only [atNextStep, SiProp.forall_holds]
-              refine forall_congr' (λ argVal => forall_congr' (λ subStep => forall_congr' (λ subStepBounded => ?_)))
-              refine imp_congr
-                (compareAtSubStep inputTyp (nextBound + 1) (nextTarget + 1) subStep currentEnv argVal
-                  (inputSmaller subStep subStepBounded)
-                  (Nat.le_trans subStepBounded boundAtLeast) subStepBounded)
-                (forall_congr' (λ callFuel => forall_congr' (λ callBudgetBounded => ?_)))
-              cases currentVal.apply argVal callFuel with
-              | outOfFuel => exact Iff.rfl
-              | yield outcome =>
-                cases outcome with
-                | none => exact Iff.rfl
-                | some resultValue =>
-                  have positiveBudget : 1 ≤ 3 ^ callFuel := Nat.one_le_pow callFuel 3 (by decide)
-                  have remainingBounded : subStep - 3 ^ callFuel ≤ nextTarget := by omega
-                  exact compareAtSubStep (outputTyp.apply .only) nextBound nextTarget (subStep - 3 ^ callFuel)
-                    (currentEnv.set (currentSerial + 1) argVal) resultValue
-                    (.inl (Nat.lt_succ_of_le remainingBounded))
-                    (Nat.le_trans remainingBounded nextBounded) remainingBounded
-        simp only [canInhabitUpTo]
-        split
-        · exact functionBranch
-        · exact functionBranch
-        · exact Iff.rfl
-    termination_by (targetStep, sizeOf currentTyp)
-    decreasing_by
-      all_goals simp_wf
-      all_goals first
-        | (rcases smallerMeasure with stepStrict | ⟨rfl, sizeStrict⟩
-           · exact Prod.Lex.left _ _ stepStrict
-           · exact Prod.Lex.right _ sizeStrict)
-        | exact Prod.Lex.left _ _ stepStrict
-        | exact Prod.Lex.right _ (by decreasing_trivial)
-    (stepBoundIrrelevant typ.value lowStep highStep typ.captured val stepBounded).mp
-      ((val.canInhabitUpTo typ.value highStep typ.captured).closed holdsHigh stepBounded)
+def canInhabit {serial} (typ : ExeTyp serial) (val : ExeVal) (step : Nat) : Prop :=
+  match typ with
+  | ⟨.TTop, _⟩ => True
+  | ⟨.TBot, _⟩ => False
+  | ⟨.TAnd left right, env⟩ =>
+    val.canInhabit ⟨left, env⟩ step ∧ val.canInhabit ⟨right, env⟩ step
+  | ⟨.TOr left right, env⟩ =>
+    val.canInhabit ⟨left, env⟩ step ∨ val.canInhabit ⟨right, env⟩ step
+  | ⟨.TLit, _⟩ =>
+    match val.value with
+    | .lit _ => True
+    | _ => False
+  | ⟨.TFn input output, env⟩ =>
+    match val.value with
+    | .fn _ _ _
+    | .fnPrimitive _ _ =>
+      ∀ argVal subStep,
+        subStep ≤ step →
+          argVal.canInhabit ⟨input, env⟩ subStep →
+            (val.apply argVal).isSafe
+              (ExeVal.canInhabit ⟨output.apply .only, env.set (serial + 1) argVal⟩) subStep
+    | _ => False
+  | ⟨.TOnlyMember lower upper, env⟩ =>
+    match val.value with
+    | .onlyTypeDef memberTyp =>
+      ∀ (elemVal : ExeVal) subStep,
+        subStep < step →
+          (elemVal.canInhabit ⟨lower, env⟩ subStep →
+            elemVal.canInhabit ⟨memberTyp, val.captured⟩ subStep) ∧
+          (elemVal.canInhabit ⟨memberTyp, val.captured⟩ subStep →
+            elemVal.canInhabit ⟨upper, env⟩ subStep)
+    | _ => False
+  | ⟨.TOnlySelection path, env⟩ =>
+    match Pure.evaluate path env with
+    | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
+      ∀ nextStep,
+        nextStep < step →
+          val.canInhabit ⟨memberTyp, captured⟩ nextStep
+    | _ => False
+  | ⟨.TSingleton path, env⟩ =>
+    match Pure.evaluate path env with
+    | some expected => expected.sameValue val
+    | none => False
+  | ⟨.TLater inner, env⟩ =>
+    ∀ nextStep,
+      nextStep < step →
+        val.canInhabit ⟨inner, env⟩ nextStep
+termination_by (step, sizeOf typ.value)
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (have positiveBudget : 1 ≤ 3 ^ fuel := Nat.one_le_pow fuel 3 (by decide)
+       exact Prod.Lex.left _ _ (by omega))
+    | exact Prod.Lex.left _ _ (by omega)
+    | (rcases Nat.lt_or_eq_of_le ‹subStep ≤ step› with stepStrict | rfl
+       · exact Prod.Lex.left _ _ stepStrict
+       · exact Prod.Lex.right _ (by decreasing_trivial))
+    | exact Prod.Lex.right _ (by decreasing_trivial)
 
 end ExeVal
 
