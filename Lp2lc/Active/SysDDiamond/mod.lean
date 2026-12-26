@@ -6,4 +6,6 @@ import «Lp2lc».Active.SysDDiamond.Soundness.Eval
 import «Lp2lc».Active.SysDDiamond.Soundness.SemType
 import «Lp2lc».Active.SysDDiamond.Soundness.SemTyping
 import «Lp2lc».Active.SysDDiamond.Soundness.Conjecture
+import «Lp2lc».Active.SysDDiamond.Soundness.Proof.SemType
+import «Lp2lc».Active.SysDDiamond.Soundness.Proof.SemTyping
 import «Lp2lc».Active.SysDDiamond.Soundness.Proof.Conjecture
