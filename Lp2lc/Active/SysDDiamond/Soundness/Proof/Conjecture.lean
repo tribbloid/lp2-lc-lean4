@@ -529,7 +529,7 @@ private def sameSlot (leftEnv : ExeBindings) (leftSerial : Nat) (rightEnv : ExeB
 /-- Extending both environments at their respective next binder slots with `sameValue`-related arguments shifts
 `sameSlot` from `(leftSerial, rightSerial)` to `(leftSerial + 1, rightSerial + 1)`. -/
 private theorem sameSlotExtend {leftEnv : ExeBindings} {rightEnv leftSerial rightSerial}
-    {leftArgument : ExeVal} {rightArgument source target}
+    {leftArgument rightArgument source target}
     (sameArgument : leftArgument.sameValue rightArgument)
     (sameBefore : leftEnv.sameSlot leftSerial rightEnv rightSerial source target) :
     ExeBindings.sameSlot (leftEnv.set (leftSerial + 1) leftArgument) (leftSerial + 1)
@@ -863,7 +863,7 @@ namespace Pure
 produces `sameValue`-related runtime closures. -/
 private theorem evaluateSameSyntax {leftSerial rightSerial}
     {leftPath : Pure leftSerial} {rightPath : Pure rightSerial}
-    {leftEnv : ExeBindings} {rightEnv}
+    {leftEnv rightEnv}
     (samePath : Pre.AST.sameSyntax leftPath rightPath (λ _ => .only) id
       (λ source target => leftEnv.sameSlot leftSerial rightEnv rightSerial source.down target)) :
     (leftPath.evaluate leftEnv = none ∧ rightPath.evaluate rightEnv = none) ∨
@@ -927,7 +927,7 @@ mutual
 `ExeVal.sameValue` at every fuel bound. -/
 private theorem Trm.evaluateSameSyntax {leftSerial rightSerial}
     {leftTerm : Trm leftSerial} {rightTerm : Trm rightSerial}
-    {leftEnv : ExeBindings} {rightEnv}
+    {leftEnv rightEnv}
     (sameTerm : Pre.AST.sameSyntax leftTerm rightTerm (λ _ => .only) id
       (λ source target => leftEnv.sameSlot leftSerial rightEnv rightSerial source.down target))
     (fuel : Nat) :
@@ -975,7 +975,7 @@ termination_by (fuel, 0)
 /-- Applying `sameValue`-related callees to `sameValue`-related arguments yields equivalent evaluation outcomes up to
 `ExeVal.sameValue` at every fuel bound. -/
 private theorem ExeVal.applySameValue {leftFunction : ExeVal} {rightFunction}
-    {leftArgument : ExeVal} {rightArgument}
+    {leftArgument rightArgument}
     (sameFunction : leftFunction.sameValue rightFunction)
     (sameArgument : leftArgument.sameValue rightArgument) (fuel : Nat) :
     sameEvaluationOutcome (leftFunction.apply leftArgument fuel) (rightFunction.apply rightArgument fuel) := by
@@ -1024,7 +1024,7 @@ namespace Typ
 step-bounded semantic satisfaction at every step up to both bounds. -/
 private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
     {leftTyp : Typ leftSerial} {rightTyp : Typ rightSerial}
-    {leftEnv : ExeBindings} {rightEnv} {leftVal : ExeVal} {rightVal targetStep leftBound rightBound}
+    {leftEnv rightEnv leftVal rightVal targetStep leftBound rightBound}
     (leftBoundAtLeast : targetStep ≤ leftBound) (rightBoundAtLeast : targetStep ≤ rightBound)
     (sameTyp : Pre.AST.sameSyntax leftTyp rightTyp (λ _ => .only) id
       (λ source target => leftEnv.sameSlot leftSerial rightEnv rightSerial source.down target))
@@ -1098,13 +1098,11 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
   | .TLater leftInner => by
     cases rightTyp <;> try exact False.elim sameTyp
     case TLater rightInner =>
-      simpa only [Typ.isSemanticallySatisfiedUpTo] using
-        guardedLaterCongruence
-          (leftGuard := λ nextStep => Typ.isSemanticallySatisfiedUpTo leftInner nextStep leftEnv leftVal)
-          (rightGuard := λ nextStep => Typ.isSemanticallySatisfiedUpTo rightInner nextStep rightEnv rightVal)
-          (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded nextRightBounded =>
-            have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-            sameSyntaxSatisfaction nextLeftBounded nextRightBounded sameTyp sameVal)
+      simp only [Typ.isSemanticallySatisfiedUpTo]
+      exact guardedLaterCongruence (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded
+        nextRightBounded =>
+          have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+          sameSyntaxSatisfaction nextLeftBounded nextRightBounded sameTyp sameVal)
   | .TOnlySelection leftPath => by
     cases rightTyp <;> try exact False.elim sameTyp
     case TOnlySelection rightPath =>
@@ -1120,10 +1118,8 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
             rw [ExeVal.sameValueUnfold] at sameMember
             cases mVal₁ <;> cases mVal₂ <;> try exact False.elim sameMember
             case onlyTypeDef.onlyTypeDef mTyp₁ mTyp₂ =>
-              exact guardedLaterCongruence
-                (leftGuard := λ nextStep => Typ.isSemanticallySatisfiedUpTo mTyp₁ nextStep mCap₁ leftVal)
-                (rightGuard := λ nextStep => Typ.isSemanticallySatisfiedUpTo mTyp₂ nextStep mCap₂ rightVal)
-                (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded nextRightBounded =>
+              exact guardedLaterCongruence (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded
+                nextRightBounded =>
                   have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
                   sameSyntaxSatisfaction nextLeftBounded nextRightBounded sameMember sameVal)
             all_goals exact Iff.rfl
@@ -1137,21 +1133,11 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
         try exact False.elim sameValSyntax
       case onlyTypeDef.onlyTypeDef mTyp₁ mTyp₂ =>
         dsimp only [Pre.AST.sameSyntax] at sameValSyntax
-        exact guardedLaterCongruence
-          (leftGuard := λ nextStep =>
-            let exact := Typ.isSemanticallySatisfiedUpTo mTyp₁ nextStep leftVal.captured
-            iprop(∀ elemVal,
-              (Typ.isSemanticallySatisfiedUpTo lower₁ nextStep leftEnv elemVal → exact elemVal) ∧
-                (exact elemVal → Typ.isSemanticallySatisfiedUpTo upper₁ nextStep leftEnv elemVal)))
-          (rightGuard := λ nextStep =>
-            let exact := Typ.isSemanticallySatisfiedUpTo mTyp₂ nextStep rightVal.captured
-            iprop(∀ elemVal,
-              (Typ.isSemanticallySatisfiedUpTo lower₂ nextStep rightEnv elemVal → exact elemVal) ∧
-                (exact elemVal → Typ.isSemanticallySatisfiedUpTo upper₂ nextStep rightEnv elemVal)))
-          (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded nextRightBounded => by
+        exact guardedLaterCongruence (λ nextTarget nextLeftBound nextRightBound targetEq _ _ nextLeftBounded
+          nextRightBounded => by
             have subTypEquivalence {subSerial₁ subSerial₂}
                 {subTyp₁ : Typ subSerial₁} {subTyp₂ : Typ subSerial₂}
-                {subEnv₁ : ExeBindings} {subEnv₂}
+                {subEnv₁ subEnv₂}
                 (sameSubTyp : Pre.AST.sameSyntax subTyp₁ subTyp₂ (λ _ => .only) id
                   (λ source target => subEnv₁.sameSlot subSerial₁ subEnv₂ subSerial₂ source.down target))
                 (elemVal : ExeVal) {subStep} (subStepBounded : subStep ≤ nextTarget) :
@@ -1350,7 +1336,7 @@ end Typ
 namespace ExeTyp
 
 /-- Runtime values related by `ExeVal.sameValue` satisfy the exact same semantic types. -/
-private theorem sameValueIrrelevant {serial} (typ : ExeTyp serial) {leftVal : ExeVal} {rightVal}
+private theorem sameValueIrrelevant {serial} (typ : ExeTyp serial) {leftVal rightVal}
     (sameVal : leftVal.sameValue rightVal) :
     typ.isSemanticallySatisfiedBy leftVal = typ.isSemanticallySatisfiedBy rightVal := by
   refine stepPropositionExtensional (λ step => Typ.sameSyntaxSatisfaction (Nat.le_refl step) (Nat.le_refl step)
@@ -1614,7 +1600,7 @@ private theorem isSemanticSubtypeTighten {lower₁ upper₁ lower₂ upper₂} :
 /-- Semantic compatibility of dependent function subtyping (`CompilerTyp.isSubtype.function`)[^dot-iris].
 
 [^dot-iris]: Corresponds to `sAll_Stp_All` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeFunction {input₁ input₂} {output₁ output₂ : Binded serial .typ}
+private theorem isSemanticSubtypeFunction {input₁ input₂ output₁ output₂}
     (domainSound : isSemanticSubtype ⟨serial, input₂, ctx⟩ ⟨serial, input₁, ctx⟩)
     (codomainSound : isSemanticSubtype ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩
       ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩) :
@@ -1781,7 +1767,7 @@ private theorem resolveBelowFunction {typ}
 /-- Semantic compatibility of lexical variable path lookup (`Pure.isTyped.variable`)[^dot-iris].
 
 [^dot-iris]: Corresponds to `sP_Var` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-private theorem isDisjunctivelyTypedVariable {typ : CompilerTyp}
+private theorem isDisjunctivelyTypedVariable {typ}
     (hasVariable : typ.hasVariable path) :
     path.isDisjunctivelyTyped typ := by
   obtain ⟨typSerial, varMatch⟩ := hasVariable
@@ -1824,7 +1810,7 @@ end
 
 section
 
-variable {serial} {ctx : CompilerCtx}
+variable {serial ctx}
 
 /-- Semantic typing of primitive function callbacks `Val.fnPrimitive` under
 `Binded.isSatisfiedByPrimitive`[^dot-iris].
@@ -2088,8 +2074,7 @@ private theorem hasSemanticCallResultPure {argumentPath : Pure serial} {resultTy
 (`CompilerTyp.hasCallResult.avoid`)[^dot-iris].
 
 [^dot-iris]: Analogous to `sT_All_E` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argumentTyp}
-    {resultTyp : Typ serial} {wide}
+private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argumentTyp resultTyp wide}
     (argSound : argumentTerm.isSemanticallyTyped ⟨serial, argumentTyp, ctx⟩)
     (domainSound : isSemanticSubtype ⟨serial, argumentTyp, ctx⟩ ⟨serial, input, ctx⟩)
     (widenedSound : isSemanticSubtype ⟨serial + 1, output.apply .only, ctx.extend argumentTyp⟩
@@ -2126,7 +2111,7 @@ section
 variable {serial} {argument : Trm serial}
 
 /-- Semantic compatibility of callee contravariance on call results (`CompilerTyp.hasCallResult.subsumption`). -/
-private theorem hasSemanticCallResultSubsumption {source target : CompilerTyp} {result}
+private theorem hasSemanticCallResultSubsumption {source : CompilerTyp} {target result}
     (subSound : source.isSemanticSubtype target)
     (callSound : target.hasSemanticCallResult argument result) :
     source.hasSemanticCallResult argument result := by
@@ -2194,7 +2179,7 @@ variable {serial}
 /-- Semantic compatibility of term application (`Trm.isTyped.apply`)[^dot-iris].
 
 [^dot-iris]: Analogous to `sT_All_E` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-private theorem isSemanticallyTypedApply {functionTerm : Trm serial} {argumentTerm} {callee : CompilerTyp} {result}
+private theorem isSemanticallyTypedApply {functionTerm : Trm serial} {argumentTerm callee result}
     (fnSound : functionTerm.isSemanticallyTyped callee) (callSound : callee.hasSemanticCallResult argumentTerm result) :
     isSemanticallyTyped (.apply functionTerm argumentTerm) result := by
   refine ⟨callSound.2.1, λ env step ctxHolds fuel budgetBounded => ?_⟩

@@ -216,12 +216,10 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
       | .TLit => by simp only [Typ.isSemanticallySatisfiedUpTo]
       | .TSingleton _ => by simp only [Typ.isSemanticallySatisfiedUpTo]
       | .TLater innerTyp => by
-        simpa only [Typ.isSemanticallySatisfiedUpTo] using
-          guardedLaterEquivalence
-            (guardProp := λ nextStep => Typ.isSemanticallySatisfiedUpTo innerTyp nextStep currentEnv currentVal)
-            (λ nextTarget nextBound targetEq _ nextBounded =>
-              have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-              stepBoundIrrelevant innerTyp nextTarget nextBound currentEnv currentVal nextBounded)
+        simp only [Typ.isSemanticallySatisfiedUpTo]
+        exact guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
+          have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+          stepBoundIrrelevant innerTyp nextTarget nextBound currentEnv currentVal nextBounded)
       | .TOnlySelection _ => by
         have selectionBranch : ∀ {memberSerial} (memberTyp : Typ memberSerial) (captured : ExeBindings),
           (atNextStep bound (λ nextStep _ =>
@@ -229,11 +227,9 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
           (atNextStep targetStep (λ nextStep _ =>
             iprop(▷ (memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)))).holds targetStep :=
           λ memberTyp captured =>
-            guardedLaterEquivalence
-              (guardProp := λ nextStep => memberTyp.isSemanticallySatisfiedUpTo nextStep captured currentVal)
-              (λ nextTarget nextBound targetEq _ nextBounded =>
-                have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
-                stepBoundIrrelevant memberTyp nextTarget nextBound captured currentVal nextBounded)
+            guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded =>
+              have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
+              stepBoundIrrelevant memberTyp nextTarget nextBound captured currentVal nextBounded)
         simp only [Typ.isSemanticallySatisfiedUpTo]
         split
         · rename_i memberSerial memberTyp captured _
@@ -254,13 +250,7 @@ def ExeTyp.isSemanticallySatisfiedBy {serial} (typ : ExeTyp serial) (val : ExeVa
                 (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))).holds
               targetStep :=
           λ memberTyp =>
-            guardedLaterEquivalence
-              (guardProp := λ nextStep =>
-                let exact := memberTyp.isSemanticallySatisfiedUpTo nextStep currentVal.captured
-                iprop(∀ elemVal,
-                  (Typ.isSemanticallySatisfiedUpTo lowerTyp nextStep currentEnv elemVal → exact elemVal) ∧
-                    (exact elemVal → Typ.isSemanticallySatisfiedUpTo upperTyp nextStep currentEnv elemVal)))
-              (λ nextTarget nextBound targetEq _ nextBounded => by
+            guardedLaterEquivalence (λ nextTarget nextBound targetEq _ nextBounded => by
                 have stepStrict : nextTarget < targetStep := targetEq ▸ Nat.lt_succ_self nextTarget
                 have atNext {subSerial} (subTyp : Typ subSerial) (subEnv : ExeBindings) (elemVal : ExeVal)
                     {subStep} (subStepBounded : subStep ≤ nextTarget) :=
