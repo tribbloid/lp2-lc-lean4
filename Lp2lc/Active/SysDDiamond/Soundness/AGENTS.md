@@ -23,8 +23,9 @@ also holds at smaller steps.
       their reference sites whenever the receiver is a subject variable (annotating the receiver's implicit binder with
       its subject type when needed for resolution, while keeping prefix form where Lean unfolds the receiver past the
       `abbrev`—such as bare `Pre.AST` constructors, `Binded.apply` results, or pattern-extracted subterms). This
-      namespace rule does not apply to external subjects (such as `Nat` or `RecOpt`); keep their predicates in the local
-      namespace rather than extending external namespaces.
+      namespace rule does not apply to external subjects outside the project (such as `Nat`); keep their predicates in
+      the local namespace rather than extending external namespaces (project-local utilities like `RecOpt` may still
+      host dot-notation predicates such as `RecOpt.isSafe`).
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
       `Blaisorblade/dot-iris`), cite both the upstream library and its corresponding definition/lemma name in a
@@ -34,17 +35,21 @@ also holds at smaller steps.
 - Keep the three numeric indices distinct in code, comments, and documentation:
     - `serial` for the De Bruijn binder index (`Typ serial`, `Trm serial`, `ExeBindings.canInhabit`).
     - `fuel` strictly for the operational evaluation bound passed to `Trm.evaluate`, `ExeVal.apply`, and `RecOpt`.
-    - `step` for the semantic step index (`SiProp`, `ExeVal.canInhabitUpTo`), which strictly decreases at
-          later/next steps (`nextStep < step`).
-- Keep `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`, `⊢`, `▷`) for step-indexed predicates and
-      judgments (`RecOpt.isSafe`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`,
-      `CompilerTyp.isSemanticSubtype`, `Trm.isSemanticallyTyped`, `Binded.isSatisfiedByPrimitive`,
-      `Pure.isSemanticallyTyped`, `CompilerTyp.hasSemanticCallResult`).
+    - `step` for the semantic step index (`Nat` in `RecOpt.isSafe`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`,
+          and `Proof/` `SiProp` wrappers), which strictly decreases at later/next steps (`nextStep < step`).
+- Split step-indexed predicates and judgments between specification modules and `Proof/`:
+    - Specification modules (`SemType.lean`, `SemTyping.lean`, `Conjecture.lean`) define pure step-indexed `holds`
+          predicates (`... → Nat → Prop`, namely `RecOpt.isSafe`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`) and
+          `Prop`-valued judgments (`CompilerTyp.isSemanticSubtype`, `Trm.isSemanticallyTyped`,
+          `Binded.isSatisfiedByPrimitive`) without `SiProp`, `iprop(...)`, `⊢`, `closed` proofs, or extra step-budget
+          typeclasses (use `Nat` for `step`).
+    - `Proof/` wraps those `holds` predicates into `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`,
+          `⊢`, `▷`) by proving downward closure (`closed`) directly over the specification `holds` definitions
+          without repeating their algorithms.
     - Note: `Iris`'s `SIdx` requires a total order (needed for `BI.later_sExists_false`), whereas our use case only
           relies on downward closure, Kripke implication, `▷`, and well-founded recursion (not `BI` laws, separation
           logic, or `Iris.fixpoint`). If multi-guard or non-linear guards are needed later, `SI` in `SiProp` can be
           generalized to a well-founded partial order (e.g. via a local downward-closed predicate wrapper).
-- Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeVal.canInhabit` directly as a `SiProp`
-      via step-bounded well-founded recursion (`ExeVal.canInhabitUpTo` with `atNextStep`,
-      letting Lean infer termination on `(step, sizeOf typ)`), avoiding contractiveness proofs, Banach fixpoints, and
-      binder-level index-equality casts.
+- Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeVal.canInhabit` directly as a step-indexed `Nat → Prop`
+      predicate via well-founded recursion on `(step, sizeOf typ.value)`, avoiding contractiveness proofs, Banach
+      fixpoints, auxiliary step-bound wrappers, and binder-level index-equality casts.
