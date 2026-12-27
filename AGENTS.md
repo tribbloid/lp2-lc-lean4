@@ -137,6 +137,11 @@ Lean rules in this section do not apply to [Docs](Docs/AGENTS.md), which holds p
 - Do not import or modify Lean files in ".obsolete" directory.
 - Do not `open` a namespace if it is defined in the same file.
 - Do not declare functions or other definitions in the `_root_` namespace.
+- Do not use syntax or macro rules (`macro_rules`, `macro`, `notation`, `infix`, `prefix`, `postfix`) to shadow
+      built-in operators or mimic a typeclass (such as `LE`, `LT`, or `HasEquiv`) where typeclass resolution cannot
+      apply (for example, inside the `mutual` block defining its backing relation); every occurrence of a built-in
+      typeclass operator must elaborate to that typeclass projection, using the underlying declaration directly
+      elsewhere.
 - Do not use the following Lean keywords:
     - `forall` (use `∀`)
     - `exists` (use `∃`)
