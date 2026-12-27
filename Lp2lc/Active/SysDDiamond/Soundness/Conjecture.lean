@@ -70,6 +70,7 @@ inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
       (memberTyped : Trm.isTyped (.pure path) ⟨serial, .TOnlyMember lower upper, ctx⟩)
       (left : first.isTyped ⟨serial, .TSingleton path, ctx⟩) (right : second.isTyped ⟨serial, .TSingleton path, ctx⟩) :
       CompilerTyp.isSubtype ⟨serial, .TOnlySelection first, ctx⟩ ⟨serial, .TOnlySelection second, ctx⟩
+      -- TODO: unlike value, type & propositions can't benefit from dot-notations, def like this should not be in the namespace of the caller
 
 /-- `path.isTyped typ` reads a stable path's type for selection. It uses a function's declared signature.
 `Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.
