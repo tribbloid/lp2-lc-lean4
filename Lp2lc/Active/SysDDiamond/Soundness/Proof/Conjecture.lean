@@ -1168,7 +1168,7 @@ private def aboveFunction {serial} (typ : Typ serial) : Prop :=
 /-- Declarative subtyping preserves `Typ.aboveFunction`, preventing unchecked function literals from subtyping member
 or singleton types. -/
 private theorem aboveFunctionPreserved {source : CompilerTyp} {target}
-    (subtype : source.isSubtype target) (sourceAbove : source.value.aboveFunction) :
+    (subtype : source ≤ target) (sourceAbove : source.value.aboveFunction) :
     target.value.aboveFunction := by
   refine (CompilerTyp.isSubtype.rec
     (motive_1 := λ curSource curTarget _ => curSource.value.aboveFunction → curTarget.value.aboveFunction)
@@ -1479,7 +1479,7 @@ private def isDisjunctivelyTyped {serial} (path : Pure serial) (typ : CompilerTy
     (path.isSemanticallyTyped typ ∨
       ∃ (input : Typ serial) (output : Binded serial .typ) (body : Binded serial .trm),
         path = .val (.fn input output body) ∧
-          CompilerTyp.isSubtype ⟨serial, .TFn input output, typ.captured⟩ typ ∧
+          ⟨serial, .TFn input output, typ.captured⟩ ≤ typ ∧
           CompilerTyp.isSemanticSubtype ⟨serial, .TFn input output, typ.captured⟩ typ)
 
 section
@@ -1587,8 +1587,7 @@ private theorem isDisjunctivelyTypedSingleton {typ}
 
 [^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
 private theorem isDisjunctivelyTypedSubsumption {source target}
-    (baseDisjunctive : path.isDisjunctivelyTyped source)
-    (subtype : source.isSubtype target)
+    (baseDisjunctive : path.isDisjunctivelyTyped source) (subtype : source ≤ target)
     (subtypeSound : source.isSemanticSubtype target) :
     path.isDisjunctivelyTyped target := by
   rcases baseDisjunctive with ⟨baseSerial, pureBase | ⟨input, output, body, fnEq, synSub, semSub⟩⟩
