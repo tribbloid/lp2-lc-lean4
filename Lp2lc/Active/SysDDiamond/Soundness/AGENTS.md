@@ -55,3 +55,12 @@ also holds at smaller steps.
 - Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeVal.canInhabit` directly as a step-indexed `Nat → Prop`
       predicate via well-founded recursion on `(step, sizeOf typ.value)`, avoiding contractiveness proofs, Banach
       fixpoints, auxiliary step-bound wrappers, and binder-level index-equality casts.
+- Keep `Conjecture.lean` and `Tests/Example/Conjecture.scala` synchronized in the same task (in an immediately paired
+      commit) whenever declarative judgments or constructors (`CompilerTyp.isSubtype`, `Pure.isTyped`,
+      `CompilerTyp.hasCallResult`, `Trm.isTyped`) are added, renamed, reordered, or semantically revised:
+    - Maintain 1-to-1 correspondence in object/method names, order, and semantics across `Subtyping`, `PureTyping`,
+          `Call`, and `Typing`, without using higher-kinded type constructors absent from System D_<>.
+    - When Scala 3 cannot mirror a rule directly (such as eager function-body checking, non-narrowing structural method
+          subtyping, primitive soundness, or `TLater`/`skip`), verify the limitation where feasible and document the
+          exact difference in `Conjecture.lean`'s module header docstring.
+    - Verify both `lake build` and `sbt compile` after revising the pair.
