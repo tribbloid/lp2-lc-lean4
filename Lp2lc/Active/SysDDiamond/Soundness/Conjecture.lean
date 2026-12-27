@@ -16,6 +16,10 @@ namespace Lp2lc.Active.SysDDiamond
 
 mutual
 
+-- TODO: arguments of type "Pure" are all wrong, they should be named "pure" instead of "path" to maintain consistency (despite only defined for System D_<>)
+
+-- TODO: this file is out of synchronisation with its corresponding Scala file
+
 /-- Declarative subtyping judgment: `source.isSubtype target` (`source ≤ target`) means that `source` and `target` share
 a lexical context and a value of type `source` can be used at type `target`[^dot-iris].
 
