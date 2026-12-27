@@ -52,18 +52,14 @@ object Conjecture {
       summon[A =:= B]
     }
 
-    /* Compare inputs contravariantly, then compare dependent results at the target input type */
-    def function[L1, U1, L2 >: L1, U2 <: U1](
-        f: DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }
-    ): DepFn[Member[L2, U2]] { def apply(p: Member[L2, U2]): U2 } = {
-      summon[
-        (DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }) <:<
-          (DepFn[Member[L2, U2]] { def apply(p: Member[L2, U2]): U1 })
-      ]
-      new DepFn[Member[L2, U2]] {
-        def apply(p: Member[L2, U2]): U2 = f(p)
-      }
-    }
+    /* Compare inputs contravariantly and dependent outputs covariantly */
+    def function[S, T <: S, R >: S] =
+      summon[(DepFn[S] { def apply(p: S): p.type }) <:< (DepFn[T] { def apply(p: T): R })]
+
+    /* Scala retains the wider source parameter in structural subtyping rather than narrowing it to T. */
+    private val narrowedFunctionSubtyping: false = scala.compiletime.testing.typeChecks(
+      "def narrow[S, T <: S] = summon[(DepFn[S] { def apply(p: S): p.type }) <:< (DepFn[T] { def apply(p: T): T })]"
+    )
 
     /* The declared lower bound is a subtype of p.Type */
     def selectionLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
@@ -90,7 +86,7 @@ object Conjecture {
     /* The payload b has the chosen literal type TLit */
     def literal[TLit](b: TLit): TLit = b
 
-    /* Check the body under the bound argument, returning a dependent result */
+    /* A function literal introduces its declared dependent signature; Scala checks its body eagerly at introduction */
     def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Type => U } =
       new DepFn[Member[L, U]] {
         def apply(p: Member[L, U]): p.Type => U = x => x
@@ -144,7 +140,7 @@ object Conjecture {
 
   object Typing {
 
-    /* Use a stable expression as a term of the same type */
+    /* Lift a checked stable expression to a term of the same type */
     def pure[T](p: T): T = p
 
     /* Apply the callee e of type F to a and return the call result R */
