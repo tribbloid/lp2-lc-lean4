@@ -19,9 +19,9 @@ also holds at smaller steps.
       may appear only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
       `CompilerTyp`, `ExeBindings`, `Binded`) under that subject's intrinsic namespace (e.g. `Trm.isSemanticallyTyped`,
-      `CompilerTyp.isSubtype`, `Pure.isTyped`, `ExeBindings.canInhabit`). Write applied `CompilerTyp.isSubtype`
-      propositions with `≤` (`LE CompilerTyp`, plus a section-local `≤` infix over `CompilerTyp.isSubtype`'s `mutual`
-      inductive block before the `LE` instance is declared; recursor and constructor projections keep
+      `CompilerTyp.isSubtype`, `Pure.isTyped`, `ExeBindings.canInhabit`). Once `instance : LE CompilerTyp` is declared
+      after `CompilerTyp.isSubtype`'s `mutual` inductive block, write applied `CompilerTyp.isSubtype` propositions with
+      `≤` (`LE.le`; inside that `mutual` block, and for recursor and constructor projections, keep
       `CompilerTyp.isSubtype`), and prefer dot notation at other predicate application sites whenever the receiver is a
       subject variable (annotating the receiver's implicit binder with its subject type when needed for resolution,
       while keeping prefix form where Lean unfolds the receiver past the `abbrev`—such as bare `Pre.AST` constructors,
