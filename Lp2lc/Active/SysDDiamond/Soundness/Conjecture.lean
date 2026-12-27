@@ -14,60 +14,58 @@ bound `upper` directly. Here `CompilerTyp.isSubtype.selectionUpper` yields `TLat
 
 namespace Lp2lc.Active.SysDDiamond
 
-section
-
-local macro_rules | `($source ≤ $target) => `($(Lean.mkIdent `CompilerTyp.isSubtype) $source $target)
-
 mutual
 
-/-- Declarative subtyping judgment: `source ≤ target` (`CompilerTyp.isSubtype`) means that `source` and `target` share
+/-- Declarative subtyping judgment: `source.isSubtype target` (`source ≤ target`) means that `source` and `target` share
 a lexical context and a value of type `source` can be used at type `target`[^dot-iris].
 
 [^dot-iris]: Corresponds to `subtype` (`Γ t⊢ₜ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/subtyping.v`). -/
 inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
-  | reflexive {typ} : typ ≤ typ
-  | transitive {source middle} (left : source ≤ middle) (right : middle ≤ target) : source ≤ target
+  | reflexive {typ : CompilerTyp} : typ.isSubtype typ
+  | transitive {source middle : CompilerTyp} (left : source.isSubtype middle) (right : middle.isSubtype target) :
+      source.isSubtype target
 
-  | top {typ} : typ ≤ { typ with value := .TTop }
-  | bottom : { typ with value := .TBot } ≤ typ
+  | top {typ : CompilerTyp} : typ.isSubtype { typ with value := .TTop }
+  | bottom : CompilerTyp.isSubtype { typ with value := .TBot } typ
 
-  | andLeft : ⟨serial, .TAnd typ₁ typ₂, ctx⟩ ≤ ⟨serial, typ₁, ctx⟩
-  | andRight : ⟨serial, .TAnd typ₁ typ₂, ctx⟩ ≤ ⟨serial, typ₂, ctx⟩
-  | andIntroduction {source typ₁ typ₂} (left : source ≤ { source with value := typ₁ })
-      (right : source ≤ { source with value := typ₂ }) :
-      source ≤ { source with value := .TAnd typ₁ typ₂ }
+  | andLeft : CompilerTyp.isSubtype ⟨serial, .TAnd typ₁ typ₂, ctx⟩ ⟨serial, typ₁, ctx⟩
+  | andRight : CompilerTyp.isSubtype ⟨serial, .TAnd typ₁ typ₂, ctx⟩ ⟨serial, typ₂, ctx⟩
+  | andIntroduction {source : CompilerTyp} {typ₁ typ₂} (left : source.isSubtype { source with value := typ₁ })
+      (right : source.isSubtype { source with value := typ₂ }) :
+      source.isSubtype { source with value := .TAnd typ₁ typ₂ }
 
-  | orLeft : ⟨serial, typ₁, ctx⟩ ≤ ⟨serial, .TOr typ₁ typ₂, ctx⟩
-  | orRight : ⟨serial, typ₂, ctx⟩ ≤ ⟨serial, .TOr typ₁ typ₂, ctx⟩
-  | orElimination {target typ₁ typ₂} (left : { target with value := typ₁ } ≤ target)
-      (right : { target with value := typ₂ } ≤ target) :
-      { target with value := .TOr typ₁ typ₂ } ≤ target
+  | orLeft : CompilerTyp.isSubtype ⟨serial, typ₁, ctx⟩ ⟨serial, .TOr typ₁ typ₂, ctx⟩
+  | orRight : CompilerTyp.isSubtype ⟨serial, typ₂, ctx⟩ ⟨serial, .TOr typ₁ typ₂, ctx⟩
+  | orElimination {target typ₁ typ₂}
+      (left : CompilerTyp.isSubtype { target with value := typ₁ } target)
+      (right : CompilerTyp.isSubtype { target with value := typ₂ } target) :
+      CompilerTyp.isSubtype { target with value := .TOr typ₁ typ₂ } target
 
-  | member (lower : ⟨serial, lower₂, ctx⟩ ≤ ⟨serial, lower₁, ctx⟩)
-      (upper : ⟨serial, upper₁, ctx⟩ ≤ ⟨serial, upper₂, ctx⟩) :
-      ⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ ≤ ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
-  | tighten : ⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩ ≤
+  | member (lower : CompilerTyp.isSubtype ⟨serial, lower₂, ctx⟩ ⟨serial, lower₁, ctx⟩)
+      (upper : CompilerTyp.isSubtype ⟨serial, upper₁, ctx⟩ ⟨serial, upper₂, ctx⟩) :
+      CompilerTyp.isSubtype ⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
+  | tighten : CompilerTyp.isSubtype ⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩
       ⟨serial, .TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂), ctx⟩
 
-  | function (domain : ⟨serial, input₂, ctx⟩ ≤ ⟨serial, input₁, ctx⟩)
-      (codomain : ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩ ≤
+  | function (domain : CompilerTyp.isSubtype ⟨serial, input₂, ctx⟩ ⟨serial, input₁, ctx⟩)
+      (codomain : CompilerTyp.isSubtype ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩
         ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩) :
-      ⟨serial, .TFn input₁ output₁, ctx⟩ ≤ ⟨serial, .TFn input₂ output₂, ctx⟩
+      CompilerTyp.isSubtype ⟨serial, .TFn input₁ output₁, ctx⟩ ⟨serial, .TFn input₂ output₂, ctx⟩
 
   | selectionLower {path : Pure serial} (pathTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
-      ⟨serial, lower, ctx⟩ ≤ ⟨serial, .TOnlySelection path, ctx⟩
+      CompilerTyp.isSubtype ⟨serial, lower, ctx⟩ ⟨serial, .TOnlySelection path, ctx⟩
   | selectionUpper {path : Pure serial} (pathTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
-      ⟨serial, .TOnlySelection path, ctx⟩ ≤ ⟨serial, .TLater upper, ctx⟩
+      CompilerTyp.isSubtype ⟨serial, .TOnlySelection path, ctx⟩ ⟨serial, .TLater upper, ctx⟩
   /-- `p.type <: S` uses the checked term, including the body of a function literal. -/
   | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) typ) :
-      ⟨serial, .TSingleton path, typ.captured⟩ ≤ typ
+      CompilerTyp.isSubtype ⟨serial, .TSingleton path, typ.captured⟩ typ
   /-- `def transport(x: { type Type })(y: x.type)(a: x.Type): y.Type = a`.
   Swap the two aliases for the reverse direction. Both select the same checked member. -/
   | selectionAlias {first second path : Pure serial}
       (memberTyped : Trm.isTyped (.pure path) ⟨serial, .TOnlyMember lower upper, ctx⟩)
       (left : first.isTyped ⟨serial, .TSingleton path, ctx⟩) (right : second.isTyped ⟨serial, .TSingleton path, ctx⟩) :
-      ⟨serial, .TOnlySelection first, ctx⟩ ≤ ⟨serial, .TOnlySelection second, ctx⟩
+      CompilerTyp.isSubtype ⟨serial, .TOnlySelection first, ctx⟩ ⟨serial, .TOnlySelection second, ctx⟩
 
 /-- `path.isTyped typ` reads a stable path's type for selection. It uses a function's declared signature.
 `Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.
@@ -89,7 +87,7 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
   | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) typ) :
       path.isTyped ⟨serial, .TSingleton path, typ.captured⟩
   | subsumption {path : Pure serial} {source} (base : path.isTyped source)
-      (subtype : source ≤ target) : path.isTyped target
+      (subtype : source.isSubtype target) : path.isTyped target
 
 /-- Declarative call-site typing judgment: `callee.hasCallResult arg result` assigns result type `result` to a call
 on a callee of type `callee` with argument `arg`, supporting dependent instantiation, avoidance, and intersection/union
@@ -101,12 +99,13 @@ inductive CompilerTyp.hasCallResult :
       (instantiates : output.instantiatesTo path typ) :
       CompilerTyp.hasCallResult ⟨serial, .TFn input output, ctx⟩ (.pure path) ⟨serial, typ, ctx⟩
   | avoid {arg : Trm serial} (argTyped : arg.isTyped ⟨serial, typ, ctx⟩)
-      (domain : ⟨serial, typ, ctx⟩ ≤ ⟨serial, input, ctx⟩)
-      (widened : ⟨serial + 1, output.apply .only, ctx.extend typ⟩ ≤ ⟨serial + 1, wide, ctx.extend typ⟩)
+      (domain : CompilerTyp.isSubtype ⟨serial, typ, ctx⟩ ⟨serial, input, ctx⟩)
+      (widened : CompilerTyp.isSubtype ⟨serial + 1, output.apply .only, ctx.extend typ⟩
+        ⟨serial + 1, wide, ctx.extend typ⟩)
       (fresh : result.weakensTo wide) :
       CompilerTyp.hasCallResult ⟨serial, .TFn input output, ctx⟩ arg ⟨serial, result, ctx⟩
 
-  | subsumption {source target} (subtype : source ≤ target)
+  | subsumption {source : CompilerTyp} {target} (subtype : source.isSubtype target)
       (call : target.hasCallResult arg result) : source.hasCallResult arg result
 
   | and {arg : Trm serial} (left : CompilerTyp.hasCallResult ⟨serial, typ₁, ctx⟩ arg ⟨serial, result₁, ctx⟩)
@@ -132,9 +131,7 @@ inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (typ : Compil
   | skip {term : Trm serial} (termTyped : term.isTyped ⟨serial, .TLater typ, ctx⟩) :
       Trm.isTyped (.skip term) ⟨serial, typ, ctx⟩
   | subsumption {term : Trm serial} {source} (base : term.isTyped source)
-      (subtype : source ≤ target) : term.isTyped target
-
-end
+      (subtype : source.isSubtype target) : term.isTyped target
 
 end
 
