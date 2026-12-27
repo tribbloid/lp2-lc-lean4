@@ -5,20 +5,20 @@ Closed judgments use serial zero and empty bindings. A closure retains its defin
 environment, including the free references of a stored type. The declarative rules take
 weakening and stable substitution as semantic side conditions.
 
-The examples in `Tests/Example/Conjecture.scala` illustrate the rules in Scala. Scala checks
-a primitive's function type. Here `Binded.isSatisfiedByPrimitive` also requires the primitive to
-satisfy its declared result type for every literal argument. Scala uses a selected type's upper
-bound `upper` directly. Here `CompilerTyp.isSubtype.selectionUpper` yields `TLater upper`, and
-`Trm.isTyped.skip` spends one evaluation step to remove that guard.
+The examples in `Tests/Example/Conjecture.scala` illustrate the rules in Scala. Scala checks a
+function literal's body at introduction (`PureTyping.function`) and compares dependent function
+outputs at the wider source parameter (`Subtyping.function`); here `Pure.isTyped.function` reads
+only the declared signature while `Trm.isTyped.pure` checks the body, and
+`CompilerTyp.isSubtype.function` compares outputs under the narrowed target input `input₂`.
+Scala checks a primitive's function type; here `Binded.isSatisfiedByPrimitive` also requires the
+primitive to satisfy its declared result type for every literal argument. Scala uses a selected
+type's upper bound `upper` directly; here `CompilerTyp.isSubtype.selectionUpper` yields
+`TLater upper`, and `Trm.isTyped.skip` spends one evaluation step to remove that guard.
 -/
 
 namespace Lp2lc.Active.SysDDiamond
 
 mutual
-
--- TODO: arguments of type "Pure" are all wrong, they should be named "pure" instead of "path" to maintain consistency (despite only defined for System D_<>)
-
--- TODO: this file is out of synchronisation with its corresponding Scala file
 
 /-- Declarative subtyping judgment: `source.isSubtype target` (`source ≤ target`) means that `source` and `target` share
 a lexical context and a value of type `source` can be used at type `target`[^dot-iris].
