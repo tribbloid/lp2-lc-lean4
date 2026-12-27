@@ -106,7 +106,7 @@ inductive CompilerTyp.hasCallResult :
       (fresh : result.weakensTo wide) :
       CompilerTyp.hasCallResult ⟨serial, .TFn input output, ctx⟩ arg ⟨serial, result, ctx⟩
 
-  | subsumption {source target : CompilerTyp} (subtype : source ≤ target)
+  | subsumption {source target} (subtype : source ≤ target)
       (call : target.hasCallResult arg result) : source.hasCallResult arg result
 
   | and {arg : Trm serial} (left : CompilerTyp.hasCallResult ⟨serial, typ₁, ctx⟩ arg ⟨serial, result₁, ctx⟩)
