@@ -11,16 +11,16 @@ object Conjecture {
   object Subtyping {
 
     /* Every type is a subtype of itself */
-    def refl[T] = summon[T <:< T]
+    def reflexive[T] = summon[T <:< T]
 
     /* Chain the bounds S <: T and T <: U through T */
-    def trans[U, T <: U, S <: T] = summon[S <:< U]
+    def transitive[U, T <: U, S <: T] = summon[S <:< U]
 
     /* Every type is a subtype of Any */
     def top[T] = summon[T <:< Any]
 
     /* Nothing is a subtype of every type */
-    def bot[T] = summon[Nothing <:< T]
+    def bottom[T] = summon[Nothing <:< T]
 
     /* Project the left component of an intersection */
     def andLeft[S, T] = summon[(S & T) <:< S]
@@ -29,7 +29,7 @@ object Conjecture {
     def andRight[S, T] = summon[(S & T) <:< T]
 
     /* A common subtype of T and U is a subtype of their intersection */
-    def andIntro[S, T >: S, U >: S] = summon[S <:< (T & U)]
+    def andIntroduction[S, T >: S, U >: S] = summon[S <:< (T & U)]
 
     /* Inject the left alternative into a union */
     def orLeft[S, T] = summon[S <:< (S | T)]
@@ -38,7 +38,7 @@ object Conjecture {
     def orRight[S, T] = summon[T <:< (S | T)]
 
     /* A common supertype of S and T is a supertype of their union */
-    def orElim[U, S <: U, T <: U] = summon[(S | T) <:< U]
+    def orElimination[U, S <: U, T <: U] = summon[(S | T) <:< U]
 
     /* Widen a member declaration by lowering its lower bound and raising its upper bound */
     def member[T, S >: T, A, B >: A] = summon[Member[S, A] <:< Member[T, B]]
@@ -52,16 +52,27 @@ object Conjecture {
       summon[A =:= B]
     }
 
-    // TODO: D_<> doesn't have type constructor, so this feature is strictly forbidden
     /* Compare inputs contravariantly, then compare dependent results at the target input type */
-    def fn[S, T <: S, D[_ <: S], other[X <: T] >: D[X]] =
-      implicitly[(DepFn[S] { def apply(p: S): D[p.type] }) <:< (DepFn[T] { def apply(p: T): other[p.type] })]
+    def function[L1, U1, L2 >: L1, U2 <: U1](
+        f: DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }
+    ): DepFn[Member[L2, U2]] { def apply(p: Member[L2, U2]): U2 } = {
+      summon[
+        (DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }) <:<
+          (DepFn[Member[L2, U2]] { def apply(p: Member[L2, U2]): U1 })
+      ]
+      new DepFn[Member[L2, U2]] {
+        def apply(p: Member[L2, U2]): U2 = f(p)
+      }
+    }
 
     /* The declared lower bound is a subtype of p.Type */
-    def selLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
+    def selectionLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
 
     /* The selected type p.Type is a subtype of its declared upper bound */
-    def selUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
+    def selectionUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
+
+    /* A singleton type is a subtype of any type of its term */
+    def singleton[S](p: S) = summon[p.type <:< S]
 
     /* Two aliases can exchange their selected types in either direction. */
     def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Type =:= y.Type]
@@ -74,49 +85,54 @@ object Conjecture {
   object PureTyping {
 
     /* The captured variable p retains its type inside the nested function */
-    def `var`[T](p: T): () => T = () => p
+    def variable[T](p: T): () => T = () => p
 
     /* The payload b has the chosen literal type TLit */
-    def lit[TLit](b: TLit): TLit = b
+    def literal[TLit](b: TLit): TLit = b
 
-    /* Check the body at the bound argument's singleton type p.type, with result D[p.type] */
-    def fn[S, D[_ <: S]](body: [P <: S] => P => D[P]): DepFn[S] { def apply(p: S): D[p.type] } =
-      new DepFn[S] {
-        def apply(p: S): D[p.type] = body[p.type](p)
+    /* Check the body under the bound argument, returning a dependent result */
+    def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Type => U } =
+      new DepFn[Member[L, U]] {
+        def apply(p: Member[L, U]): p.Type => U = x => x
       }
 
     /* The primitive must produce its declared result for every literal input */
-    def fnPrimitive[TLit, D[_ <: TLit]](op: [P <: TLit] => P => D[P]): DepFn[TLit] { def apply(p: TLit): D[p.type] } =
-      fn[TLit, D](op)
+    def primitiveFunction[TLit](op: (p: TLit) => p.type): DepFn[TLit] { def apply(p: TLit): p.type } =
+      new DepFn[TLit] {
+        def apply(p: TLit): p.type = op(p)
+      }
 
     /* A type alias fixes both member bounds to T */
-    def onlyTypeDef[T]: Member[T, T] = new { type Type = T }
+    def onlyTypeDefinition[T]: Member[T, T] = new { type Type = T }
+
+    /* A checked pure expression has its own singleton type */
+    def singleton[S](p: S): p.type = p
 
     /* Widen a stable path from S to T */
-    def sub[S, T >: S](p: S): T = p
+    def subsumption[S, T >: S](p: S): T = p
   }
 
   object Call {
 
     /* Substitute the stable argument p into the dependent result type */
-    def pure[S, D[_ <: S], R](p: S, f: DepFn[S] { def apply(x: S): D[x.type] })(
-        using
-        inst: D[p.type] =:= R
-    ): R =
-      inst(f(p))
+    def pure[L, U](
+        p: Member[L, U],
+        f: DepFn[Member[L, U]] { def apply(x: Member[L, U]): x.Type }
+    ): p.Type =
+      f(p)
 
-    /* Evaluate a once. Widen the dependent result under A so only R escapes the local scope. */
-    def avoid[S, A <: S, R, D[_ <: S], wide[X <: A] >: D[X] <: R](
-        a: => A,
-        f: DepFn[S] { def apply(p: S): D[p.type] }
-    ): R = {
-      val x = a
-      val result: wide[x.type] = f(x)
+    /* Evaluate a once. Widen the dependent result under the actual argument type so no local reference escapes. */
+    def avoid[L1, U1, L2 >: L1, U2 <: U1](
+        a: => Member[L2, U2],
+        f: DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }
+    ): U2 = {
+      val x: Member[L2, U2] = a
+      val result: x.Type = f(x)
       result
     }
 
     /* Call a callee of type F through its supertype G */
-    def sub[A, R, G <: Callable[A, R], F <: G](f: F, a: A): R = (f: G)(a)
+    def subsumption[A, R, G <: Callable[A, R], F <: G](f: F, a: A): R = (f: G)(a)
 
     /* Both branches accept the argument, so the result satisfies both result types */
     def and[A, S, T, F <: Callable[A, S], G <: Callable[A, T]](f: F & G, a: A): S & T = f(a)
@@ -138,6 +154,6 @@ object Conjecture {
     def skip[T](e: => T): T = e
 
     /* Widen the result of an expression from S to T */
-    def sub[S, T >: S](e: => S): T = e
+    def subsumption[S, T >: S](e: => S): T = e
   }
 }
