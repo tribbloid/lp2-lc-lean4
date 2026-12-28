@@ -62,7 +62,7 @@ inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
   | selectionUpper {path : Pure serial} (pathTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
       CompilerTyp.isSubtype ⟨serial, .TOnlySelection path, ctx⟩ ⟨serial, .TLater upper, ctx⟩
   /-- `p.type <: S` uses the checked term, including the body of a function literal. -/
-  | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) typ) :
+  | singleton {serial typ path} (checked : Trm.isTyped (.pure path) typ) :
       CompilerTyp.isSubtype ⟨serial, .TSingleton path, typ.captured⟩ typ
   /-- `def transport(x: { type Type })(y: x.type)(a: x.Type): y.Type = a`.
   Swap the two aliases for the reverse direction. Both select the same checked member. -/
@@ -163,7 +163,7 @@ fuel bound[^dot-iris].
 
 [^dot-iris]: Corresponds to `type_soundness` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 def typeSoundness : Prop :=
-  ∀ {term : Trm} {typ : Typ},
+  ∀ {term : Trm} {typ},
     term.isTyped ⟨0, typ, .empty⟩ →
       ∀ fuel : Nat,
         term.evaluate .empty fuel ≠ .yield none
@@ -174,7 +174,7 @@ def typeSoundness : Prop :=
 [^dot-iris]: Value-level strengthening of `type_soundness` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/fundamental.v`). -/
 def valueSoundness : Prop :=
-  ∀ {term : Trm} {typ : Typ} {val},
+  ∀ {term : Trm} {typ val},
     term.isTyped ⟨0, typ, .empty⟩ →
       ∀ {fuel},
         term.evaluate .empty fuel = .yield (some val) →
