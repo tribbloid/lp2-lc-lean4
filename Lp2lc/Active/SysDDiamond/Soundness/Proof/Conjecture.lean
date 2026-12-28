@@ -1308,9 +1308,10 @@ variable {serial ctx}
 
 [^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeMember {lower₁ lower₂ upper₁ upper₂}
-    (lowerSound : isSemanticSubtype ⟨serial, lower₂, ctx⟩ ⟨serial, lower₁, ctx⟩)
-    (upperSound : isSemanticSubtype ⟨serial, upper₁, ctx⟩ ⟨serial, upper₂, ctx⟩) :
-    isSemanticSubtype ⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩ := by
+    (lowerSound : (⟨serial, lower₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, lower₁, ctx⟩)
+    (upperSound : (⟨serial, upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, upper₂, ctx⟩) :
+    (⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype
+      ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩ := by
   refine ⟨rfl, rfl, λ env step ctxHolds val memberHolds => ?_⟩
   unfold ExeVal.canInhabit at memberHolds ⊢
   revert memberHolds
@@ -1328,7 +1329,7 @@ private theorem isSemanticSubtypeMember {lower₁ lower₂ upper₁ upper₂}
 [^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeTighten {lower₁ upper₁ lower₂ upper₂} :
-    isSemanticSubtype ⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩
+    (⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩ : CompilerTyp).isSemanticSubtype
       ⟨serial, .TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂), ctx⟩ := by
   refine ⟨rfl, rfl, λ _ _ _ val bothMembers => ?_⟩
   unfold ExeVal.canInhabit at bothMembers
@@ -1351,10 +1352,10 @@ private theorem isSemanticSubtypeTighten {lower₁ upper₁ lower₂ upper₂} :
 
 [^dot-iris]: Corresponds to `sAll_Stp_All` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeFunction {input₁ input₂ output₁ output₂}
-    (domainSound : isSemanticSubtype ⟨serial, input₂, ctx⟩ ⟨serial, input₁, ctx⟩)
-    (codomainSound : isSemanticSubtype ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩
+    (domainSound : (⟨serial, input₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input₁, ctx⟩)
+    (codomainSound : (⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩ : CompilerTyp).isSemanticSubtype
       ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩) :
-    isSemanticSubtype ⟨serial, .TFn input₁ output₁, ctx⟩ ⟨serial, .TFn input₂ output₂, ctx⟩ := by
+    (⟨serial, .TFn input₁ output₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TFn input₂ output₂, ctx⟩ := by
   refine ⟨rfl, rfl, λ env step ctxHolds val fnHolds => ?_⟩
   have transferFn :
       (∀ argVal subStep,
@@ -1407,7 +1408,7 @@ private def isDisjunctivelyTyped {serial} (path : Pure serial) (typ : CompilerTy
       ∃ (input : Typ serial) (output : Binded serial .typ) (body : Binded serial .trm),
         path = .val (.fn input output body) ∧
           ⟨serial, .TFn input output, typ.captured⟩ ≤ typ ∧
-          CompilerTyp.isSemanticSubtype ⟨serial, .TFn input output, typ.captured⟩ typ)
+          (⟨serial, .TFn input output, typ.captured⟩ : CompilerTyp).isSemanticSubtype typ)
 
 section
 
@@ -1467,7 +1468,7 @@ private theorem resolveDisjunctive {typ}
       have ctxAtSub := (env.canInhabitSiProp typ.captured serial).closed ctxHolds subStepBounded
       have extendedCtx := CompilerCtx.extendSatisfied ctxAtSub inputHolds
       have applyEq :
-          ExeVal.apply ⟨serial, .fn input output body, env⟩ argVal =
+          (⟨serial, .fn input output body, env⟩ : ExeVal).apply argVal =
             Trm.evaluate (body.apply .only) (env.set (serial + 1) argVal) :=
         funext (λ _ => by simp only [ExeVal.apply])
       rw [applyEq]
@@ -1575,7 +1576,7 @@ variable {serial lower upper ctx}
 [^dot-iris]: Corresponds to `sStp_Sel` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
     (pathDisjunctive : path.isDisjunctivelyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
-    isSemanticSubtype ⟨serial, lower, ctx⟩ ⟨serial, .TOnlySelection path, ctx⟩ := by
+    (⟨serial, lower, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TOnlySelection path, ctx⟩ := by
   have pureMember := Pure.resolveBelowFunction pathDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
   refine ⟨rfl, rfl, λ env step ctxHolds val lowerHolds => ?_⟩
@@ -1596,7 +1597,7 @@ private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
 [^dot-iris]: Corresponds to `sSel_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeSelectionUpper {path : Pure serial}
     (pathDisjunctive : path.isDisjunctivelyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
-    isSemanticSubtype ⟨serial, .TOnlySelection path, ctx⟩ ⟨serial, .TLater upper, ctx⟩ := by
+    (⟨serial, .TOnlySelection path, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TLater upper, ctx⟩ := by
   have pureMember := Pure.resolveBelowFunction pathDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
   refine ⟨rfl, rfl, λ env step ctxHolds val selHolds => ?_⟩
@@ -1615,7 +1616,8 @@ private theorem isSemanticSubtypeSelectionAlias {firstPath secondPath anchorPath
     (anchorPure : anchorPath.isSemanticallyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩)
     (leftDisjunctive : firstPath.isDisjunctivelyTyped ⟨serial, .TSingleton anchorPath, ctx⟩)
     (rightDisjunctive : secondPath.isDisjunctivelyTyped ⟨serial, .TSingleton anchorPath, ctx⟩) :
-    isSemanticSubtype ⟨serial, .TOnlySelection firstPath, ctx⟩ ⟨serial, .TOnlySelection secondPath, ctx⟩ := by
+    (⟨serial, .TOnlySelection firstPath, ctx⟩ : CompilerTyp).isSemanticSubtype
+      ⟨serial, .TOnlySelection secondPath, ctx⟩ := by
   have leftPure := Pure.resolveBelowFunction leftDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
   have rightPure := Pure.resolveBelowFunction rightDisjunctive
@@ -1655,7 +1657,7 @@ end
 /-- Semantic compatibility of singleton elimination subtyping (`CompilerTyp.isSubtype.singleton`). -/
 private theorem isSemanticSubtypeSingleton {serial} {path : Pure serial} {targetTyp}
     (pureTarget : path.isSemanticallyTyped targetTyp) :
-    isSemanticSubtype ⟨serial, .TSingleton path, targetTyp.captured⟩ targetTyp := by
+    (⟨serial, .TSingleton path, targetTyp.captured⟩ : CompilerTyp).isSemanticSubtype targetTyp := by
   refine ⟨pureTarget.1.symm, rfl, λ env step ctxHolds val singletonHolds => ?_⟩
   obtain ⟨expected, evalEq, expectedHolds⟩ := pureTarget.2 env step ctxHolds
   unfold ExeVal.canInhabit at singletonHolds
@@ -1705,7 +1707,8 @@ variable {serial input} {output : Binded serial .typ} {ctx}
 private theorem hasSemanticCallResultPure {argumentPath : Pure serial} {resultTyp}
     (argPure : argumentPath.isSemanticallyTyped ⟨serial, input, ctx⟩)
     (instantiates : output.instantiatesTo argumentPath resultTyp) :
-    hasSemanticCallResult ⟨serial, .TFn input output, ctx⟩ (.pure argumentPath) ⟨serial, resultTyp, ctx⟩ := by
+    (⟨serial, .TFn input output, ctx⟩ : CompilerTyp).hasSemanticCallResult (.pure argumentPath)
+      ⟨serial, resultTyp, ctx⟩ := by
   refine ⟨rfl, rfl, rfl, λ env step ctxHolds fnVal fnHolds => ?_⟩
   obtain ⟨argVal, evalEq, argHolds⟩ := argPure.2 env step ctxHolds
   intro argFuel _
@@ -1726,11 +1729,11 @@ private theorem hasSemanticCallResultPure {argumentPath : Pure serial} {resultTy
 [^dot-iris]: Analogous to `sT_All_E` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argumentTyp resultTyp wide}
     (argSound : argumentTerm.isSemanticallyTyped ⟨serial, argumentTyp, ctx⟩)
-    (domainSound : isSemanticSubtype ⟨serial, argumentTyp, ctx⟩ ⟨serial, input, ctx⟩)
-    (widenedSound : isSemanticSubtype ⟨serial + 1, output.apply .only, ctx.extend argumentTyp⟩
+    (domainSound : (⟨serial, argumentTyp, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input, ctx⟩)
+    (widenedSound : (⟨serial + 1, output.apply .only, ctx.extend argumentTyp⟩ : CompilerTyp).isSemanticSubtype
       ⟨serial + 1, wide, ctx.extend argumentTyp⟩)
     (fresh : resultTyp.weakensTo wide) :
-    hasSemanticCallResult ⟨serial, .TFn input output, ctx⟩ argumentTerm ⟨serial, resultTyp, ctx⟩ := by
+    (⟨serial, .TFn input output, ctx⟩ : CompilerTyp).hasSemanticCallResult argumentTerm ⟨serial, resultTyp, ctx⟩ := by
   refine ⟨rfl, rfl, rfl, λ env step ctxHolds fnVal fnHolds => ?_⟩
   have argSafe := argSound.2 env step ctxHolds
   refine isSafeMonotone argSafe (λ argVal remStep remStrict argTypHolds => ?_)
@@ -1770,9 +1773,10 @@ private theorem hasSemanticCallResultSubsumption {source : CompilerTyp} {target 
 
 /-- Semantic compatibility of overloaded intersection call results (`CompilerTyp.hasCallResult.and`). -/
 private theorem hasSemanticCallResultAnd {typ₁ typ₂ result₁ result₂ ctx}
-    (leftSound : hasSemanticCallResult ⟨serial, typ₁, ctx⟩ argument ⟨serial, result₁, ctx⟩)
-    (rightSound : hasSemanticCallResult ⟨serial, typ₂, ctx⟩ argument ⟨serial, result₂, ctx⟩) :
-    hasSemanticCallResult ⟨serial, .TAnd typ₁ typ₂, ctx⟩ argument ⟨serial, .TAnd result₁ result₂, ctx⟩ := by
+    (leftSound : (⟨serial, typ₁, ctx⟩ : CompilerTyp).hasSemanticCallResult argument ⟨serial, result₁, ctx⟩)
+    (rightSound : (⟨serial, typ₂, ctx⟩ : CompilerTyp).hasSemanticCallResult argument ⟨serial, result₂, ctx⟩) :
+    (⟨serial, .TAnd typ₁ typ₂, ctx⟩ : CompilerTyp).hasSemanticCallResult argument
+      ⟨serial, .TAnd result₁ result₂, ctx⟩ := by
   refine ⟨rfl, rfl, rfl, λ env step ctxHolds fnVal bothFn => ?_⟩
   unfold ExeVal.canInhabit at bothFn
   have leftSafe := leftSound.2.2.2 env step ctxHolds fnVal bothFn.1
@@ -1784,9 +1788,10 @@ private theorem hasSemanticCallResultAnd {typ₁ typ₂ result₁ result₂ ctx}
 
 /-- Semantic compatibility of union call dispatch (`CompilerTyp.hasCallResult.or`). -/
 private theorem hasSemanticCallResultOr {typ₁ typ₂ result₁ result₂ ctx}
-    (leftSound : hasSemanticCallResult ⟨serial, typ₁, ctx⟩ argument ⟨serial, result₁, ctx⟩)
-    (rightSound : hasSemanticCallResult ⟨serial, typ₂, ctx⟩ argument ⟨serial, result₂, ctx⟩) :
-    hasSemanticCallResult ⟨serial, .TOr typ₁ typ₂, ctx⟩ argument ⟨serial, .TOr result₁ result₂, ctx⟩ := by
+    (leftSound : (⟨serial, typ₁, ctx⟩ : CompilerTyp).hasSemanticCallResult argument ⟨serial, result₁, ctx⟩)
+    (rightSound : (⟨serial, typ₂, ctx⟩ : CompilerTyp).hasSemanticCallResult argument ⟨serial, result₂, ctx⟩) :
+    (⟨serial, .TOr typ₁ typ₂, ctx⟩ : CompilerTyp).hasSemanticCallResult argument
+      ⟨serial, .TOr result₁ result₂, ctx⟩ := by
   refine ⟨rfl, rfl, rfl, λ env step ctxHolds fnVal eitherFn => ?_⟩
   unfold ExeVal.canInhabit at eitherFn
   rcases eitherFn with leftFn | rightFn

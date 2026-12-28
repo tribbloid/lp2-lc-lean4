@@ -115,7 +115,7 @@ def semanticSubtypeOrElimination : Prop :=
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndMemberTighten : Prop :=
   ∀ {serial} {ctx lower₁ upper₁ lower₂ upper₂},
-    isSemanticSubtype ⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩
+    (⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩ : CompilerTyp).isSemanticSubtype
       ⟨serial, .TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂), ctx⟩
 
 /-- Variance rule for type-member bounds in semantic subtyping[^dot-iris].
@@ -123,9 +123,10 @@ def semanticSubtypeAndMemberTighten : Prop :=
 [^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeMember : Prop :=
   ∀ {serial} {ctx lower₁ lower₂ upper₁ upper₂},
-    isSemanticSubtype ⟨serial, lower₂, ctx⟩ ⟨serial, lower₁, ctx⟩ →
-      isSemanticSubtype ⟨serial, upper₁, ctx⟩ ⟨serial, upper₂, ctx⟩ →
-      isSemanticSubtype ⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
+    (⟨serial, lower₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, lower₁, ctx⟩ →
+      (⟨serial, upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, upper₂, ctx⟩ →
+      (⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype
+        ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
 
 /-- Contravariant/covariant subtyping rule for dependent function types[^dot-iris].
 
@@ -133,10 +134,10 @@ def semanticSubtypeMember : Prop :=
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeFunction : Prop :=
   ∀ {serial} {ctx input₁ input₂ output₁ output₂},
-    isSemanticSubtype ⟨serial, input₂, ctx⟩ ⟨serial, input₁, ctx⟩ →
-      isSemanticSubtype ⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩
+    (⟨serial, input₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input₁, ctx⟩ →
+      (⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩ : CompilerTyp).isSemanticSubtype
         ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩ →
-      isSemanticSubtype ⟨serial, .TFn input₁ output₁, ctx⟩ ⟨serial, .TFn input₂ output₂, ctx⟩
+      (⟨serial, .TFn input₁ output₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TFn input₂ output₂, ctx⟩
 
 /-- Semantic compatibility lemma introducing a type selection from its declared lower bound[^dot-iris].
 
@@ -144,7 +145,7 @@ def semanticSubtypeFunction : Prop :=
 def semanticSubtypeSelectionLower : Prop :=
   ∀ {serial} {lowerTyp upperTyp ctx path},
     isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
-      isSemanticSubtype ⟨serial, lowerTyp, ctx⟩ ⟨serial, .TOnlySelection path, ctx⟩
+      (⟨serial, lowerTyp, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TOnlySelection path, ctx⟩
 
 /-- Semantic compatibility lemma eliminating a type selection to its guarded upper bound `TLater upperTyp`[^dot-iris].
 
@@ -152,7 +153,7 @@ def semanticSubtypeSelectionLower : Prop :=
 def semanticSubtypeSelectionUpper : Prop :=
   ∀ {serial} {lowerTyp upperTyp ctx path},
     isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
-      isSemanticSubtype ⟨serial, .TOnlySelection path, ctx⟩ ⟨serial, .TLater upperTyp, ctx⟩
+      (⟨serial, .TOnlySelection path, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TLater upperTyp, ctx⟩
 
 /-- Two paths with the same singleton type select the same type member. -/
 def semanticSubtypeSelectionAlias : Prop :=
@@ -160,12 +161,13 @@ def semanticSubtypeSelectionAlias : Prop :=
     Pure.isSemanticallyTyped anchor ⟨serial, .TOnlyMember lower upper, ctx⟩ →
       isDisjunctivelyTyped first ⟨serial, .TSingleton anchor, ctx⟩ →
       isDisjunctivelyTyped second ⟨serial, .TSingleton anchor, ctx⟩ →
-      isSemanticSubtype ⟨serial, .TOnlySelection first, ctx⟩ ⟨serial, .TOnlySelection second, ctx⟩
+      (⟨serial, .TOnlySelection first, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TOnlySelection second, ctx⟩
 
 /-- A singleton is a subtype of every type satisfied by its checked path. -/
 def semanticSubtypeSingleton : Prop :=
   ∀ {serial} {path target},
-    Pure.isSemanticallyTyped path target → isSemanticSubtype ⟨serial, .TSingleton path, target.captured⟩ target
+    Pure.isSemanticallyTyped path target →
+      (⟨serial, .TSingleton path, target.captured⟩ : CompilerTyp).isSemanticSubtype target
 
 /-- Semantic compatibility lemma for dependent function calls with a stable pure argument[^dot-iris].
 
@@ -184,8 +186,9 @@ actual argument type, reversing the order in negative positions[^dot-iris].
 def semanticCallAvoid : Prop :=
   ∀ {serial} {input} {output : Binded serial .typ} {ctx} {arg : Trm serial} {argTyp result wide},
     arg.isSemanticallyTyped ⟨serial, argTyp, ctx⟩ →
-      isSemanticSubtype ⟨serial, argTyp, ctx⟩ ⟨serial, input, ctx⟩ →
-      isSemanticSubtype ⟨serial + 1, output.apply .only, ctx.extend argTyp⟩ ⟨serial + 1, wide, ctx.extend argTyp⟩ →
+      (⟨serial, argTyp, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input, ctx⟩ →
+      (⟨serial + 1, output.apply .only, ctx.extend argTyp⟩ : CompilerTyp).isSemanticSubtype
+        ⟨serial + 1, wide, ctx.extend argTyp⟩ →
       result.weakensTo wide →
       hasSemanticCallResult ⟨serial, .TFn input output, ctx⟩ arg ⟨serial, result, ctx⟩
 

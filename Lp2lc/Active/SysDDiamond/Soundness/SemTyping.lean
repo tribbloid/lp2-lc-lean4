@@ -88,9 +88,9 @@ def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
 
 [^dot-iris]: Analogous to `un_op_semtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
 def isSatisfiedByPrimitive (ctx : CompilerCtx) (op : String → Val serial) : Prop :=
-  ∀ env argSerial captured repr step,
+  ∀ (env : ExeBindings) argSerial captured repr step,
     env.canInhabit ctx serial step →
-      ExeVal.canInhabit (output.instantiate env ⟨argSerial, .lit repr, captured⟩) ⟨serial, op repr, env⟩ step
+      (⟨serial, op repr, env⟩ : ExeVal).canInhabit (output.instantiate env ⟨argSerial, .lit repr, captured⟩) step
 
 end
 
