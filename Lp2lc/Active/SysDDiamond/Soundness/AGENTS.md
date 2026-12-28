@@ -29,9 +29,10 @@ also holds at smaller steps.
       untyped anonymous constructors `⟨...⟩`, inductive constructor resulting types on structure updates, partial
       applications without a receiver, cross-module `open private` predicates, and `abbrev`-unfolded
       `Pre.AST`/`Binded`/`NatBindings` expressions such as bare constructors, `Binded.apply`/`NatBindings.set` results,
-      `ExeVal.captured` fields, or pattern-extracted subterms). This namespace rule does not apply to external subjects
-      outside the project (such as `Nat`); keep their predicates in the local namespace rather than extending external
-      namespaces (project-local utilities like `RecOpt` may still host dot-notation predicates such as `RecOpt.isSafe`).
+      `Scoped.captured` fields on `ExeVal`, or pattern-extracted subterms). This namespace rule does not apply to
+      external subjects outside the project (such as `Nat`); keep their predicates in the local namespace rather than
+      extending external namespaces (project-local utilities like `RecOpt` may still host dot-notation predicates such
+      as `RecOpt.isSafe`).
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
       `Blaisorblade/dot-iris`), cite both the upstream library and its corresponding definition/lemma name in a
