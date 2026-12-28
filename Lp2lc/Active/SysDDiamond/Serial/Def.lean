@@ -22,27 +22,22 @@ def asTrm {serial} (self : Val serial) : Trm serial := .pure (.val self)
 
 end Val
 
-/-- A source value together with the bindings captured when it was evaluated. -/
-structure ExeVal where
+/-- Syntax indexed by a lexical serial together with its captured bindings. -/
+structure Scoped (TValue : Nat → UAST) (TBindings : Type 2) where
   serial : Nat
-  value : Val serial
-  captured : NatBindings ExeVal
+  value : TValue serial
+  captured : TBindings
 
+/-- A source value together with the bindings captured when it was evaluated. -/
+structure ExeVal extends Scoped (Val ·) (NatBindings ExeVal)
 abbrev ExeBindings := NatBindings ExeVal
 
 /-- A source type with its lexical context and captured type bindings. -/
-structure CompilerTyp where
-  serial : Nat
-  value : Typ serial
-  captured : NatBindings CompilerTyp
-
+structure CompilerTyp extends Scoped (Typ ·) (NatBindings CompilerTyp)
 abbrev CompilerCtx := NatBindings CompilerTyp
 
 /-- A source type interpreted in the runtime bindings that give its free paths meaning. -/
-structure ExeTyp where
-  serial : Nat
-  value : Typ serial
-  captured : ExeBindings
+structure ExeTyp extends Scoped (Typ ·) ExeBindings
 
 end Lp2lc.Active.SysDDiamond
 

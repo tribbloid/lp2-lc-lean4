@@ -74,8 +74,8 @@ namespace ExeVal
 by their captured values. Folding the closure builds a comparison for each slot, but only referenced
 slots constrain equality. Unresolved references inside open syntax retain their slot number. -/
 def sameValue (left right : ExeVal) : Prop :=
-  left.recOn (motive_1 := λ _ => ExeVal → Prop) (motive_2 := λ _ => Util.NatBindings (ExeVal → Prop))
-    (λ serial value _ captured other =>
+  left.recOn (λ _ => id)
+    (λ serial value _ (captured : Util.NatBindings (ExeVal → Prop)) other =>
       value.sameSyntax other.value (λ _ => .only) id (λ source target =>
         match source.down - serial, target - other.serial with
         | 0, 0 =>
