@@ -55,6 +55,15 @@ also holds at smaller steps.
 - Do not use `OFE.Contractive` or `Iris.fixpoint`. Define `ExeVal.canInhabit` directly as a step-indexed `Nat → Prop`
       predicate via well-founded recursion on `(step, sizeOf typ.value)`, avoiding contractiveness proofs, Banach
       fixpoints, auxiliary step-bound wrappers, and binder-level index-equality casts.
+- Keep only conjecture statements in `__Scaffold/`. Pair them one-to-one with the named private semantic
+      compatibility theorems in `Proof/`. Exclude the mutual fundamental proof. Include every other private theorem
+      whose conclusion directly applies `CompilerTyp.isSemanticSubtype`, `Pure.isSemanticallyTyped`,
+      `Pure.isDisjunctivelyTyped`, `CompilerTyp.hasSemanticCallResult` or `Trm.isSemanticallyTyped`.
+    - Reuse the judgments from the proof modules. Match the full proposition, including implicit parameters,
+          hypotheses and conclusion. Keep independent judgments and proof bodies out of the scaffold.
+    - Synchronize additions, renames, revisions and removals on either side in the same task. Check coverage
+          in both directions and verify each pair's type in Lean. Keep the scaffold out of the aggregator and build it
+          separately with `lake build Lp2lc/Active/SysDDiamond/Soundness/__Scaffold/SemTyping.lean`.
 - Keep `Conjecture.lean` and `Tests/Example/Conjecture.scala` synchronized in the same task (in an immediately paired
       commit) whenever declarative judgments or constructors (`CompilerTyp.isSubtype`, `Pure.isTyped`,
       `CompilerTyp.hasCallResult`, `Trm.isTyped`) are added, renamed, reordered, or semantically revised:
