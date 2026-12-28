@@ -104,10 +104,10 @@ def semanticSubtypeAndIntroduction : Prop :=
 
 [^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrElimination : Prop :=
-  ∀ {target leftTyp rightTyp},
-    isSemanticSubtype { target with value := leftTyp } target →
-      isSemanticSubtype { target with value := rightTyp } target →
-      isSemanticSubtype { target with value := .TOr leftTyp rightTyp } target
+  ∀ {target : CompilerTyp} {leftTyp rightTyp},
+    { target with value := leftTyp }.isSemanticSubtype target →
+      { target with value := rightTyp }.isSemanticSubtype target →
+      { target with value := .TOr leftTyp rightTyp }.isSemanticSubtype target
 
 /-- Tightens an intersection of two type-member bounds by joining lower bounds and meeting upper bounds[^dot-iris].
 

@@ -166,7 +166,7 @@ def useKept : Trm := .apply (.apply (.apply use primitiveIdFn) (.apply keep prim
 -- Slot one names x in keep and f in use. Each singleton must retain its own preceding context.
 #guard Id.run do
   let recover (domain : Typ) (annotation : Typ 1) : Option Typ := do
-    let ctx : CompilerCtx := NatBindings.empty.extend domain
+    let ctx := NatBindings.empty.extend domain
     let ⟨1, .TSingleton (.ref _ under), captured⟩ ← ctx.extend annotation 2 | none
     let ⟨0, original, .empty⟩ ← captured under.sourceIndex.down | none
     return original
