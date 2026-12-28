@@ -73,12 +73,11 @@ private theorem canInhabitClosed {serial} {typValue : Typ serial} {env} {val : E
     cases Pure.evaluate path env with
     | none => exact id
     | some memberVal =>
-      cases memberVal with
-      | mk _ memberInner _ =>
-        cases memberInner <;> first
-          | exact λ selectionHolds nextStep nextStepStrict =>
-              selectionHolds nextStep (Nat.lt_of_lt_of_le nextStepStrict stepBounded)
-          | exact id
+      obtain ⟨_, memberInner, _⟩ := memberVal
+      cases memberInner <;> first
+        | exact λ selectionHolds nextStep nextStepStrict =>
+            selectionHolds nextStep (Nat.lt_of_lt_of_le nextStepStrict stepBounded)
+        | exact id
   | TSingleton path =>
     unfold ExeVal.canInhabit at holdsHigh ⊢
     exact holdsHigh
