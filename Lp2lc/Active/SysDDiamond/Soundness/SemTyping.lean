@@ -7,7 +7,7 @@ changing its semantic value interpretation. -/
 def Typ.weakensTo {srcSerial dstSerial} (source : Typ srcSerial) (target : Typ dstSerial) : Prop :=
   srcSerial ≤ dstSerial ∧
     ∀ env (val : ExeVal) step,
-      val.canInhabit ⟨source, env⟩ step ↔ val.canInhabit ⟨target, env⟩ step
+      val.canInhabit ⟨_, source, env⟩ step ↔ val.canInhabit ⟨_, target, env⟩ step
 
 /-- Semantic context interpretation relating typing context `ctx` up to `serial` with runtime environment `env` at
 step index `step`. Each annotation captures exactly the preceding context, and its free references are realized by the
@@ -22,7 +22,7 @@ def ExeBindings.canInhabit (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings
     key = prevSerial + 1 ∧ entry.serial = prevSerial ∧ entry.captured = prev ∧
       env.canInhabit prev prevSerial step ∧
       ∃ val,
-        env key = some val ∧ val.canInhabit ⟨entry.value, env⟩ step
+        env key = some val ∧ val.canInhabit ⟨_, entry.value, env⟩ step
   | _, _ => False
 
 namespace CompilerTyp
@@ -46,8 +46,8 @@ def isSemanticSubtype (source target : CompilerTyp) : Prop :=
     ∀ env step,
       env.canInhabit source.captured source.serial step →
         ∀ val : ExeVal,
-          val.canInhabit ⟨source.value, env⟩ step →
-            val.canInhabit ⟨target.value, env⟩ step
+          val.canInhabit ⟨_, source.value, env⟩ step →
+            val.canInhabit ⟨_, target.value, env⟩ step
 
 end CompilerTyp
 
@@ -60,7 +60,7 @@ def Trm.isSemanticallyTyped {serial} (term : Trm serial) (typ : CompilerTyp) : P
   typ.serial = serial ∧
     ∀ env step,
       env.canInhabit typ.captured serial step →
-        (term.evaluate env).isSafe (ExeVal.canInhabit ⟨typ.value, env⟩) step
+        (term.evaluate env).isSafe (ExeVal.canInhabit ⟨_, typ.value, env⟩) step
 
 namespace Binded
 
@@ -68,8 +68,8 @@ section
 variable {serial} (output : Binded serial .typ)
 
 /-- Open the dependent result type and bind its parameter to the actual argument closure. -/
-private def instantiate (env : ExeBindings) (argVal : ExeVal) : ExeTyp (serial + 1) :=
-  ⟨output.apply .only, env.set (serial + 1) argVal⟩
+private def instantiate (env : ExeBindings) (argVal : ExeVal) : ExeTyp :=
+  ⟨_, output.apply .only, env.set (serial + 1) argVal⟩
 
 /-- Semantic path substitution: substitutes a stable argument `path` into dependent output type `output` by equating
 the opened output in the extended environment with `result`[^dot-iris].
@@ -81,7 +81,7 @@ def instantiatesTo (path : Pure serial) (result : Typ serial) : Prop :=
     path.evaluate env = some argVal →
       ∀ (val : ExeVal) step,
         val.canInhabit (output.instantiate env argVal) step ↔
-          val.canInhabit ⟨result, env⟩ step
+          val.canInhabit ⟨_, result, env⟩ step
 
 /-- Semantic soundness obligation for a primitive function callback `op` against its declared dependent result type
 `output`. The primitive sees the literal payload, while its result annotation sees the whole argument[^dot-iris].

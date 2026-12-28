@@ -180,7 +180,7 @@ def valueSoundness : Prop :=
       ∀ {fuel},
         term.evaluate .empty fuel = .yield (some val) →
           ∀ step,
-            val.canInhabit ⟨typ, .empty⟩ step
+            val.canInhabit ⟨_, typ, .empty⟩ step
 
 end Trm
 

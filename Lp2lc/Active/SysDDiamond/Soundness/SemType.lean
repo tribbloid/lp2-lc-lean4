@@ -94,53 +94,53 @@ captured bindings, independently of the bindings captured by `val`. Keeping `val
 
 [^dot-iris]: Corresponds to `pty_interp` (`V⟦ T ⟧`) in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/dot_lty.v`,
 `theories/Dot/lr/unary_lr.v`). -/
-def canInhabit {serial} (typ : ExeTyp serial) (val : ExeVal) (step : Nat) : Prop :=
+def canInhabit (typ : ExeTyp) (val : ExeVal) (step : Nat) : Prop :=
   match typ with
-  | ⟨.TTop, _⟩ => True
-  | ⟨.TBot, _⟩ => False
-  | ⟨.TAnd left right, env⟩ =>
-    val.canInhabit ⟨left, env⟩ step ∧ val.canInhabit ⟨right, env⟩ step
-  | ⟨.TOr left right, env⟩ =>
-    val.canInhabit ⟨left, env⟩ step ∨ val.canInhabit ⟨right, env⟩ step
-  | ⟨.TLit, _⟩ =>
+  | ⟨_, .TTop, _⟩ => True
+  | ⟨_, .TBot, _⟩ => False
+  | ⟨_, .TAnd left right, env⟩ =>
+    val.canInhabit ⟨_, left, env⟩ step ∧ val.canInhabit ⟨_, right, env⟩ step
+  | ⟨_, .TOr left right, env⟩ =>
+    val.canInhabit ⟨_, left, env⟩ step ∨ val.canInhabit ⟨_, right, env⟩ step
+  | ⟨_, .TLit, _⟩ =>
     match val.value with
     | .lit _ => True
     | _ => False
-  | ⟨.TFn input output, env⟩ =>
+  | ⟨serial, .TFn input output, env⟩ =>
     match val.value with
     | .fn _ _ _
     | .fnPrimitive _ _ =>
       ∀ argVal subStep,
         subStep ≤ step →
-          argVal.canInhabit ⟨input, env⟩ subStep →
+          argVal.canInhabit ⟨_, input, env⟩ subStep →
             (val.apply argVal).isSafe
-              (ExeVal.canInhabit ⟨output.apply .only, env.set (serial + 1) argVal⟩) subStep
+              (ExeVal.canInhabit ⟨_, output.apply .only, env.set (serial + 1) argVal⟩) subStep
     | _ => False
-  | ⟨.TOnlyMember lower upper, env⟩ =>
+  | ⟨_, .TOnlyMember lower upper, env⟩ =>
     match val.value with
     | .onlyTypeDef memberTyp =>
       ∀ (elemVal : ExeVal) subStep,
         subStep < step →
-          (elemVal.canInhabit ⟨lower, env⟩ subStep →
-            elemVal.canInhabit ⟨memberTyp, val.captured⟩ subStep) ∧
-          (elemVal.canInhabit ⟨memberTyp, val.captured⟩ subStep →
-            elemVal.canInhabit ⟨upper, env⟩ subStep)
+          (elemVal.canInhabit ⟨_, lower, env⟩ subStep →
+            elemVal.canInhabit ⟨_, memberTyp, val.captured⟩ subStep) ∧
+          (elemVal.canInhabit ⟨_, memberTyp, val.captured⟩ subStep →
+            elemVal.canInhabit ⟨_, upper, env⟩ subStep)
     | _ => False
-  | ⟨.TOnlySelection path, env⟩ =>
+  | ⟨_, .TOnlySelection path, env⟩ =>
     match Pure.evaluate path env with
     | some ⟨_, .onlyTypeDef memberTyp, captured⟩ =>
       ∀ nextStep,
         nextStep < step →
-          val.canInhabit ⟨memberTyp, captured⟩ nextStep
+          val.canInhabit ⟨_, memberTyp, captured⟩ nextStep
     | _ => False
-  | ⟨.TSingleton path, env⟩ =>
+  | ⟨_, .TSingleton path, env⟩ =>
     match Pure.evaluate path env with
     | some expected => expected.sameValue val
     | none => False
-  | ⟨.TLater inner, env⟩ =>
+  | ⟨_, .TLater inner, env⟩ =>
     ∀ nextStep,
       nextStep < step →
-        val.canInhabit ⟨inner, env⟩ nextStep
+        val.canInhabit ⟨_, inner, env⟩ nextStep
 termination_by (step, sizeOf typ.value)
 decreasing_by
   all_goals simp_wf
