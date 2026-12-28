@@ -42,8 +42,8 @@ inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
   | orLeft : CompilerTyp.isSubtype ⟨serial, typ₁, ctx⟩ ⟨serial, .TOr typ₁ typ₂, ctx⟩
   | orRight : CompilerTyp.isSubtype ⟨serial, typ₂, ctx⟩ ⟨serial, .TOr typ₁ typ₂, ctx⟩
   | orElimination {target typ₁ typ₂}
-      (left : CompilerTyp.isSubtype { target with value := typ₁ } target)
-      (right : CompilerTyp.isSubtype { target with value := typ₂ } target) :
+      (left : { target with value := typ₁ }.isSubtype target)
+      (right : { target with value := typ₂ }.isSubtype target) :
       CompilerTyp.isSubtype { target with value := .TOr typ₁ typ₂ } target
 
   | member (lower : CompilerTyp.isSubtype ⟨serial, lower₂, ctx⟩ ⟨serial, lower₁, ctx⟩)
@@ -70,7 +70,6 @@ inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
       (memberTyped : Trm.isTyped (.pure path) ⟨serial, .TOnlyMember lower upper, ctx⟩)
       (left : first.isTyped ⟨serial, .TSingleton path, ctx⟩) (right : second.isTyped ⟨serial, .TSingleton path, ctx⟩) :
       CompilerTyp.isSubtype ⟨serial, .TOnlySelection first, ctx⟩ ⟨serial, .TOnlySelection second, ctx⟩
-      -- TODO: unlike value, type & propositions can't benefit from dot-notations, def like this should not be in the namespace of the caller
 
 /-- `path.isTyped typ` reads a stable path's type for selection. It uses a function's declared signature.
 `Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.
@@ -79,7 +78,7 @@ inductive CompilerTyp.isSubtype : (source target : CompilerTyp) → Prop where
 [^dot-iris]: Corresponds to `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/subtyping.v`). -/
 inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : CompilerTyp) → Prop where
-  | variable {path : Pure serial} {typ : CompilerTyp} (hasVariable : typ.hasVariable path) : path.isTyped typ
+  | variable {path : Pure serial} {typ} (hasVariable : typ.hasVariable path) : path.isTyped typ
   | literal (repr : String) : Pure.isTyped (serial := serial) (.val (.lit repr)) ⟨serial, .TLit, ctx⟩
 
   | function : Pure.isTyped (.val (.fn input output body)) ⟨_, .TFn input output, ctx⟩
@@ -130,7 +129,7 @@ inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (typ : Compil
       (check : ∀ {input output body} (_isFunction : path = .val (.fn input output body)),
         Trm.isTyped (body.apply .only) ⟨serial + 1, output.apply .only, typ.captured.extend input⟩) :
       Trm.isTyped (.pure path) typ
-  | apply {fn : Trm serial} {callee : CompilerTyp} (fnTyped : fn.isTyped callee)
+  | apply {fn : Trm serial} {callee} (fnTyped : fn.isTyped callee)
       (call : callee.hasCallResult arg result) : Trm.isTyped (.apply fn arg) result
 
   | skip {term : Trm serial} (termTyped : term.isTyped ⟨serial, .TLater typ, ctx⟩) :

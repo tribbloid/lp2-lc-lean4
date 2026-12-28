@@ -12,10 +12,6 @@ structure Closure (T : Nat → UAST) where
   value : T serial
   captured : NatBindings (Closure T)
 
-/-- Close fresh syntax over the current bindings. Use `set` directly for an existing closure. -/
-def NatBindings.extend {T : Nat → UAST} {serial} (self : NatBindings (Closure T)) (value : T serial) :=
-  self.set (serial + 1) ⟨serial, value, self⟩
-
 /-- Bundles an upcast with injectivity so refined values cannot collapse. -/
 structure Embedding (α : Sort u) (β : Sort v) where
   toFun (value : α) : β
