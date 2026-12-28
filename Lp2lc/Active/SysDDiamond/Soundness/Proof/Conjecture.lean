@@ -616,11 +616,7 @@ private theorem inductionOnCaptured {motive : ExeVal → Prop} (val : ExeVal)
         captured slot = some entry → motive entry) →
       motive ⟨serial, inner, captured⟩) :
     motive val := by
-  refine val.recOn (motive_1 := motive) (motive_2 := λ cur => motive ⟨cur⟩)
-    (motive_3 := λ curEnv =>
-      ∀ slot entry,
-        curEnv slot = some entry → motive entry)
-    (λ _ => id) branch ?_ ?_
+  refine val.recOn (λ _ => id) branch ?_ ?_
   · intro _ _ lookup
     cases lookup
   · intro rest key entry ihRest ihEntry slot found lookup
