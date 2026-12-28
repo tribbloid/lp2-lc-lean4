@@ -21,18 +21,19 @@ also holds at smaller steps.
       `ExeVal`, `ExeTyp`, `CompilerTyp`, `ExeBindings`, `Binded`) under that subject's intrinsic namespace (e.g.
       `Trm.isSemanticallyTyped`, `CompilerTyp.isSubtype`, `Pure.isTyped`, `ExeVal.canInhabit`,
       `ExeBindings.canInhabit`). Once `instance : LE CompilerTyp` is declared after `CompilerTyp.isSubtype`'s `mutual`
-      inductive block, write applied `CompilerTyp.isSubtype` propositions with `≤` (`LE.le`; inside that `mutual` block,
-      and for recursor and constructor projections, keep `CompilerTyp.isSubtype`), and prefer dot notation at other
-      predicate application sites whenever the receiver resolves to its subject type—including subject variables and
-      dedicated `structure` updates (`{ target with ... }`) or `captured` lookups on `ExeVal`/`CompilerTyp`/`ExeTyp`
-      (annotating an implicit binder with its subject type only when Lean cannot infer it, while keeping prefix form for
-      untyped anonymous constructors `⟨...⟩`, inductive constructor resulting types on structure updates, partial
-      applications without a receiver, cross-module `open private` predicates, and `abbrev`-unfolded
-      `Pre.AST`/`Binded`/`NatBindings` expressions such as bare constructors, `Binded.apply`/`NatBindings.set` results,
-      `Scoped.captured` fields on `ExeVal`, or pattern-extracted subterms). This namespace rule does not apply to
-      external subjects outside the project (such as `Nat`); keep their predicates in the local namespace rather than
-      extending external namespaces (project-local utilities like `RecOpt` may still host dot-notation predicates such
-      as `RecOpt.isSafe`).
+      inductive block, write applied `CompilerTyp.isSubtype` propositions with `≤` (`LE.le`; inside that `mutual` block
+      use dot notation `.isSubtype`, and keep `CompilerTyp.isSubtype` for the `LE` instance, recursor, and constructor
+      projections). At all other predicate application sites, use dot notation whenever the receiver is a subject
+      variable or a dedicated `ExeVal`/`CompilerTyp`/`ExeTyp` `structure` expression—including structure updates
+      (`{ target with ... }`), `captured` lookups, and type-ascribed anonymous constructors or constructor-result
+      updates (`(⟨...⟩ : CompilerTyp)`, `(⟨...⟩ : ExeVal)`, `({ ... with ... } : CompilerTyp)`), even when the
+      ascription is slightly longer than prefix form (annotating an implicit binder with its subject type only when
+      Lean cannot infer it, while keeping prefix form only for partial applications without a receiver, cross-module
+      `open private` predicates, and `abbrev`-unfolded `Pre.AST`/`Binded`/`NatBindings` expressions such as bare
+      constructors, `Binded.apply`/`NatBindings.set` results, `Scoped.captured` fields on `ExeVal`, or
+      pattern-extracted subterms). This namespace rule does not apply to external subjects outside the project (such
+      as `Nat`); keep their predicates in the local namespace rather than extending external namespaces (project-local
+      utilities like `RecOpt` may still host dot-notation predicates such as `RecOpt.isSafe`).
 - Document the purpose of every definition in its docstring.
 - When a definition corresponds to a named definition or lemma in another Iris-based library (e.g. gDOT soundness in
       `Blaisorblade/dot-iris`), cite both the upstream library and its corresponding definition/lemma name in a
