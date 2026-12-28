@@ -23,15 +23,16 @@ def asTrm {serial} (self : Val serial) : Trm serial := .pure (.val self)
 end Val
 
 /-- A source value together with the bindings captured when it was evaluated. -/
-abbrev ExeVal := Closure (Val ·)
+def ExeVal := Closure (Val ·)
 abbrev ExeBindings := NatBindings ExeVal
 
 /-- A source type with its lexical context and captured type bindings. -/
-abbrev CompilerTyp := Closure (Typ ·)
+def CompilerTyp := Closure (Typ ·)
 abbrev CompilerCtx := NatBindings CompilerTyp
 
 /-- A source type interpreted in the runtime bindings that give its free paths meaning. -/
-structure ExeTyp (serial : Nat) where
+structure ExeTyp where
+  serial : Nat
   value : Typ serial
   captured : ExeBindings
 
