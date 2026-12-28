@@ -580,6 +580,9 @@ private theorem sameSlotExtend {leftEnv : ExeBindings} {rightEnv leftSerial righ
 
 end ExeBindings
 
+-- Closure elimination exposes the underlying type when tactics match implicit arguments.
+attribute [local implicit_reducible] ExeVal CompilerTyp
+
 namespace ExeVal
 
 /-- Characterizes `ExeVal.sameValue` directly in terms of `Pre.AST.sameSyntax` and `ExeBindings.sameSlot`. -/
@@ -1011,8 +1014,8 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
     (sameTyp : Pre.AST.sameSyntax leftTyp rightTyp (λ _ => .only) id
       (λ source target => leftEnv.sameSlot leftSerial rightEnv rightSerial source.down target))
     (sameVal : leftVal.sameValue rightVal) :
-    (leftVal.canInhabit ⟨leftTyp, leftEnv⟩ step ↔
-      rightVal.canInhabit ⟨rightTyp, rightEnv⟩ step : Prop) :=
+    (leftVal.canInhabit ⟨_, leftTyp, leftEnv⟩ step ↔
+      rightVal.canInhabit ⟨_, rightTyp, rightEnv⟩ step : Prop) :=
   match leftTyp with
   | .TTop => by
     cases rightTyp <;> try exact False.elim sameTyp
@@ -1104,14 +1107,14 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
       have functionBranch :
           (∀ argVal subStep,
             subStep ≤ step →
-              argVal.canInhabit ⟨input₁, leftEnv⟩ subStep →
+              argVal.canInhabit ⟨_, input₁, leftEnv⟩ subStep →
                 (leftVal.apply argVal).isSafe
-                  (ExeVal.canInhabit ⟨output₁.apply .only, leftEnv.set (leftSerial + 1) argVal⟩) subStep) ↔
+                  (ExeVal.canInhabit (Binded.instantiate output₁ leftEnv argVal)) subStep) ↔
           (∀ argVal subStep,
             subStep ≤ step →
-              argVal.canInhabit ⟨input₂, rightEnv⟩ subStep →
+              argVal.canInhabit ⟨_, input₂, rightEnv⟩ subStep →
                 (rightVal.apply argVal).isSafe
-                  (ExeVal.canInhabit ⟨output₂.apply .only, rightEnv.set (rightSerial + 1) argVal⟩) subStep) := by
+                  (ExeVal.canInhabit (Binded.instantiate output₂ rightEnv argVal)) subStep) := by
         refine forall_congr' (λ argVal => forall_congr' (λ subStep => forall_congr' (λ subStepBounded => ?_)))
         refine imp_congr (sameSyntaxSatisfaction sameTyp.1 (ExeVal.sameValueReflexive argVal))
           (forall_congr' (λ callFuel => forall_congr' (λ callBudgetBounded => ?_)))
@@ -1203,13 +1206,13 @@ end Typ
 namespace ExeTyp
 
 /-- Runtime values related by `ExeVal.sameValue` satisfy the exact same semantic types. -/
-private theorem sameValueIrrelevant {serial} (typ : ExeTyp serial) {leftVal : ExeVal} {rightVal step}
+private theorem sameValueIrrelevant (typ : ExeTyp) {leftVal : ExeVal} {rightVal step}
     (sameVal : leftVal.sameValue rightVal) :
     leftVal.canInhabit typ step ↔ rightVal.canInhabit typ step := by
   refine Typ.sameSyntaxSatisfaction
     (Pre.AST.sameSyntaxReflexive typ.value (λ index => ?_)) sameVal
   dsimp only [ExeBindings.sameSlot]
-  cases index - serial with
+  cases index - typ.serial with
   | zero =>
     cases typ.captured index with
     | none => rfl
@@ -1220,8 +1223,8 @@ private theorem sameValueIrrelevant {serial} (typ : ExeTyp serial) {leftVal : Ex
 unchanged. -/
 private theorem extensionIrrelevant {serial} (typ : Typ serial) (env : ExeBindings) {slot}
     (aboveSerial : serial < slot) (extra val : ExeVal) (step : Nat) :
-    val.canInhabit ⟨typ, env.set slot extra⟩ step ↔
-      val.canInhabit ⟨typ, env⟩ step := by
+    val.canInhabit ⟨_, typ, env.set slot extra⟩ step ↔
+      val.canInhabit ⟨_, typ, env⟩ step := by
   refine Typ.sameSyntaxSatisfaction
     (Pre.AST.sameSyntaxReflexive typ (λ index => ?_)) (ExeVal.sameValueReflexive val)
   dsimp only [ExeBindings.sameSlot]
@@ -1264,7 +1267,7 @@ private theorem extensionIrrelevant (ctx : CompilerCtx) (serial : Nat) (env : Ex
         have prevAbove : prevSerial < slot := by omega
         have prevRestored : env.canInhabit prevCtx prevSerial step := (ihPrev prevCtx prevAbove).mp prevHolds
         have entryAbove : entry.serial < slot := by omega
-        have valRestored : val.canInhabit ⟨entry.value, env⟩ step :=
+        have valRestored : val.canInhabit ⟨_, entry.value, env⟩ step :=
           (ExeTyp.extensionIrrelevant entry.value env entryAbove extra val step).mp valHolds
         exact ⟨keyEq, serialEq, capturedEq, prevRestored, val, lookupEq, valRestored⟩
       · have slotDistinct : slot ≠ key := by omega
@@ -1275,7 +1278,7 @@ private theorem extensionIrrelevant (ctx : CompilerCtx) (serial : Nat) (env : Ex
         have prevAbove : prevSerial < slot := by omega
         have prevExtended : extendedEnv.canInhabit prevCtx prevSerial step := (ihPrev prevCtx prevAbove).mpr prevHolds
         have entryAbove : entry.serial < slot := by omega
-        have valExtended : val.canInhabit ⟨entry.value, extendedEnv⟩ step :=
+        have valExtended : val.canInhabit ⟨_, entry.value, extendedEnv⟩ step :=
           (ExeTyp.extensionIrrelevant entry.value env entryAbove extra val step).mpr valHolds
         exact ⟨keyEq, serialEq, capturedEq, prevExtended, val, extendedLookup, valExtended⟩
 
@@ -1287,7 +1290,7 @@ variable {serial ctx} {env : ExeBindings} {step}
 `input` yields a satisfied extended context. -/
 private theorem extendSatisfied {input : Typ serial} {argumentValue}
     (ctxHolds : env.canInhabit ctx serial step)
-    (argHolds : argumentValue.canInhabit ⟨input, env⟩ step) :
+    (argHolds : argumentValue.canInhabit ⟨_, input, env⟩ step) :
     ExeBindings.canInhabit (ctx.extend input) (serial + 1)
       (env.set (serial + 1) argumentValue) step := by
   unfold NatBindings.extend ExeBindings.canInhabit
@@ -1304,7 +1307,7 @@ private theorem lookupSatisfied {dstSerial slot entry} {target : Typ dstSerial}
     (ctxHolds : env.canInhabit ctx serial step)
     (found : ctx slot = some entry) (weakens : entry.value.weakensTo target) :
     ∃ val,
-      env slot = some val ∧ val.canInhabit ⟨target, env⟩ step := by
+      env slot = some val ∧ val.canInhabit ⟨_, target, env⟩ step := by
   induction serial generalizing ctx with
   | zero =>
     cases ctx with
@@ -1432,14 +1435,14 @@ private theorem isSemanticSubtypeFunction {input₁ input₂ output₁ output₂
   have transferFn :
       (∀ argVal subStep,
         subStep ≤ step →
-          argVal.canInhabit ⟨input₁, env⟩ subStep →
+          argVal.canInhabit ⟨_, input₁, env⟩ subStep →
             (val.apply argVal).isSafe
-              (ExeVal.canInhabit ⟨output₁.apply .only, env.set (serial + 1) argVal⟩) subStep) →
+              (ExeVal.canInhabit (Binded.instantiate output₁ env argVal)) subStep) →
       (∀ argVal subStep,
         subStep ≤ step →
-          argVal.canInhabit ⟨input₂, env⟩ subStep →
+          argVal.canInhabit ⟨_, input₂, env⟩ subStep →
             (val.apply argVal).isSafe
-              (ExeVal.canInhabit ⟨output₂.apply .only, env.set (serial + 1) argVal⟩) subStep) := by
+              (ExeVal.canInhabit (Binded.instantiate output₂ env argVal)) subStep) := by
     intro fnAtStep argVal callStep callBounded input₂Holds
     have ctxAtCall := (env.canInhabitSiProp ctx serial).closed ctxHolds callBounded
     have input₁Holds := domainSound.2.2 env callStep ctxAtCall argVal input₂Holds
@@ -1470,7 +1473,7 @@ private def isSemanticallyTyped {serial} (path : Pure serial) (typ : CompilerTyp
     ∀ env step,
       env.canInhabit typ.captured serial step →
         ∃ val,
-          path.evaluate env = some val ∧ val.canInhabit ⟨typ.value, env⟩ step
+          path.evaluate env = some val ∧ val.canInhabit ⟨_, typ.value, env⟩ step
 
 /-- Disjunctive semantic invariant for `Pure.isTyped`: either `path` is already semantically typed at `typ`, or `path`
 is a syntactic function literal whose declared function type subtypes `typ` both syntactically and semantically. -/
@@ -1499,7 +1502,7 @@ private theorem isSemanticallyTypedToTerm {typ}
     simp only [Trm.evaluate]
   | succ rest =>
     simp only [Trm.evaluate, evalEq]
-    exact (val.canInhabitSiProp ⟨typ.value, env⟩).closed valHolds (Nat.sub_le step (3 ^ (rest + 1)))
+    exact (val.canInhabitSiProp ⟨_, typ.value, env⟩).closed valHolds (Nat.sub_le step (3 ^ (rest + 1)))
 
 /-- Semantic subtyping transports semantic pure-path typing to the supertype[^dot-iris].
 
@@ -1662,7 +1665,7 @@ private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
       unfold ExeVal.canInhabit
       rw [evalEq]
       intro nextStep nextStepStrict
-      have lowerAtNext := (val.canInhabitSiProp ⟨lower, env⟩).closed lowerHolds (Nat.le_of_lt nextStepStrict)
+      have lowerAtNext := (val.canInhabitSiProp ⟨_, lower, env⟩).closed lowerHolds (Nat.le_of_lt nextStepStrict)
       exact (memberHolds val nextStep nextStepStrict).1 lowerAtNext
 
 /-- Semantic compatibility of guarded upper-bound selection subtyping
@@ -1740,7 +1743,7 @@ private theorem isSemanticSubtypeSingleton {serial} {path : Pure serial} {target
   obtain ⟨expected, evalEq, expectedHolds⟩ := pureTarget.2 env step ctxHolds
   unfold ExeVal.canInhabit at singletonHolds
   rw [evalEq] at singletonHolds
-  exact (ExeTyp.sameValueIrrelevant ⟨targetTyp.value, env⟩ singletonHolds).mp expectedHolds
+  exact (ExeTyp.sameValueIrrelevant ⟨_, targetTyp.value, env⟩ singletonHolds).mp expectedHolds
 
 /-- Semantic call-site typing judgment: under every runtime environment satisfying `result.captured` and for every
 callee value satisfying `callee`, evaluating `argument` and invoking that callee on the resulting argument value are
@@ -1751,15 +1754,15 @@ private def hasSemanticCallResult {serial} (callee : CompilerTyp) (argument : Tr
     ∀ env step,
       env.canInhabit result.captured serial step →
         ∀ fnVal : ExeVal,
-          fnVal.canInhabit ⟨callee.value, env⟩ step →
+          fnVal.canInhabit ⟨_, callee.value, env⟩ step →
             (argument.evaluate env).isSafe (λ argVal remStep =>
-              (fnVal.apply argVal).isSafe (ExeVal.canInhabit ⟨result.value, env⟩) remStep) step
+              (fnVal.apply argVal).isSafe (ExeVal.canInhabit ⟨_, result.value, env⟩) remStep) step
 
 /-- Invoking a runtime value satisfying `.TFn input output` on an argument satisfying `input` at any step `remStep` is
 operationally safe for `output.instantiate env argVal`, and therefore for any weaker postcondition `post`. -/
 private theorem invokeSemanticFunction {serial} {input : Typ serial} {output env} {fnVal : ExeVal} {argVal post remStep}
-    (fnHolds : fnVal.canInhabit ⟨.TFn input output, env⟩ remStep)
-    (argHolds : argVal.canInhabit ⟨input, env⟩ remStep)
+    (fnHolds : fnVal.canInhabit ⟨_, .TFn input output, env⟩ remStep)
+    (argHolds : argVal.canInhabit ⟨_, input, env⟩ remStep)
     (postImplication : ∀ resultValue finalStep,
       finalStep < remStep →
         resultValue.canInhabit (Binded.instantiate output env argVal) finalStep →
@@ -1796,8 +1799,8 @@ private theorem hasSemanticCallResultPure {argumentPath : Pure serial} {resultTy
     simp only [Trm.evaluate, evalEq]
     have remBounded : step - 3 ^ (argRest + 1) ≤ step := Nat.sub_le step (3 ^ (argRest + 1))
     exact invokeSemanticFunction
-      ((fnVal.canInhabitSiProp ⟨.TFn input output, env⟩).closed fnHolds remBounded)
-      ((argVal.canInhabitSiProp ⟨input, env⟩).closed argHolds remBounded)
+      ((fnVal.canInhabitSiProp ⟨_, .TFn input output, env⟩).closed fnHolds remBounded)
+      ((argVal.canInhabitSiProp ⟨_, input, env⟩).closed argHolds remBounded)
       (λ resultValue finalStep _ instHolds => (instantiates env argVal evalEq resultValue finalStep).mp instHolds)
 
 /-- Semantic compatibility of dependent call avoidance on a computed argument
@@ -1819,7 +1822,7 @@ private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argument
   have inputHolds := domainSound.2.2 env remStep ctxAtRem argVal argTypHolds
   have extendedCtx := CompilerCtx.extendSatisfied ctxAtRem argTypHolds
   refine invokeSemanticFunction
-    ((fnVal.canInhabitSiProp ⟨.TFn input output, env⟩).closed fnHolds remBounded)
+    ((fnVal.canInhabitSiProp ⟨_, .TFn input output, env⟩).closed fnHolds remBounded)
     inputHolds
     (λ resultValue finalStep finalStrict outHolds => ?_)
   let extendedEnv : ExeBindings := env.set (serial + 1) argVal

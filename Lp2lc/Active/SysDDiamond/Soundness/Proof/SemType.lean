@@ -34,8 +34,8 @@ namespace Lp2lc.Active.SysDDiamond.ExeVal
 /-- Downward closure of `ExeVal.canInhabit` in the step index, proved by structural recursion on `typValue` so
 `ExeVal.canInhabitSiProp.holds` remains definitionally `val.canInhabit typ`. -/
 private theorem canInhabitClosed {serial} {typValue : Typ serial} {env} {val : ExeVal} {highStep lowStep}
-    (holdsHigh : val.canInhabit ⟨typValue, env⟩ highStep) (stepBounded : lowStep ≤ highStep) :
-    val.canInhabit ⟨typValue, env⟩ lowStep := by
+    (holdsHigh : val.canInhabit ⟨_, typValue, env⟩ highStep) (stepBounded : lowStep ≤ highStep) :
+    val.canInhabit ⟨_, typValue, env⟩ lowStep := by
   cases typValue with
   | TTop =>
     unfold ExeVal.canInhabit
@@ -91,7 +91,7 @@ index[^dot-iris].
 
 [^dot-iris]: Corresponds to `pty_interp` (`V⟦ T ⟧`) in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/lr/dot_lty.v`,
 `theories/Dot/lr/unary_lr.v`). -/
-def canInhabitSiProp {serial} (typ : ExeTyp serial) (val : ExeVal) : SiProp where
+def canInhabitSiProp (typ : ExeTyp) (val : ExeVal) : SiProp where
   holds := val.canInhabit typ
   closed := canInhabitClosed
 

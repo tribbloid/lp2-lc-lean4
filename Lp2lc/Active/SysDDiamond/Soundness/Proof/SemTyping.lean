@@ -25,7 +25,7 @@ private theorem canInhabitClosed {ctx serial} {env : ExeBindings} {highStep lowS
     | set previousCtx key entry =>
       obtain ⟨keyEq, serialEq, capturedEq, previousHolds, val, lookupEq, valHolds⟩ := holdsHigh
       exact ⟨keyEq, serialEq, capturedEq, ihPrevious previousHolds, val, lookupEq,
-        (val.canInhabitSiProp ⟨entry.value, env⟩).closed valHolds stepBounded⟩
+        (val.canInhabitSiProp ⟨_, entry.value, env⟩).closed valHolds stepBounded⟩
 
 /-- `SiProp` wrapper around `ExeBindings.canInhabit`, witnessing downward closure of semantic context satisfaction in
 the step index[^dot-iris].
