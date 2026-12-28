@@ -580,9 +580,6 @@ private theorem sameSlotExtend {leftEnv : ExeBindings} {rightEnv leftSerial righ
 
 end ExeBindings
 
--- Closure elimination exposes the underlying type when tactics match implicit arguments.
-attribute [local implicit_reducible] ExeVal CompilerTyp
-
 namespace ExeVal
 
 /-- Characterizes `ExeVal.sameValue` directly in terms of `Pre.AST.sameSyntax` and `ExeBindings.sameSlot`. -/
@@ -593,68 +590,31 @@ private theorem sameValueUnfold (left right : ExeVal) :
           ExeBindings.sameSlot left.captured left.serial right.captured right.serial source.down target) : Prop) := by
   cases left with
   | mk leftSerial leftVal leftEnv =>
-    have sameRelation :
-        (λ (source : IndexEncoding.Serial.Index) (target : Nat) =>
-          match source.down - leftSerial, target - right.serial with
-          | 0, 0 =>
-            match
-              (Closure.rec_1 (T := (Val ·)) (motive_1 := λ _ => ExeVal → Prop)
-                (motive_2 := λ _ => NatBindings (ExeVal → Prop))
-                (λ serial value _ captured other =>
-                  Pre.AST.sameSyntax value other.value (λ _ => .only) id (λ innerSource innerTarget =>
-                    match innerSource.down - serial, innerTarget - other.serial with
-                    | 0, 0 =>
-                      match captured innerSource.down, other.captured innerTarget with
-                      | some compare, some found => compare found
-                      | none, none => innerSource.down = innerTarget
-                      | _, _ => False
-                    | first, second => first = second))
-                .empty (λ _ index _ previous compare => previous.set index compare) leftEnv) source.down,
-              right.captured target with
-            | some compare, some found => compare found
-            | none, none => source.down = target
-            | _, _ => False
-          | first, second => first = second) =
-        (λ source target => ExeBindings.sameSlot leftEnv leftSerial right.captured right.serial source.down target) := by
-      funext source target
-      apply propext
-      dsimp only [ExeBindings.sameSlot]
-      cases source.down - leftSerial with
-      | zero =>
-        cases target - right.serial with
-        | zero =>
-          induction leftEnv with
-          | empty =>
-            dsimp only [NatBindings.get]
-            cases right.captured target <;> exact Iff.rfl
-          | set rest key entry ihRest =>
-            change (match (if key = source.down then some (ExeVal.sameValue entry) else _), right.captured target with
-                | some compare, some found => compare found
-                | none, none => source.down = target
-                | _, _ => False) ↔
-              (match (if key = source.down then some entry else rest source.down), right.captured target with
-                | some leftEntry, some rightEntry => ExeVal.sameValue leftEntry rightEntry
-                | none, none => source.down = target
-                | _, _ => False)
-            by_cases sameKey : key = source.down
-            · simp only [sameKey, ↓reduceIte]
-              cases right.captured target <;> exact Iff.rfl
-            · simp only [sameKey, ↓reduceIte]
-              exact ihRest
-        | succ _ => exact Iff.rfl
-      | succ _ =>
-        cases target - right.serial with
-        | zero => exact Iff.rfl
-        | succ _ => exact Iff.rfl
-    exact Eq.to_iff (congrArg (Pre.AST.sameSyntax leftVal right.value (λ _ => .only) id) sameRelation)
+    have lookupMap (branch : (serial : Nat) → Val serial → NatBindings ExeVal →
+        NatBindings (ExeVal → Prop) → ExeVal → Prop) (slot : Nat) :
+        (ExeVal.rec_1 (motive_1 := λ _ => ExeVal → Prop) (motive_2 := λ _ => NatBindings (ExeVal → Prop))
+          branch .empty (λ _ index _ previous compare => previous.set index compare) leftEnv) slot =
+          (leftEnv slot).map (ExeVal.rec branch .empty (λ _ index _ previous compare => previous.set index compare)) := by
+      induction leftEnv with
+      | empty => rfl
+      | set rest key entry ihRest =>
+        change (if key = slot then some _ else _) = (if key = slot then some entry else rest slot).map _
+        by_cases sameKey : key = slot <;> simp only [sameKey, ↓reduceIte, Option.map, ihRest]
+    refine (congrArg (Pre.AST.sameSyntax leftVal right.value (λ _ => .only) id) ?_).to_iff
+    funext source target
+    dsimp only [ExeBindings.sameSlot]
+    cases source.down - leftSerial <;> cases target - right.serial
+    · rw [lookupMap]
+      cases leftEnv source.down <;> cases right.captured target <;> rfl
+    all_goals rfl
 
 /-- Every runtime closure is related to itself by `ExeVal.sameValue`. -/
 private theorem sameValueReflexive (val : ExeVal) : val.sameValue val := by
-  refine @Closure.rec (Val ·)
-    (motive_1 := λ curVal => ExeVal.sameValue curVal curVal)
+  refine @ExeVal.rec
+    (motive_1 := λ curVal => curVal.sameValue curVal)
     (motive_2 := λ curEnv =>
       ∀ slot entry,
-        curEnv slot = some entry → ExeVal.sameValue entry entry)
+        curEnv slot = some entry → entry.sameValue entry)
     ?_ ?_ ?_ val
   · intro curSerial curValue curEnv ihEnv
     rw [sameValueUnfold]
@@ -682,13 +642,13 @@ private theorem sameValueReflexive (val : ExeVal) : val.sameValue val := by
 private theorem sameValueSymmetric {left : ExeVal} {right} (sameLeftRight : left.sameValue right) :
     right.sameValue left := by
   revert right sameLeftRight
-  refine @Closure.rec (Val ·)
+  refine @ExeVal.rec
     (motive_1 := λ curLeft =>
       ∀ otherVal,
-        ExeVal.sameValue curLeft otherVal → ExeVal.sameValue otherVal curLeft)
+        curLeft.sameValue otherVal → otherVal.sameValue curLeft)
     (motive_2 := λ curEnv =>
       ∀ slot entry otherVal,
-        curEnv slot = some entry → ExeVal.sameValue entry otherVal → ExeVal.sameValue otherVal entry)
+        curEnv slot = some entry → entry.sameValue otherVal → otherVal.sameValue entry)
     ?_ ?_ ?_ left
   · intro leftSerial leftVal leftEnv ihEnv otherVal sameClosure
     cases otherVal with
@@ -750,15 +710,15 @@ private theorem sameValueTransitive {first : ExeVal} {second third}
     (sameFirstSecond : first.sameValue second) (sameSecondThird : second.sameValue third) :
     first.sameValue third := by
   revert second third sameFirstSecond sameSecondThird
-  refine @Closure.rec (Val ·)
+  refine @ExeVal.rec
     (motive_1 := λ curFirst =>
       ∀ middleVal finalVal,
-        ExeVal.sameValue curFirst middleVal → ExeVal.sameValue middleVal finalVal →
-          ExeVal.sameValue curFirst finalVal)
+        curFirst.sameValue middleVal → middleVal.sameValue finalVal →
+          curFirst.sameValue finalVal)
     (motive_2 := λ curEnv =>
       ∀ slot entry middleVal finalVal,
-        curEnv slot = some entry → ExeVal.sameValue entry middleVal → ExeVal.sameValue middleVal finalVal →
-          ExeVal.sameValue entry finalVal)
+        curEnv slot = some entry → entry.sameValue middleVal → middleVal.sameValue finalVal →
+          entry.sameValue finalVal)
     ?_ ?_ ?_ first
   · intro firstSerial firstVal firstEnv ihEnv middleVal finalVal same₁₂ same₂₃
     cases middleVal with
@@ -1042,7 +1002,7 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
   | .TLit => by
     cases rightTyp <;> try exact False.elim sameTyp
     case TLit =>
-      have sameValSyntax := (ExeVal.sameValueUnfold leftVal rightVal).mp sameVal
+      have sameValSyntax := (leftVal.sameValueUnfold rightVal).mp sameVal
       unfold ExeVal.canInhabit
       cases leftValCase : leftVal.value <;> cases rightValCase : rightVal.value <;>
         rw [leftValCase, rightValCase] at sameValSyntax <;>
@@ -1086,7 +1046,7 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
   | .TOnlyMember lower₁ upper₁ => by
     cases rightTyp <;> try exact False.elim sameTyp
     case TOnlyMember lower₂ upper₂ =>
-      have sameValSyntax := (ExeVal.sameValueUnfold leftVal rightVal).mp sameVal
+      have sameValSyntax := (leftVal.sameValueUnfold rightVal).mp sameVal
       unfold ExeVal.canInhabit
       cases leftValCase : leftVal.value <;> cases rightValCase : rightVal.value <;>
         rw [leftValCase, rightValCase] at sameValSyntax <;>
@@ -1096,11 +1056,11 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
         exact forall_congr' (λ elemVal => forall_congr' (λ subStep => forall_congr' (λ subStepStrict =>
           and_congr
             (imp_congr
-              (sameSyntaxSatisfaction sameTyp.1 (ExeVal.sameValueReflexive elemVal))
-              (sameSyntaxSatisfaction sameValSyntax (ExeVal.sameValueReflexive elemVal)))
+              (sameSyntaxSatisfaction sameTyp.1 elemVal.sameValueReflexive)
+              (sameSyntaxSatisfaction sameValSyntax elemVal.sameValueReflexive))
             (imp_congr
-              (sameSyntaxSatisfaction sameValSyntax (ExeVal.sameValueReflexive elemVal))
-              (sameSyntaxSatisfaction sameTyp.2 (ExeVal.sameValueReflexive elemVal))))))
+              (sameSyntaxSatisfaction sameValSyntax elemVal.sameValueReflexive)
+              (sameSyntaxSatisfaction sameTyp.2 elemVal.sameValueReflexive)))))
   | .TFn input₁ output₁ => by
     cases rightTyp <;> try exact False.elim sameTyp
     case TFn input₂ output₂ =>
@@ -1116,9 +1076,9 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
                 (rightVal.apply argVal).isSafe
                   (ExeVal.canInhabit (Binded.instantiate output₂ rightEnv argVal)) subStep) := by
         refine forall_congr' (λ argVal => forall_congr' (λ subStep => forall_congr' (λ subStepBounded => ?_)))
-        refine imp_congr (sameSyntaxSatisfaction sameTyp.1 (ExeVal.sameValueReflexive argVal))
+        refine imp_congr (sameSyntaxSatisfaction sameTyp.1 argVal.sameValueReflexive)
           (forall_congr' (λ callFuel => forall_congr' (λ callBudgetBounded => ?_)))
-        rcases ExeVal.applySameValue sameVal (ExeVal.sameValueReflexive argVal) callFuel with
+        rcases ExeVal.applySameValue sameVal argVal.sameValueReflexive callFuel with
           ⟨leftOut, rightOut⟩ | ⟨leftStuck, rightStuck⟩ | ⟨leftResult, rightResult, leftEq, rightEq, sameResult⟩
         · rw [leftOut, rightOut]
         · rw [leftStuck, rightStuck]
@@ -1133,11 +1093,11 @@ private theorem sameSyntaxSatisfaction {leftSerial rightSerial}
               (secondRelated := λ source target => source.down = target)
               (λ source _ target slotRel eqRel => by
                 subst eqRel
-                exact ExeBindings.sameSlotExtend (ExeVal.sameValueReflexive argVal) slotRel)
+                exact ExeBindings.sameSlotExtend argVal.sameValueReflexive slotRel)
               sameTyp.2
               (Pre.AST.sameSyntaxReflexive (output₂.apply .only) (λ _ => rfl))
           exact sameSyntaxSatisfaction sameOutput sameResult
-      have sameValSyntax := (ExeVal.sameValueUnfold leftVal rightVal).mp sameVal
+      have sameValSyntax := (leftVal.sameValueUnfold rightVal).mp sameVal
       unfold ExeVal.canInhabit
       cases leftValCase : leftVal.value <;> cases rightValCase : rightVal.value <;>
         rw [leftValCase, rightValCase] at sameValSyntax <;>
@@ -1216,7 +1176,7 @@ private theorem sameValueIrrelevant (typ : ExeTyp) {leftVal : ExeVal} {rightVal 
   | zero =>
     cases typ.captured index with
     | none => rfl
-    | some entry => exact ExeVal.sameValueReflexive entry
+    | some entry => exact entry.sameValueReflexive
   | succ _ => rfl
 
 /-- Extending `env` at a binder slot strictly above `serial` leaves semantic satisfaction of `typ : Typ serial`
@@ -1226,7 +1186,7 @@ private theorem extensionIrrelevant {serial} (typ : Typ serial) (env : ExeBindin
     val.canInhabit ⟨_, typ, env.set slot extra⟩ step ↔
       val.canInhabit ⟨_, typ, env⟩ step := by
   refine Typ.sameSyntaxSatisfaction
-    (Pre.AST.sameSyntaxReflexive typ (λ index => ?_)) (ExeVal.sameValueReflexive val)
+    (Pre.AST.sameSyntaxReflexive typ (λ index => ?_)) val.sameValueReflexive
   dsimp only [ExeBindings.sameSlot]
   cases diffCase : index - serial with
   | zero =>
@@ -1239,7 +1199,7 @@ private theorem extensionIrrelevant {serial} (typ : Typ serial) (env : ExeBindin
     simp only [slotDistinct, ↓reduceIte]
     cases env index with
     | none => trivial
-    | some entry => exact ExeVal.sameValueReflexive entry
+    | some entry => exact entry.sameValueReflexive
   | succ _ => rfl
 
 end ExeTyp
@@ -1366,10 +1326,10 @@ private theorem isSemanticSubtypeAndIntroduction {source : CompilerTyp} {typ₁ 
 /-- Semantic compatibility of union elimination (`CompilerTyp.isSubtype.orElimination`)[^dot-iris].
 
 [^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeOrElimination {target typ₁ typ₂}
-    (leftSound : isSemanticSubtype { target with value := typ₁ } target)
-    (rightSound : isSemanticSubtype { target with value := typ₂ } target) :
-    isSemanticSubtype { target with value := .TOr typ₁ typ₂ } target :=
+private theorem isSemanticSubtypeOrElimination {target : CompilerTyp} {typ₁ typ₂}
+    (leftSound : { target with value := typ₁ }.isSemanticSubtype target)
+    (rightSound : { target with value := typ₂ }.isSemanticSubtype target) :
+    { target with value := .TOr typ₁ typ₂ }.isSemanticSubtype target :=
   ⟨rfl, rfl, λ env step ctxHolds val orHolds => by
     unfold ExeVal.canInhabit at orHolds
     exact orHolds.elim
@@ -1584,7 +1544,7 @@ private theorem isDisjunctivelyTypedSingleton {typ}
   refine ⟨val, evalEq, ?_⟩
   unfold ExeVal.canInhabit
   rw [evalEq]
-  exact ExeVal.sameValueReflexive val
+  exact val.sameValueReflexive
 
 /-- Semantic compatibility of pure-path subsumption (`Pure.isTyped.subsumption`)[^dot-iris].
 
@@ -1720,17 +1680,16 @@ private theorem isSemanticSubtypeSelectionAlias {firstPath secondPath anchorPath
         unfold ExeVal.canInhabit at anchorHolds
         cases mVal <;> try exact False.elim anchorHolds
         case onlyTypeDef mTyp =>
-          have syntaxAnchorFirst := (ExeVal.sameValueUnfold _ _).mp sameAnchorFirst
-          have syntaxFirstSecond := (ExeVal.sameValueUnfold _ _).mp sameFirstSecond
-          cases val₁ <;> try exact False.elim syntaxAnchorFirst
+          rw [ExeVal.sameValueUnfold] at sameAnchorFirst sameFirstSecond
+          cases val₁ <;> try exact False.elim sameAnchorFirst
           case onlyTypeDef mTyp₁ =>
-            cases val₂ <;> try exact False.elim syntaxFirstSecond
+            cases val₂ <;> try exact False.elim sameFirstSecond
             case onlyTypeDef mTyp₂ =>
               unfold ExeVal.canInhabit at firstSelHolds ⊢
               rw [firstEval] at firstSelHolds
               rw [secondEval]
               exact λ nextStep nextStepStrict =>
-                (Typ.sameSyntaxSatisfaction syntaxFirstSecond (ExeVal.sameValueReflexive val)).mp
+                (Typ.sameSyntaxSatisfaction sameFirstSecond val.sameValueReflexive).mp
                   (firstSelHolds nextStep nextStepStrict)
 
 end
@@ -2008,7 +1967,7 @@ semantically[^dot-iris].
 
 [^dot-iris]: Corresponds to `fundamental_subtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 theorem CompilerTyp.fundamentalSubtypingHolds : CompilerTyp.fundamentalSubtyping
-  | source, _, .reflexive => CompilerTyp.isSemanticSubtypeReflexive source
+  | source, _, .reflexive => source.isSemanticSubtypeReflexive
   | _, _, .transitive left right =>
     CompilerTyp.isSemanticSubtypeTransitive
       (CompilerTyp.fundamentalSubtypingHolds left) (CompilerTyp.fundamentalSubtypingHolds right)
