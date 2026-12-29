@@ -1097,8 +1097,8 @@ or singleton types. -/
 private theorem aboveFunctionPreserved {serial ctx} {source : Typ serial} {target}
     (subtype : source.isSubtype ctx target) (sourceAbove : source.aboveFunction) :
     target.aboveFunction := by
-  refine (CompilerTyp.isSubtype.rec
-    (motive_1 := λ curSource curTarget _ => curSource.value.aboveFunction → curTarget.value.aboveFunction)
+  refine (Typ.isSubtype.rec
+    (motive_1 := λ _ curSource curTarget _ => curSource.aboveFunction → curTarget.aboveFunction)
     (motive_2 := λ _ _ _ => True)
     (motive_3 := λ _ _ _ _ => True)
     (motive_4 := λ _ _ _ => True)
@@ -1265,7 +1265,7 @@ variable {serial ctx}
 
 [^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeReflexive (typ : Typ serial) : typ.isSemanticSubtype ctx typ :=
-  ⟨rfl, rfl, λ _ _ _ _ => id⟩
+  λ _ _ _ _ => id
 
 /-- Semantic subtyping is transitive across shared typing contexts[^dot-iris].
 
@@ -1273,11 +1273,8 @@ private theorem isSemanticSubtypeReflexive (typ : Typ serial) : typ.isSemanticSu
 private theorem isSemanticSubtypeTransitive {source middle : Typ serial} {target}
     (left : source.isSemanticSubtype ctx middle) (right : middle.isSemanticSubtype ctx target) :
     source.isSemanticSubtype ctx target := by
-  refine ⟨left.1.trans right.1, left.2.1.trans right.2.1, λ env step ctxHolds val sourceHolds => ?_⟩
-  have middleHolds := left.2.2 env step ctxHolds val sourceHolds
-  have middleCtx : env.canInhabit middle.captured middle.serial step := by
-    simpa only [← left.1, ← left.2.1] using ctxHolds
-  exact right.2.2 env step middleCtx val middleHolds
+  intro env step ctxHolds val sourceHolds
+  exact right env step ctxHolds val (left env step ctxHolds val sourceHolds)
 
 /-- Semantic compatibility of intersection introduction (`Typ.isSubtype.andIntroduction`)[^dot-iris].
 
@@ -1285,10 +1282,9 @@ private theorem isSemanticSubtypeTransitive {source middle : Typ serial} {target
 private theorem isSemanticSubtypeAndIntroduction {source : Typ serial} {typ₁ typ₂}
     (leftSound : source.isSemanticSubtype ctx typ₁) (rightSound : source.isSemanticSubtype ctx typ₂) :
     source.isSemanticSubtype ctx (.TAnd typ₁ typ₂) :=
-  ⟨rfl, rfl, λ env step ctxHolds val sourceHolds => by
+  λ env step ctxHolds val sourceHolds => by
     unfold ExeVal.canInhabit
-    exact ⟨leftSound.2.2 env step ctxHolds val sourceHolds,
-      rightSound.2.2 env step ctxHolds val sourceHolds⟩⟩
+    exact ⟨leftSound env step ctxHolds val sourceHolds, rightSound env step ctxHolds val sourceHolds⟩
 
 /-- Semantic compatibility of union elimination (`Typ.isSubtype.orElimination`)[^dot-iris].
 
@@ -1296,11 +1292,9 @@ private theorem isSemanticSubtypeAndIntroduction {source : Typ serial} {typ₁ t
 private theorem isSemanticSubtypeOrElimination {target} {typ₁ typ₂ : Typ serial}
     (leftSound : typ₁.isSemanticSubtype ctx target) (rightSound : typ₂.isSemanticSubtype ctx target) :
     Typ.isSemanticSubtype ctx (.TOr typ₁ typ₂) target :=
-  ⟨rfl, rfl, λ env step ctxHolds val orHolds => by
+  λ env step ctxHolds val orHolds => by
     unfold ExeVal.canInhabit at orHolds
-    exact orHolds.elim
-      (leftSound.2.2 env step ctxHolds val)
-      (rightSound.2.2 env step ctxHolds val)⟩
+    exact orHolds.elim (leftSound env step ctxHolds val) (rightSound env step ctxHolds val)
 
 /-- Semantic compatibility of type-member bounds narrowing (`Typ.isSubtype.member`)[^dot-iris].
 
@@ -1308,7 +1302,7 @@ private theorem isSemanticSubtypeOrElimination {target} {typ₁ typ₂ : Typ ser
 private theorem isSemanticSubtypeMember {lower₁} {lower₂ upper₁ : Typ serial} {upper₂}
     (lowerSound : lower₂.isSemanticSubtype ctx lower₁) (upperSound : upper₁.isSemanticSubtype ctx upper₂) :
     Typ.isSemanticSubtype ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂) := by
-  refine ⟨rfl, rfl, λ env step ctxHolds val memberHolds => ?_⟩
+  intro env step ctxHolds val memberHolds
   unfold ExeVal.canInhabit at memberHolds ⊢
   revert memberHolds
   cases val.value with
@@ -1316,8 +1310,8 @@ private theorem isSemanticSubtypeMember {lower₁} {lower₂ upper₁ : Typ seri
     intro memberHolds elemVal subStep subStepStrict
     obtain ⟨lowerToExact, exactToUpper⟩ := memberHolds elemVal subStep subStepStrict
     have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds (Nat.le_of_lt subStepStrict)
-    exact ⟨λ lower₂Holds => lowerToExact (lowerSound.2.2 env subStep ctxAtSub elemVal lower₂Holds),
-      λ exactHolds => upperSound.2.2 env subStep ctxAtSub elemVal (exactToUpper exactHolds)⟩
+    exact ⟨λ lower₂Holds => lowerToExact (lowerSound env subStep ctxAtSub elemVal lower₂Holds),
+      λ exactHolds => upperSound env subStep ctxAtSub elemVal (exactToUpper exactHolds)⟩
   | _ => exact id
 
 /-- Semantic compatibility of member-intersection bound tightening (`Typ.isSubtype.tighten`)[^dot-iris].
@@ -1327,7 +1321,7 @@ private theorem isSemanticSubtypeMember {lower₁} {lower₂ upper₁ : Typ seri
 private theorem isSemanticSubtypeTighten {lower₁ : Typ serial} {upper₁ lower₂ upper₂} :
     Typ.isSemanticSubtype ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
       (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂)) := by
-  refine ⟨rfl, rfl, λ _ _ _ val bothMembers => ?_⟩
+  intro _ _ _ val bothMembers
   unfold ExeVal.canInhabit at bothMembers
   obtain ⟨firstMember, secondMember⟩ := bothMembers
   unfold ExeVal.canInhabit at firstMember secondMember ⊢
@@ -1351,7 +1345,7 @@ private theorem isSemanticSubtypeFunction {input₁} {input₂ : Typ serial} {ou
     (domainSound : input₂.isSemanticSubtype ctx input₁)
     (codomainSound : Typ.isSemanticSubtype (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
     Typ.isSemanticSubtype ctx (.TFn input₁ output₁) (.TFn input₂ output₂) := by
-  refine ⟨rfl, rfl, λ env step ctxHolds val fnHolds => ?_⟩
+  intro env step ctxHolds val fnHolds
   have transferFn :
       (∀ argVal subStep,
         subStep ≤ step →
@@ -1365,14 +1359,14 @@ private theorem isSemanticSubtypeFunction {input₁} {input₂ : Typ serial} {ou
               (ExeVal.canInhabit (Binded.instantiate output₂ env argVal)) subStep) := by
     intro fnAtStep argVal callStep callBounded input₂Holds
     have ctxAtCall := (env.canInhabitSiProp ctx serial).closed ctxHolds callBounded
-    have input₁Holds := domainSound.2.2 env callStep ctxAtCall argVal input₂Holds
+    have input₁Holds := domainSound env callStep ctxAtCall argVal input₂Holds
     have extendedCtx := CompilerCtx.extendSatisfied ctxAtCall input₂Holds
     have safeOut₁ := fnAtStep argVal callStep callBounded input₁Holds
     refine isSafeMonotone safeOut₁ (λ resultValue remStep remStrict out₁Holds => ?_)
     let extendedEnv : ExeBindings := env.set (serial + 1) argVal
     have extendedAtRem := (extendedEnv.canInhabitSiProp (ctx.extend input₂) (serial + 1)).closed extendedCtx
       (Nat.le_of_lt remStrict)
-    exact codomainSound.2.2 extendedEnv remStep extendedAtRem resultValue out₁Holds
+    exact codomainSound extendedEnv remStep extendedAtRem resultValue out₁Holds
   unfold ExeVal.canInhabit at fnHolds ⊢
   revert fnHolds
   cases val.value <;> first | exact transferFn | exact id
@@ -1428,14 +1422,9 @@ private theorem isSemanticallyTypedToTerm {typ}
 private theorem isSemanticallyTypedSubsumption {source target ctx}
     (pureTyped : path.isSemanticallyTyped ⟨serial, source, ctx⟩) (subtype : source.isSemanticSubtype ctx target) :
     path.isSemanticallyTyped ⟨serial, target, ctx⟩ := by
-  have targetSerial : target.serial = serial := subtype.1.symm.trans pureTyped.1
-  refine ⟨targetSerial, λ env step ctxHolds => ?_⟩
-  have sourceCtxHolds : env.canInhabit source.captured serial step := by
-    simpa only [subtype.2.1] using ctxHolds
-  obtain ⟨val, evalEq, valHolds⟩ := pureTyped.2 env step sourceCtxHolds
-  have sourceCtxAtSerial : env.canInhabit source.captured source.serial step := by
-    simpa only [pureTyped.1] using sourceCtxHolds
-  exact ⟨val, evalEq, subtype.2.2 env step sourceCtxAtSerial val valHolds⟩
+  refine ⟨rfl, λ env step ctxHolds => ?_⟩
+  obtain ⟨val, evalEq, valHolds⟩ := pureTyped.2 env step ctxHolds
+  exact ⟨val, evalEq, subtype env step ctxHolds val valHolds⟩
 
 /-- Discharging the body-typing check obligation upgrades `Pure.isDisjunctivelyTyped` to full
 `Pure.isSemanticallyTyped`[^dot-iris].
@@ -1449,16 +1438,16 @@ private theorem resolveDisjunctive {typ}
         Trm.isSemanticallyTyped (body.apply .only)
           ⟨serial + 1, output.apply .only, typ.captured.extend input⟩) :
     path.isSemanticallyTyped typ := by
-  rcases disjunctive with ⟨_, pureTyped | ⟨input, output, body, fnEq, _, fnSubtype⟩⟩
+  rcases disjunctive with pureTyped | ⟨input, output, body, _, ctx, fnEq, rfl, _, fnSubtype⟩
   · exact pureTyped
   · have bodySound := checkBody fnEq
     subst fnEq
     have fnPureTyped : Pure.isSemanticallyTyped (.val (.fn input output body))
-        ⟨serial, .TFn input output, typ.captured⟩ := by
+        ⟨serial, .TFn input output, ctx⟩ := by
       refine ⟨rfl, λ env step ctxHolds => ⟨⟨serial, .fn input output body, env⟩, rfl, ?_⟩⟩
       unfold ExeVal.canInhabit
       intro argVal subStep subStepBounded inputHolds
-      have ctxAtSub := (env.canInhabitSiProp typ.captured serial).closed ctxHolds subStepBounded
+      have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds subStepBounded
       have extendedCtx := CompilerCtx.extendSatisfied ctxAtSub inputHolds
       have applyEq :
           (⟨serial, .fn input output body, env⟩ : ExeVal).apply argVal =
@@ -1474,7 +1463,7 @@ private theorem resolveBelowFunction {typ}
     (disjunctive : path.isDisjunctivelyTyped typ)
     (notAbove : ¬ typ.value.aboveFunction) :
     path.isSemanticallyTyped typ := by
-  rcases disjunctive with ⟨_, pureTyped | ⟨input, output, _, _, fnSub, _⟩⟩
+  rcases disjunctive with pureTyped | ⟨input, output, _, _, _, _, rfl, fnSub, _⟩
   · exact pureTyped
   · have fnAbove : Typ.aboveFunction (.TFn input output) := by simp only [Typ.aboveFunction]
     exact absurd (Typ.aboveFunctionPreserved fnSub fnAbove) notAbove
@@ -1486,7 +1475,7 @@ private theorem isDisjunctivelyTypedVariable {typ}
     (hasVariable : typ.hasVariable path) :
     path.isDisjunctivelyTyped typ := by
   obtain ⟨typSerial, varMatch⟩ := hasVariable
-  refine ⟨typSerial, .inl ⟨typSerial, λ env _ ctxHolds => ?_⟩⟩
+  refine .inl ⟨typSerial, λ env _ ctxHolds => ?_⟩
   cases path with
   | val _ => exact False.elim varMatch
   | ref _ _ =>
@@ -1497,7 +1486,7 @@ private theorem isDisjunctivelyTypedVariable {typ}
 private theorem isDisjunctivelyTypedSingleton {typ}
     (pureChecked : path.isSemanticallyTyped typ) :
     path.isDisjunctivelyTyped ⟨serial, .TSingleton path, typ.captured⟩ := by
-  refine ⟨rfl, .inl ⟨rfl, λ env step ctxHolds => ?_⟩⟩
+  refine .inl ⟨rfl, λ env step ctxHolds => ?_⟩
   obtain ⟨val, evalEq, _⟩ := pureChecked.2 env step ctxHolds
   refine ⟨val, evalEq, ?_⟩
   unfold ExeVal.canInhabit
@@ -1511,13 +1500,11 @@ private theorem isDisjunctivelyTypedSubsumption {source target ctx}
     (baseDisjunctive : path.isDisjunctivelyTyped ⟨serial, source, ctx⟩) (subtype : source.isSubtype ctx target)
     (subtypeSound : source.isSemanticSubtype ctx target) :
     path.isDisjunctivelyTyped ⟨serial, target, ctx⟩ := by
-  rcases baseDisjunctive with ⟨baseSerial, pureBase | ⟨input, output, body, fnEq, synSub, semSub⟩⟩
-  · exact ⟨subtypeSound.1.symm.trans baseSerial, .inl (isSemanticallyTypedSubsumption pureBase subtypeSound)⟩
-  · have targetSerial : target.serial = serial := subtypeSound.1.symm.trans baseSerial
-    have sameCaptured : source.captured = target.captured := subtypeSound.2.1
-    rw [sameCaptured] at synSub semSub
-    exact ⟨targetSerial, .inr ⟨input, output, body, fnEq, .transitive synSub subtype,
-      CompilerTyp.isSemanticSubtypeTransitive semSub subtypeSound⟩⟩
+  rcases baseDisjunctive with pureBase | ⟨input, output, body, _, _, fnEq, typeEq, synSub, semSub⟩
+  · exact .inl (isSemanticallyTypedSubsumption pureBase subtypeSound)
+  · cases typeEq
+    exact .inr ⟨input, output, body, target, ctx, fnEq, rfl, .transitive synSub subtype,
+      Typ.isSemanticSubtypeTransitive semSub subtypeSound⟩
 
 end
 
@@ -1550,9 +1537,9 @@ private theorem primitiveFunctionSoundness {output : Binded serial .typ} {operat
 [^dot-iris]: Analogous to `sD_Typ_Abs` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/defs_lr.v`). -/
 private theorem isDisjunctivelyTypedOnlyTypeDefinition {memberTyp} :
     isDisjunctivelyTyped (.val (.onlyTypeDef memberTyp)) ⟨serial, .TOnlyMember memberTyp memberTyp, ctx⟩ :=
-  ⟨rfl, .inl ⟨rfl, λ env _ _ => ⟨⟨serial, .onlyTypeDef memberTyp, env⟩, rfl, by
+  .inl ⟨rfl, λ env _ _ => ⟨⟨serial, .onlyTypeDef memberTyp, env⟩, rfl, by
     unfold ExeVal.canInhabit
-    exact λ _ _ _ => ⟨id, id⟩⟩⟩⟩
+    exact λ _ _ _ => ⟨id, id⟩⟩⟩
 
 end
 
@@ -1572,7 +1559,7 @@ private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
     lower.isSemanticSubtype ctx (.TOnlySelection path) := by
   have pureMember := Pure.resolveBelowFunction pathDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
-  refine ⟨rfl, rfl, λ env step ctxHolds val lowerHolds => ?_⟩
+  intro env step ctxHolds val lowerHolds
   obtain ⟨memberVal, evalEq, memberHolds⟩ := pureMember.2 env step ctxHolds
   obtain ⟨mSerial, mVal, mCap⟩ := memberVal
   unfold ExeVal.canInhabit at memberHolds
@@ -1593,7 +1580,7 @@ private theorem isSemanticSubtypeSelectionUpper {path : Pure serial}
     Typ.isSemanticSubtype ctx (.TOnlySelection path) (.TLater upper) := by
   have pureMember := Pure.resolveBelowFunction pathDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
-  refine ⟨rfl, rfl, λ env step ctxHolds val selHolds => ?_⟩
+  intro env step ctxHolds val selHolds
   obtain ⟨memberVal, evalEq, memberHolds⟩ := pureMember.2 env step ctxHolds
   obtain ⟨mSerial, mVal, mCap⟩ := memberVal
   unfold ExeVal.canInhabit at memberHolds
@@ -1614,7 +1601,7 @@ private theorem isSemanticSubtypeSelectionAlias {firstPath secondPath anchorPath
     (by simp only [Typ.aboveFunction]; exact False.elim)
   have rightPure := Pure.resolveBelowFunction rightDisjunctive
     (by simp only [Typ.aboveFunction]; exact False.elim)
-  refine ⟨rfl, rfl, λ env step ctxHolds val firstSelHolds => ?_⟩
+  intro env step ctxHolds val firstSelHolds
   obtain ⟨anchorVal, anchorEval, anchorHolds⟩ := anchorPure.2 env step ctxHolds
   obtain ⟨firstVal, firstEval, firstSat⟩ := leftPure.2 env step ctxHolds
   obtain ⟨secondVal, secondEval, secondSat⟩ := rightPure.2 env step ctxHolds
@@ -1650,11 +1637,11 @@ end
 private theorem isSemanticSubtypeSingleton {serial} {path : Pure serial} {targetTyp ctx}
     (pureTarget : path.isSemanticallyTyped ⟨serial, targetTyp, ctx⟩) :
     Typ.isSemanticSubtype ctx (.TSingleton path) targetTyp := by
-  refine ⟨pureTarget.1.symm, rfl, λ env step ctxHolds val singletonHolds => ?_⟩
+  intro env step ctxHolds val singletonHolds
   obtain ⟨expected, evalEq, expectedHolds⟩ := pureTarget.2 env step ctxHolds
   unfold ExeVal.canInhabit at singletonHolds
   rw [evalEq] at singletonHolds
-  exact (ExeTyp.sameValueIrrelevant ⟨_, targetTyp.value, env⟩ singletonHolds).mp expectedHolds
+  exact (ExeTyp.sameValueIrrelevant ⟨_, targetTyp, env⟩ singletonHolds).mp expectedHolds
 
 end Typ
 
@@ -1734,7 +1721,7 @@ private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argument
   refine isSafeMonotone argSafe (λ argVal remStep remStrict argTypHolds => ?_)
   have remBounded : remStep ≤ step := Nat.le_of_lt remStrict
   have ctxAtRem := (env.canInhabitSiProp ctx serial).closed ctxHolds remBounded
-  have inputHolds := domainSound.2.2 env remStep ctxAtRem argVal argTypHolds
+  have inputHolds := domainSound env remStep ctxAtRem argVal argTypHolds
   have extendedCtx := CompilerCtx.extendSatisfied ctxAtRem argTypHolds
   refine invokeSemanticFunction
     ((fnVal.canInhabitSiProp ⟨_, .TFn input output, env⟩).closed fnHolds remBounded)
@@ -1743,7 +1730,7 @@ private theorem hasSemanticCallResultAvoid {argumentTerm : Trm serial} {argument
   let extendedEnv : ExeBindings := env.set (serial + 1) argVal
   have extendedAtFinal := (extendedEnv.canInhabitSiProp (ctx.extend argumentTyp) (serial + 1)).closed extendedCtx
     (Nat.le_of_lt finalStrict)
-  have wideHolds := widenedSound.2.2 extendedEnv finalStep extendedAtFinal resultValue outHolds
+  have wideHolds := widenedSound extendedEnv finalStep extendedAtFinal resultValue outHolds
   have resultExtended := (fresh.2 extendedEnv resultValue finalStep).mpr wideHolds
   exact (ExeTyp.extensionIrrelevant resultTyp env (Nat.lt_succ_self serial) argVal resultValue finalStep).mp
     resultExtended
@@ -1759,11 +1746,9 @@ private theorem hasSemanticCallResultSubsumption {source : Typ serial} {target r
     (subSound : source.isSemanticSubtype ctx target)
     (callSound : (⟨serial, target, ctx⟩ : CompilerTyp).hasSemanticCallResult argument result) :
     (⟨serial, source, ctx⟩ : CompilerTyp).hasSemanticCallResult argument result := by
-  refine ⟨subSound.1.trans callSound.1, callSound.2.1, subSound.2.1.trans callSound.2.2.1,
-    λ env step ctxHolds fnVal sourceHolds => ?_⟩
-  have sourceCtx : env.canInhabit source.captured source.serial step := by
-    simpa only [subSound.1.trans callSound.1, subSound.2.1.trans callSound.2.2.1] using ctxHolds
-  have targetHolds := subSound.2.2 env step sourceCtx fnVal sourceHolds
+  have sameCtx : ctx = result.captured := callSound.2.2.1
+  refine ⟨rfl, callSound.2.1, sameCtx, λ env step ctxHolds fnVal sourceHolds => ?_⟩
+  have targetHolds := subSound env step (sameCtx.symm ▸ ctxHolds) fnVal sourceHolds
   exact callSound.2.2.2 env step ctxHolds fnVal targetHolds
 
 /-- Semantic compatibility of overloaded intersection call results (`CompilerTyp.hasCallResult.and`). -/
@@ -1903,16 +1888,9 @@ private theorem isSemanticallyTypedSkip {innerTerm : Trm serial} {innerTyp ctx}
 private theorem isSemanticallyTypedSubsumption {term : Trm serial} {source target ctx}
     (baseSound : term.isSemanticallyTyped ⟨serial, source, ctx⟩) (subSound : source.isSemanticSubtype ctx target) :
     term.isSemanticallyTyped ⟨serial, target, ctx⟩ := by
-  refine ⟨subSound.1.symm.trans baseSound.1, λ env step ctxHolds => ?_⟩
-  have baseCtx : env.canInhabit source.captured serial step := by
-    simpa only [subSound.2.1] using ctxHolds
-  have baseSafe := baseSound.2 env step baseCtx
-  refine isSafeMonotone baseSafe (λ resVal subStep subStepStrict sourceHolds => ?_)
-  have subCtx : env.canInhabit source.captured source.serial subStep := by
-    have closedCtx : env.canInhabit source.captured serial subStep :=
-      (env.canInhabitSiProp source.captured serial).closed baseCtx (Nat.le_of_lt subStepStrict)
-    simpa only [baseSound.1] using closedCtx
-  exact subSound.2.2 env subStep subCtx resVal sourceHolds
+  refine ⟨rfl, λ env step ctxHolds => ?_⟩
+  refine isSafeMonotone (baseSound.2 env step ctxHolds) (λ resVal subStep subStepStrict => ?_)
+  exact subSound env subStep ((env.canInhabitSiProp ctx serial).closed ctxHolds (Nat.le_of_lt subStepStrict)) resVal
 
 end
 
@@ -1924,56 +1902,57 @@ mutual
 semantically[^dot-iris].
 
 [^dot-iris]: Corresponds to `fundamental_subtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
-theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping
-  | source, _, .reflexive => source.isSemanticSubtypeReflexive
-  | _, _, .transitive left right =>
-    CompilerTyp.isSemanticSubtypeTransitive
-      (CompilerTyp.fundamentalSubtypingHolds left) (CompilerTyp.fundamentalSubtypingHolds right)
-  | _, _, .top =>
-    ⟨rfl, rfl, λ _ _ _ _ _ => by
+theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivation =>
+  match derivation with
+  | .reflexive => Typ.isSemanticSubtypeReflexive _
+  | .transitive left right =>
+    Typ.isSemanticSubtypeTransitive
+      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+  | .top =>
+    λ _ _ _ _ _ => by
       unfold ExeVal.canInhabit
-      trivial⟩
-  | _, _, .bottom =>
-    ⟨rfl, rfl, λ _ _ _ _ botHolds => by
+      trivial
+  | .bottom =>
+    λ _ _ _ _ botHolds => by
       unfold ExeVal.canInhabit at botHolds
-      exact False.elim botHolds⟩
-  | _, _, .andLeft =>
-    ⟨rfl, rfl, λ _ _ _ _ andHolds => by
+      exact False.elim botHolds
+  | .andLeft =>
+    λ _ _ _ _ andHolds => by
       unfold ExeVal.canInhabit at andHolds
-      exact andHolds.1⟩
-  | _, _, .andRight =>
-    ⟨rfl, rfl, λ _ _ _ _ andHolds => by
+      exact andHolds.1
+  | .andRight =>
+    λ _ _ _ _ andHolds => by
       unfold ExeVal.canInhabit at andHolds
-      exact andHolds.2⟩
-  | _, _, .andIntroduction left right =>
-    CompilerTyp.isSemanticSubtypeAndIntroduction
-      (CompilerTyp.fundamentalSubtypingHolds left) (CompilerTyp.fundamentalSubtypingHolds right)
-  | _, _, .orLeft =>
-    ⟨rfl, rfl, λ _ _ _ _ leftHolds => by
+      exact andHolds.2
+  | .andIntroduction left right =>
+    Typ.isSemanticSubtypeAndIntroduction
+      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+  | .orLeft =>
+    λ _ _ _ _ leftHolds => by
       unfold ExeVal.canInhabit
-      exact .inl leftHolds⟩
-  | _, _, .orRight =>
-    ⟨rfl, rfl, λ _ _ _ _ rightHolds => by
+      exact .inl leftHolds
+  | .orRight =>
+    λ _ _ _ _ rightHolds => by
       unfold ExeVal.canInhabit
-      exact .inr rightHolds⟩
-  | _, _, .orElimination left right =>
-    CompilerTyp.isSemanticSubtypeOrElimination
-      (CompilerTyp.fundamentalSubtypingHolds left) (CompilerTyp.fundamentalSubtypingHolds right)
-  | _, _, .member lower upper =>
-    CompilerTyp.isSemanticSubtypeMember
-      (CompilerTyp.fundamentalSubtypingHolds lower) (CompilerTyp.fundamentalSubtypingHolds upper)
-  | _, _, .tighten => CompilerTyp.isSemanticSubtypeTighten
-  | _, _, .function domain codomain =>
-    CompilerTyp.isSemanticSubtypeFunction
-      (CompilerTyp.fundamentalSubtypingHolds domain) (CompilerTyp.fundamentalSubtypingHolds codomain)
-  | _, _, .selectionLower pathTyped =>
-    CompilerTyp.isSemanticSubtypeSelectionLower (Pure.pureFundamental pathTyped)
-  | _, _, .selectionUpper pathTyped =>
-    CompilerTyp.isSemanticSubtypeSelectionUpper (Pure.pureFundamental pathTyped)
-  | _, _, .singleton checked =>
-    CompilerTyp.isSemanticSubtypeSingleton ((Trm.termFundamental checked).2 _ rfl)
-  | _, _, .selectionAlias memberTyped left right =>
-    CompilerTyp.isSemanticSubtypeSelectionAlias
+      exact .inr rightHolds
+  | .orElimination left right =>
+    Typ.isSemanticSubtypeOrElimination
+      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+  | .member lower upper =>
+    Typ.isSemanticSubtypeMember
+      (Typ.fundamentalSubtypingHolds lower) (Typ.fundamentalSubtypingHolds upper)
+  | .tighten => Typ.isSemanticSubtypeTighten
+  | .function domain codomain =>
+    Typ.isSemanticSubtypeFunction
+      (Typ.fundamentalSubtypingHolds domain) (Typ.fundamentalSubtypingHolds codomain)
+  | .selectionLower pathTyped =>
+    Typ.isSemanticSubtypeSelectionLower (Pure.pureFundamental pathTyped)
+  | .selectionUpper pathTyped =>
+    Typ.isSemanticSubtypeSelectionUpper (Pure.pureFundamental pathTyped)
+  | .singleton checked =>
+    Typ.isSemanticSubtypeSingleton ((Trm.termFundamental checked).2 _ rfl)
+  | .selectionAlias memberTyped left right =>
+    Typ.isSemanticSubtypeSelectionAlias
       ((Trm.termFundamental memberTyped).2 _ rfl) (Pure.pureFundamental left) (Pure.pureFundamental right)
 
 /-- Mutual soundness step for declarative pure-path typing under `Pure.isDisjunctivelyTyped`. -/
@@ -1983,16 +1962,16 @@ private theorem Pure.pureFundamental {serial} {path : Pure serial} {typ}
   match derivation with
   | .variable hasVariable => Pure.isDisjunctivelyTypedVariable hasVariable
   | .literal repr =>
-    ⟨rfl, .inl ⟨rfl, λ env _ _ => ⟨⟨_, .lit repr, env⟩, rfl, by
+    .inl ⟨rfl, λ env _ _ => ⟨⟨_, .lit repr, env⟩, rfl, by
       unfold ExeVal.canInhabit
-      trivial⟩⟩⟩
-  | .function => ⟨rfl, .inr ⟨_, _, _, rfl, .reflexive, CompilerTyp.isSemanticSubtypeReflexive _⟩⟩
-  | .primitiveFunction sound => ⟨rfl, .inl (Pure.primitiveFunctionSoundness sound)⟩
+      trivial⟩⟩
+  | .function => .inr ⟨_, _, _, _, _, rfl, rfl, .reflexive, Typ.isSemanticSubtypeReflexive _⟩
+  | .primitiveFunction sound => .inl (Pure.primitiveFunctionSoundness sound)
   | .onlyTypeDefinition => Pure.isDisjunctivelyTypedOnlyTypeDefinition
   | .singleton checked => Pure.isDisjunctivelyTypedSingleton ((Trm.termFundamental checked).2 _ rfl)
   | .subsumption base subtype =>
     Pure.isDisjunctivelyTypedSubsumption
-      (Pure.pureFundamental base) subtype (CompilerTyp.fundamentalSubtypingHolds subtype)
+      (Pure.pureFundamental base) subtype (Typ.fundamentalSubtypingHolds subtype)
 
 /-- Mutual soundness step for declarative call-site typing `CompilerTyp.hasCallResult`. -/
 private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {argument : Trm serial} {result}
@@ -2004,12 +1983,12 @@ private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {arg
   | .avoid argTyped domain widened fresh =>
     CompilerTyp.hasSemanticCallResultAvoid
       (Trm.termFundamental argTyped).1
-      (CompilerTyp.fundamentalSubtypingHolds domain)
-      (CompilerTyp.fundamentalSubtypingHolds widened)
+      (Typ.fundamentalSubtypingHolds domain)
+      (Typ.fundamentalSubtypingHolds widened)
       fresh
   | .subsumption subtype call =>
     CompilerTyp.hasSemanticCallResultSubsumption
-      (CompilerTyp.fundamentalSubtypingHolds subtype) (CompilerTyp.callFundamental call)
+      (Typ.fundamentalSubtypingHolds subtype) (CompilerTyp.callFundamental call)
   | .and left right =>
     CompilerTyp.hasSemanticCallResultAnd (CompilerTyp.callFundamental left) (CompilerTyp.callFundamental right)
   | .or left right =>
@@ -2034,7 +2013,7 @@ private theorem Trm.termFundamental {serial} {term : Trm serial} {typ}
     ⟨Trm.isSemanticallyTypedSkip (Trm.termFundamental termTyped).1, λ _ termEq => nomatch termEq⟩
   | .subsumption base subtype =>
     let baseResult := Trm.termFundamental base
-    let subtypeResult := CompilerTyp.fundamentalSubtypingHolds subtype
+    let subtypeResult := Typ.fundamentalSubtypingHolds subtype
     ⟨Trm.isSemanticallyTypedSubsumption baseResult.1 subtypeResult,
       λ candidate termEq => Pure.isSemanticallyTypedSubsumption (baseResult.2 candidate termEq) subtypeResult⟩
 
