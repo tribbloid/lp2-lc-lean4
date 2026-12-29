@@ -161,7 +161,7 @@ def semanticSubtypeSelectionAlias : Prop :=
 
 /-- A singleton is a subtype of every type satisfied by its checked path. -/
 def semanticSubtypeSingleton : Prop :=
-  ∀ {serial} {path : Pure serial} {target ctx},
+  ∀ {serial} {path target ctx},
     Pure.isSemanticallyTyped path ⟨serial, target, ctx⟩ →
       Typ.isSemanticSubtype ctx (.TSingleton path) target
 

@@ -31,7 +31,7 @@ inductive Typ.isSubtype : {serial : Nat} → (ctx : CompilerCtx) → (source tar
       source.isSubtype ctx target
 
   | top {typ : Typ serial} : typ.isSubtype ctx .TTop
-  | bottom {typ : Typ serial} : Typ.isSubtype ctx .TBot typ
+  | bottom {typ} : Typ.isSubtype ctx .TBot typ
 
   | andLeft {typ₁ : Typ serial} : Typ.isSubtype ctx (.TAnd typ₁ typ₂) typ₁
   | andRight {typ₂ : Typ serial} : Typ.isSubtype ctx (.TAnd typ₁ typ₂) typ₂
