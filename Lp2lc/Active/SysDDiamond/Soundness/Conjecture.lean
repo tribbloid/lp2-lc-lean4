@@ -5,15 +5,13 @@ Closed judgments use serial zero and empty bindings. A closure retains its defin
 environment, including the free references of a stored type. The declarative rules take
 weakening and stable substitution as semantic side conditions.
 
-The examples in `Tests/Example/Conjecture.scala` illustrate the rules in Scala. Scala checks a
-function literal's body at introduction (`PureTyping.function`) and compares dependent function
-outputs at the wider source parameter (`Subtyping.function`); here `Pure.isTyped.function` reads
-only the declared signature while `Trm.isTyped.pure` checks the body, and
-`Typ.isSubtype.function` compares outputs under the narrowed target input `input₂`.
-Scala checks a primitive's function type; here `Binded.isSatisfiedByPrimitive` also requires the
-primitive to satisfy its declared result type for every literal argument. Scala uses a selected
-type's upper bound `upper` directly; here `Typ.isSubtype.selectionUpper` yields
-`TLater upper`, and `Trm.isTyped.skip` spends one evaluation step to remove that guard.
+The examples in `Tests/Example/Conjecture.scala` illustrate the rules in Scala. Scala compares
+dependent function outputs at the wider source parameter (`Subtyping.function`), whereas
+`Typ.isSubtype.function` compares outputs under the narrowed target input `input₂`. Scala checks
+a primitive's function type; here `Binded.isSatisfiedByPrimitive` also requires the primitive to
+satisfy its declared result type for every literal argument. Scala uses a selected type's upper
+bound `upper` directly; here `Typ.isSubtype.selectionUpper` yields `TLater upper`, and
+`Trm.isTyped.skip` spends one evaluation step to remove that guard.
 -/
 
 namespace Lp2lc.Active.SysDDiamond
@@ -60,19 +58,18 @@ inductive Typ.isSubtype : {serial : Nat} → (ctx : CompilerCtx) → (source tar
       lower.isSubtype ctx (.TOnlySelection path)
   | selectionUpper {path : Pure serial} (pathTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
       Typ.isSubtype ctx (.TOnlySelection path) (.TLater upper)
-      -- TODO: there are 2 references of Trm.isTyped and they are all about pure expressions, should use Pure.isTyped instead.
-  /-- `p.type <: S` uses the checked term, including the body of a function literal. -/
-  | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) ⟨serial, typ, ctx⟩) :
+  /-- `p.type <: S` widens a singleton to any type of its pure expression. -/
+  | singleton {path : Pure serial} (pathTyped : path.isTyped ⟨serial, typ, ctx⟩) :
       Typ.isSubtype ctx (.TSingleton path) typ
   /-- `def transport(x: { type Type })(y: x.type)(a: x.Type): y.Type = a`.
-  Swap the two aliases for the reverse direction. Both select the same checked member. -/
+  Swap the two aliases for the reverse direction. Both select the same typed member. -/
   | selectionAlias {first second path : Pure serial}
-      (memberTyped : Trm.isTyped (.pure path) ⟨serial, .TOnlyMember lower upper, ctx⟩)
+      (memberTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩)
       (left : first.isTyped ⟨serial, .TSingleton path, ctx⟩) (right : second.isTyped ⟨serial, .TSingleton path, ctx⟩) :
       Typ.isSubtype ctx (.TOnlySelection first) (.TOnlySelection second)
 
-/-- `path.isTyped typ` reads a stable path's type for selection. It uses a function's declared signature.
-`Trm.isTyped.pure` checks the body whenever the function is used as a term, including as a call argument.
+/-- Declarative pure-expression typing judgment: `path.isTyped typ` derives type `typ` for stable pure expression
+`path`, checking a function literal's body at introduction.
 `def keep(p: { type Type })(x: p.Type): p.Type = x`[^dot-iris]
 
 [^dot-iris]: Corresponds to `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris` v1.0
@@ -81,14 +78,15 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
   | variable {path : Pure serial} {typ} (hasVariable : typ.hasVariable path) : path.isTyped typ
   | literal (repr : String) : Pure.isTyped (serial := serial) (.val (.lit repr)) ⟨serial, .TLit, ctx⟩
 
-  | function : Pure.isTyped (.val (.fn input output body)) ⟨_, .TFn input output, ctx⟩
+  | function (bodyTyped : Trm.isTyped (body.apply .only) ⟨serial + 1, output.apply .only, ctx.extend input⟩) :
+      Pure.isTyped (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩
   | primitiveFunction {output : Binded serial .typ} {op} (sound : output.isSatisfiedByPrimitive ctx op) :
       Pure.isTyped (.val (.fnPrimitive output op)) ⟨serial, .TFn .TLit output, ctx⟩
 
   | onlyTypeDefinition : Pure.isTyped (.val (.onlyTypeDef typ)) ⟨_, .TOnlyMember typ typ, ctx⟩
 
-  /-- `def keep(x: Any): x.type = x`. Only a checked pure term can introduce its own singleton. -/
-  | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) typ) :
+  /-- `def keep(x: Any): x.type = x`. Only a typed pure expression can introduce its own singleton. -/
+  | singleton {path : Pure serial} (pathTyped : path.isTyped typ) :
       path.isTyped ⟨serial, .TSingleton path, typ.captured⟩
   | subsumption {path : Pure serial} (base : path.isTyped ⟨serial, source, ctx⟩)
       (subtype : source.isSubtype ctx target) : path.isTyped ⟨serial, target, ctx⟩
@@ -99,7 +97,7 @@ overloads without collapsing function intersections.
 `def call[A, R](f: A => R, a: A): R = f(a)` -/
 inductive CompilerTyp.hasCallResult :
     {serial : Nat} → (callee : CompilerTyp) → (arg : Trm serial) → (result : CompilerTyp) → Prop where
-  | pure {output : Binded serial .typ} (typed : Trm.isTyped (.pure path) ⟨serial, input, ctx⟩)
+  | pure {path : Pure serial} {output : Binded serial .typ} (typed : path.isTyped ⟨serial, input, ctx⟩)
       (instantiates : output.instantiatesTo path typ) :
       (⟨serial, .TFn input output, ctx⟩ : CompilerTyp).hasCallResult (.pure path) ⟨serial, typ, ctx⟩
   | avoid {arg : Trm serial} (argTyped : arg.isTyped ⟨serial, typ, ctx⟩)
@@ -125,9 +123,7 @@ inductive CompilerTyp.hasCallResult :
 [^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/typing.v`). -/
 inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (typ : CompilerTyp) → Prop where
-  | pure {path : Pure serial} (pathTyped : path.isTyped typ)
-      (check : ∀ {input output body} (_isFunction : path = .val (.fn input output body)),
-        Trm.isTyped (body.apply .only) ⟨serial + 1, output.apply .only, typ.captured.extend input⟩) :
+  | pure {path : Pure serial} (pathTyped : path.isTyped typ) :
       Trm.isTyped (.pure path) typ
   | apply {fn : Trm serial} {callee} (fnTyped : fn.isTyped callee)
       (call : callee.hasCallResult arg result) : Trm.isTyped (.apply fn arg) result
