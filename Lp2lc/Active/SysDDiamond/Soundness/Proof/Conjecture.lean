@@ -1208,126 +1208,6 @@ end
 
 end CompilerCtx
 
-namespace Typ
-
-section
-
-variable {serial ctx}
-
-/-- Semantic subtyping is reflexive in every context[^dot-iris].
-
-[^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeReflexive (typ : Typ serial) : typ.isSemanticSubtype ctx typ :=
-  λ _ _ _ _ => id
-
-/-- Semantic subtyping is transitive across shared typing contexts[^dot-iris].
-
-[^dot-iris]: Corresponds to `sStp_Trans` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeTransitive {source middle : Typ serial} {target}
-    (left : source.isSemanticSubtype ctx middle) (right : middle.isSemanticSubtype ctx target) :
-    source.isSemanticSubtype ctx target := by
-  intro env step ctxHolds val sourceHolds
-  exact right env step ctxHolds val (left env step ctxHolds val sourceHolds)
-
-/-- Semantic compatibility of intersection introduction (`Typ.isSubtype.andIntroduction`)[^dot-iris].
-
-[^dot-iris]: Corresponds to `sStp_And` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeAndIntroduction {source : Typ serial} {typ₁ typ₂}
-    (leftSound : source.isSemanticSubtype ctx typ₁) (rightSound : source.isSemanticSubtype ctx typ₂) :
-    source.isSemanticSubtype ctx (.TAnd typ₁ typ₂) :=
-  λ env step ctxHolds val sourceHolds => by
-    unfold ExeVal.canInhabit
-    exact ⟨leftSound env step ctxHolds val sourceHolds, rightSound env step ctxHolds val sourceHolds⟩
-
-/-- Semantic compatibility of union elimination (`Typ.isSubtype.orElimination`)[^dot-iris].
-
-[^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeOrElimination {target} {typ₁ typ₂ : Typ serial}
-    (leftSound : typ₁.isSemanticSubtype ctx target) (rightSound : typ₂.isSemanticSubtype ctx target) :
-    Typ.isSemanticSubtype ctx (.TOr typ₁ typ₂) target :=
-  λ env step ctxHolds val orHolds => by
-    unfold ExeVal.canInhabit at orHolds
-    exact orHolds.elim (leftSound env step ctxHolds val) (rightSound env step ctxHolds val)
-
-/-- Semantic compatibility of type-member bounds narrowing (`Typ.isSubtype.member`)[^dot-iris].
-
-[^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeMember {lower₁} {lower₂ upper₁ : Typ serial} {upper₂}
-    (lowerSound : lower₂.isSemanticSubtype ctx lower₁) (upperSound : upper₁.isSemanticSubtype ctx upper₂) :
-    Typ.isSemanticSubtype ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂) := by
-  intro env step ctxHolds val memberHolds
-  unfold ExeVal.canInhabit at memberHolds ⊢
-  revert memberHolds
-  cases val.value with
-  | onlyTypeDef _ =>
-    intro memberHolds elemVal subStep subStepStrict
-    obtain ⟨lowerToExact, exactToUpper⟩ := memberHolds elemVal subStep subStepStrict
-    have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds (Nat.le_of_lt subStepStrict)
-    exact ⟨λ lower₂Holds => lowerToExact (lowerSound env subStep ctxAtSub elemVal lower₂Holds),
-      λ exactHolds => upperSound env subStep ctxAtSub elemVal (exactToUpper exactHolds)⟩
-  | _ => exact id
-
-/-- Semantic compatibility of member-intersection bound tightening (`Typ.isSubtype.tighten`)[^dot-iris].
-
-[^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeTighten {lower₁ : Typ serial} {upper₁ lower₂ upper₂} :
-    Typ.isSemanticSubtype ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
-      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂)) := by
-  intro _ _ _ val bothMembers
-  unfold ExeVal.canInhabit at bothMembers
-  obtain ⟨firstMember, secondMember⟩ := bothMembers
-  unfold ExeVal.canInhabit at firstMember secondMember ⊢
-  revert firstMember secondMember
-  cases val.value with
-  | onlyTypeDef _ =>
-    intro firstMember secondMember elemVal subStep subStepStrict
-    obtain ⟨lower₁ToExact, exactToUpper₁⟩ := firstMember elemVal subStep subStepStrict
-    obtain ⟨lower₂ToExact, exactToUpper₂⟩ := secondMember elemVal subStep subStepStrict
-    refine ⟨λ unionHolds => ?_, λ exactHolds => ?_⟩
-    · unfold ExeVal.canInhabit at unionHolds
-      exact unionHolds.elim lower₁ToExact lower₂ToExact
-    · unfold ExeVal.canInhabit
-      exact ⟨exactToUpper₁ exactHolds, exactToUpper₂ exactHolds⟩
-  | _ => exact λ impossible _ => impossible
-
-/-- Semantic compatibility of dependent function subtyping (`Typ.isSubtype.function`)[^dot-iris].
-
-[^dot-iris]: Corresponds to `sAll_Stp_All` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
-private theorem isSemanticSubtypeFunction {input₁} {input₂ : Typ serial} {output₁ output₂}
-    (domainSound : input₂.isSemanticSubtype ctx input₁)
-    (codomainSound : Typ.isSemanticSubtype (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
-    Typ.isSemanticSubtype ctx (.TFn input₁ output₁) (.TFn input₂ output₂) := by
-  intro env step ctxHolds val fnHolds
-  have transferFn :
-      (∀ argVal subStep,
-        subStep ≤ step →
-          argVal.canInhabit ⟨_, input₁, env⟩ subStep →
-            (val.apply argVal).isSafe
-              (ExeVal.canInhabit (Binded.instantiate output₁ env argVal)) subStep) →
-      (∀ argVal subStep,
-        subStep ≤ step →
-          argVal.canInhabit ⟨_, input₂, env⟩ subStep →
-            (val.apply argVal).isSafe
-              (ExeVal.canInhabit (Binded.instantiate output₂ env argVal)) subStep) := by
-    intro fnAtStep argVal callStep callBounded input₂Holds
-    have ctxAtCall := (env.canInhabitSiProp ctx serial).closed ctxHolds callBounded
-    have input₁Holds := domainSound env callStep ctxAtCall argVal input₂Holds
-    have extendedCtx := CompilerCtx.extendSatisfied ctxAtCall input₂Holds
-    have safeOut₁ := fnAtStep argVal callStep callBounded input₁Holds
-    refine isSafeMonotone safeOut₁ (λ resultValue remStep remStrict out₁Holds => ?_)
-    let extendedEnv : ExeBindings := env.set (serial + 1) argVal
-    have extendedAtRem := (extendedEnv.canInhabitSiProp (ctx.extend input₂) (serial + 1)).closed extendedCtx
-      (Nat.le_of_lt remStrict)
-    exact codomainSound extendedEnv remStep extendedAtRem resultValue out₁Holds
-  unfold ExeVal.canInhabit at fnHolds ⊢
-  revert fnHolds
-  cases val.value <;> first | exact transferFn | exact id
-
-end
-
-end Typ
-
 namespace Pure
 
 /-- Semantic pure-path typing judgment: under every runtime environment satisfying `typ.captured`, `path` evaluates in
@@ -1457,7 +1337,131 @@ namespace Typ
 
 section
 
-variable {serial} {lower : Typ serial} {upper ctx}
+variable {serial ctx}
+
+/-- Semantic subtyping is reflexive in every context[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeReflexive (typ : Typ serial) : typ.isSemanticSubtype ctx typ :=
+  λ _ _ _ _ => id
+
+/-- Semantic subtyping is transitive across shared typing contexts[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_Trans` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeTransitive {source middle : Typ serial} {target}
+    (left : source.isSemanticSubtype ctx middle) (right : middle.isSemanticSubtype ctx target) :
+    source.isSemanticSubtype ctx target := by
+  intro env step ctxHolds val sourceHolds
+  exact right env step ctxHolds val (left env step ctxHolds val sourceHolds)
+
+/-- Semantic compatibility of intersection introduction (`Typ.isSubtype.andIntroduction`)[^dot-iris].
+
+[^dot-iris]: Corresponds to `sStp_And` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeAndIntroduction {source : Typ serial} {typ₁ typ₂}
+    (leftSound : source.isSemanticSubtype ctx typ₁) (rightSound : source.isSemanticSubtype ctx typ₂) :
+    source.isSemanticSubtype ctx (.TAnd typ₁ typ₂) :=
+  λ env step ctxHolds val sourceHolds => by
+    unfold ExeVal.canInhabit
+    exact ⟨leftSound env step ctxHolds val sourceHolds, rightSound env step ctxHolds val sourceHolds⟩
+
+/-- Semantic compatibility of union elimination (`Typ.isSubtype.orElimination`)[^dot-iris].
+
+[^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeOrElimination {target} {typ₁ typ₂ : Typ serial}
+    (leftSound : typ₁.isSemanticSubtype ctx target) (rightSound : typ₂.isSemanticSubtype ctx target) :
+    Typ.isSemanticSubtype ctx (.TOr typ₁ typ₂) target :=
+  λ env step ctxHolds val orHolds => by
+    unfold ExeVal.canInhabit at orHolds
+    exact orHolds.elim (leftSound env step ctxHolds val) (rightSound env step ctxHolds val)
+
+/-- Semantic compatibility of type-member bounds narrowing (`Typ.isSubtype.member`)[^dot-iris].
+
+[^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeMember {lower₁} {lower₂ upper₁ : Typ serial} {upper₂}
+    (lowerSound : lower₂.isSemanticSubtype ctx lower₁) (upperSound : upper₁.isSemanticSubtype ctx upper₂) :
+    Typ.isSemanticSubtype ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂) := by
+  intro env step ctxHolds val memberHolds
+  unfold ExeVal.canInhabit at memberHolds ⊢
+  revert memberHolds
+  cases val.value with
+  | onlyTypeDef _ =>
+    intro memberHolds elemVal subStep subStepStrict
+    obtain ⟨lowerToExact, exactToUpper⟩ := memberHolds elemVal subStep subStepStrict
+    have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds (Nat.le_of_lt subStepStrict)
+    exact ⟨λ lower₂Holds => lowerToExact (lowerSound env subStep ctxAtSub elemVal lower₂Holds),
+      λ exactHolds => upperSound env subStep ctxAtSub elemVal (exactToUpper exactHolds)⟩
+  | _ => exact id
+
+/-- Semantic compatibility of member-intersection bound tightening (`Typ.isSubtype.tighten`)[^dot-iris].
+
+[^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeTighten {lower₁ : Typ serial} {upper₁ lower₂ upper₂} :
+    Typ.isSemanticSubtype ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
+      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂)) := by
+  intro _ _ _ val bothMembers
+  unfold ExeVal.canInhabit at bothMembers
+  obtain ⟨firstMember, secondMember⟩ := bothMembers
+  unfold ExeVal.canInhabit at firstMember secondMember ⊢
+  revert firstMember secondMember
+  cases val.value with
+  | onlyTypeDef _ =>
+    intro firstMember secondMember elemVal subStep subStepStrict
+    obtain ⟨lower₁ToExact, exactToUpper₁⟩ := firstMember elemVal subStep subStepStrict
+    obtain ⟨lower₂ToExact, exactToUpper₂⟩ := secondMember elemVal subStep subStepStrict
+    refine ⟨λ unionHolds => ?_, λ exactHolds => ?_⟩
+    · unfold ExeVal.canInhabit at unionHolds
+      exact unionHolds.elim lower₁ToExact lower₂ToExact
+    · unfold ExeVal.canInhabit
+      exact ⟨exactToUpper₁ exactHolds, exactToUpper₂ exactHolds⟩
+  | _ => exact λ impossible _ => impossible
+
+/-- Semantic compatibility of dependent function subtyping (`Typ.isSubtype.function`)[^dot-iris].
+
+[^dot-iris]: Corresponds to `sAll_Stp_All` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
+private theorem isSemanticSubtypeFunction {input₁} {input₂ : Typ serial} {output₁ output₂}
+    (domainSound : input₂.isSemanticSubtype ctx input₁)
+    (codomainSound : Typ.isSemanticSubtype (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only)) :
+    Typ.isSemanticSubtype ctx (.TFn input₁ output₁) (.TFn input₂ output₂) := by
+  intro env step ctxHolds val fnHolds
+  have transferFn :
+      (∀ argVal subStep,
+        subStep ≤ step →
+          argVal.canInhabit ⟨_, input₁, env⟩ subStep →
+            (val.apply argVal).isSafe
+              (ExeVal.canInhabit (Binded.instantiate output₁ env argVal)) subStep) →
+      (∀ argVal subStep,
+        subStep ≤ step →
+          argVal.canInhabit ⟨_, input₂, env⟩ subStep →
+            (val.apply argVal).isSafe
+              (ExeVal.canInhabit (Binded.instantiate output₂ env argVal)) subStep) := by
+    intro fnAtStep argVal callStep callBounded input₂Holds
+    have ctxAtCall := (env.canInhabitSiProp ctx serial).closed ctxHolds callBounded
+    have input₁Holds := domainSound env callStep ctxAtCall argVal input₂Holds
+    have extendedCtx := CompilerCtx.extendSatisfied ctxAtCall input₂Holds
+    have safeOut₁ := fnAtStep argVal callStep callBounded input₁Holds
+    refine isSafeMonotone safeOut₁ (λ resultValue remStep remStrict out₁Holds => ?_)
+    let extendedEnv : ExeBindings := env.set (serial + 1) argVal
+    have extendedAtRem := (extendedEnv.canInhabitSiProp (ctx.extend input₂) (serial + 1)).closed extendedCtx
+      (Nat.le_of_lt remStrict)
+    exact codomainSound extendedEnv remStep extendedAtRem resultValue out₁Holds
+  unfold ExeVal.canInhabit at fnHolds ⊢
+  revert fnHolds
+  cases val.value <;> first | exact transferFn | exact id
+
+/-- Semantic compatibility of singleton elimination subtyping (`Typ.isSubtype.singleton`). -/
+private theorem isSemanticSubtypeSingleton {path : Pure serial} {targetTyp}
+    (pureTarget : path.isSemanticallyTyped ⟨serial, targetTyp, ctx⟩) :
+    Typ.isSemanticSubtype ctx (.TSingleton path) targetTyp := by
+  intro env step ctxHolds val singletonHolds
+  obtain ⟨expected, evalEq, expectedHolds⟩ := pureTarget.2 env step ctxHolds
+  unfold ExeVal.canInhabit at singletonHolds
+  rw [evalEq] at singletonHolds
+  exact (ExeTyp.sameValueIrrelevant ⟨_, targetTyp, env⟩ singletonHolds).mp expectedHolds
+
+section
+
+variable {lower : Typ serial} {upper}
 
 /-- Semantic compatibility of lower-bound selection subtyping (`Typ.isSubtype.selectionLower`)[^dot-iris].
 
@@ -1533,15 +1537,7 @@ private theorem isSemanticSubtypeSelectionAlias {firstPath secondPath anchorPath
 
 end
 
-/-- Semantic compatibility of singleton elimination subtyping (`Typ.isSubtype.singleton`). -/
-private theorem isSemanticSubtypeSingleton {serial} {path : Pure serial} {targetTyp ctx}
-    (pureTarget : path.isSemanticallyTyped ⟨serial, targetTyp, ctx⟩) :
-    Typ.isSemanticSubtype ctx (.TSingleton path) targetTyp := by
-  intro env step ctxHolds val singletonHolds
-  obtain ⟨expected, evalEq, expectedHolds⟩ := pureTarget.2 env step ctxHolds
-  unfold ExeVal.canInhabit at singletonHolds
-  rw [evalEq] at singletonHolds
-  exact (ExeTyp.sameValueIrrelevant ⟨_, targetTyp, env⟩ singletonHolds).mp expectedHolds
+end
 
 end Typ
 
