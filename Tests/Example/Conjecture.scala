@@ -67,7 +67,7 @@ object Conjecture {
     /* The selected type p.Type is a subtype of its declared upper bound */
     def selectionUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
 
-    /* A singleton type is a subtype of any type of its term */
+    /* A singleton type is a subtype of any type of its pure expression */
     def singleton[S](p: S) = summon[p.type <:< S]
 
     /* x and y select the same type because both alias p. Sharing a scope and bounds alone is insufficient. */
@@ -86,7 +86,7 @@ object Conjecture {
     /* The payload b has the chosen literal type TLit */
     def literal[TLit](b: TLit): TLit = b
 
-    /* A function literal introduces its declared dependent signature; Scala checks its body eagerly at introduction */
+    /* A function literal checks its body and introduces its declared dependent signature */
     def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Type => U } =
       new DepFn[Member[L, U]] {
         def apply(p: Member[L, U]): p.Type => U = x => x
@@ -101,7 +101,7 @@ object Conjecture {
     /* A type alias fixes both member bounds to T */
     def onlyTypeDefinition[T]: Member[T, T] = new { type Type = T }
 
-    /* A checked pure expression has its own singleton type */
+    /* A typed pure expression has its own singleton type */
     def singleton[S](p: S): p.type = p
 
     /* Widen a stable path from S to T */
@@ -140,7 +140,7 @@ object Conjecture {
 
   object Typing {
 
-    /* Lift a checked stable expression to a term of the same type */
+    /* Lift a typed stable expression to a term of the same type */
     def pure[T](p: T): T = p
 
     /* Apply the callee e of type F to a and return the call result R */
