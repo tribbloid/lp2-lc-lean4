@@ -1078,53 +1078,6 @@ decreasing_by
        · exact Prod.Lex.right _ (by decreasing_trivial))
     | exact Prod.Lex.right _ (by decreasing_trivial)
 
-/-- Syntactic invariant preserved by subtyping that separates function supertypes from member and singleton types. -/
-private def aboveFunction {serial} (typ : Typ serial) : Prop :=
-  match typ with
-  | .TTop
-  | .TFn _ _
-  | .TOnlySelection _
-  | .TLater _ => True
-  | .TAnd left right => aboveFunction left ∧ aboveFunction right
-  | .TOr left right => aboveFunction left ∨ aboveFunction right
-  | .TBot
-  | .TLit
-  | .TOnlyMember _ _
-  | .TSingleton _ => False
-
-/-- Declarative subtyping preserves `Typ.aboveFunction`, preventing unchecked function literals from subtyping member
-or singleton types. -/
-private theorem aboveFunctionPreserved {serial ctx} {source : Typ serial} {target}
-    (subtype : source.isSubtype ctx target) (sourceAbove : source.aboveFunction) :
-    target.aboveFunction := by
-  refine (Typ.isSubtype.rec
-    (motive_1 := λ _ curSource curTarget _ => curSource.aboveFunction → curTarget.aboveFunction)
-    (motive_2 := λ _ _ _ => True)
-    (motive_3 := λ _ _ _ _ => True)
-    (motive_4 := λ _ _ _ => True)
-    id
-    (λ _ _ ihLeft ihRight => ihRight ∘ ihLeft)
-    (λ _ => by simp only [Typ.aboveFunction])
-    (λ above => by simp only [Typ.aboveFunction] at above)
-    (λ above => by simp only [Typ.aboveFunction] at above; exact above.1)
-    (λ above => by simp only [Typ.aboveFunction] at above; exact above.2)
-    (λ _ _ ihLeft ihRight above => by simp only [Typ.aboveFunction]; exact ⟨ihLeft above, ihRight above⟩)
-    (λ above => by simp only [Typ.aboveFunction]; exact .inl above)
-    (λ above => by simp only [Typ.aboveFunction]; exact .inr above)
-    (λ _ _ ihLeft ihRight above => by simp only [Typ.aboveFunction] at above; exact above.elim ihLeft ihRight)
-    (λ _ _ _ _ above => by simp only [Typ.aboveFunction] at above)
-    (λ above => by simp only [Typ.aboveFunction] at above; exact False.elim above.1)
-    (λ _ _ _ _ _ => by simp only [Typ.aboveFunction])
-    (λ _ _ _ => by simp only [Typ.aboveFunction])
-    (λ _ _ _ => by simp only [Typ.aboveFunction])
-    (λ _ _ above => by simp only [Typ.aboveFunction] at above)
-    (λ _ _ _ _ _ _ _ => by simp only [Typ.aboveFunction])
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    subtype) sourceAbove
-  all_goals
-    intros
-    trivial
-
 end Typ
 
 namespace ExeTyp
@@ -1389,14 +1342,6 @@ private def isSemanticallyTyped {serial} (path : Pure serial) (typ : CompilerTyp
         ∃ val,
           path.evaluate env = some val ∧ val.canInhabit ⟨_, typ.value, env⟩ step
 
-/-- Disjunctive semantic invariant for `Pure.isTyped`: either `path` is already semantically typed at `typ`, or `path`
-is a syntactic function literal whose declared function type subtypes `typ` both syntactically and semantically. -/
-private def isDisjunctivelyTyped {serial} (path : Pure serial) (typ : CompilerTyp) : Prop :=
-  path.isSemanticallyTyped typ ∨
-    ∃ input output body target ctx,
-      path = .val (.fn input output body) ∧ typ = ⟨serial, target, ctx⟩ ∧
-        Typ.isSubtype ctx (.TFn input output) target ∧ Typ.isSemanticSubtype ctx (.TFn input output) target
-
 section
 
 variable {serial} {path : Pure serial}
@@ -1426,56 +1371,14 @@ private theorem isSemanticallyTypedSubsumption {source target ctx}
   obtain ⟨val, evalEq, valHolds⟩ := pureTyped.2 env step ctxHolds
   exact ⟨val, evalEq, subtype env step ctxHolds val valHolds⟩
 
-/-- Discharging the body-typing check obligation upgrades `Pure.isDisjunctivelyTyped` to full
-`Pure.isSemanticallyTyped`[^dot-iris].
-
-[^dot-iris]: Function-body discharge corresponds to `sT_All_I` in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-private theorem resolveDisjunctive {typ}
-    (disjunctive : path.isDisjunctivelyTyped typ)
-    (checkBody : ∀ {input output body},
-      path = .val (.fn input output body) →
-        Trm.isSemanticallyTyped (body.apply .only)
-          ⟨serial + 1, output.apply .only, typ.captured.extend input⟩) :
-    path.isSemanticallyTyped typ := by
-  rcases disjunctive with pureTyped | ⟨input, output, body, _, ctx, fnEq, rfl, _, fnSubtype⟩
-  · exact pureTyped
-  · have bodySound := checkBody fnEq
-    subst fnEq
-    have fnPureTyped : Pure.isSemanticallyTyped (.val (.fn input output body))
-        ⟨serial, .TFn input output, ctx⟩ := by
-      refine ⟨rfl, λ env step ctxHolds => ⟨⟨serial, .fn input output body, env⟩, rfl, ?_⟩⟩
-      unfold ExeVal.canInhabit
-      intro argVal subStep subStepBounded inputHolds
-      have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds subStepBounded
-      have extendedCtx := CompilerCtx.extendSatisfied ctxAtSub inputHolds
-      have applyEq :
-          (⟨serial, .fn input output body, env⟩ : ExeVal).apply argVal =
-            Trm.evaluate (body.apply .only) (env.set (serial + 1) argVal) :=
-        funext (λ _ => by simp only [ExeVal.apply])
-      rw [applyEq]
-      exact bodySound.2 (env.set (serial + 1) argVal) subStep extendedCtx
-    exact isSemanticallyTypedSubsumption fnPureTyped fnSubtype
-
-/-- Eliminates the unchecked-function branch of `Pure.isDisjunctivelyTyped` whenever `typ.value` cannot lie above a
-function type in the declarative subtyping order. -/
-private theorem resolveBelowFunction {typ}
-    (disjunctive : path.isDisjunctivelyTyped typ)
-    (notAbove : ¬ typ.value.aboveFunction) :
-    path.isSemanticallyTyped typ := by
-  rcases disjunctive with pureTyped | ⟨input, output, _, _, _, _, rfl, fnSub, _⟩
-  · exact pureTyped
-  · have fnAbove : Typ.aboveFunction (.TFn input output) := by simp only [Typ.aboveFunction]
-    exact absurd (Typ.aboveFunctionPreserved fnSub fnAbove) notAbove
-
 /-- Semantic compatibility of lexical variable path lookup (`Pure.isTyped.variable`)[^dot-iris].
 
 [^dot-iris]: Corresponds to `sP_Var` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-private theorem isDisjunctivelyTypedVariable {typ}
+private theorem isSemanticallyTypedVariable {typ}
     (hasVariable : typ.hasVariable path) :
-    path.isDisjunctivelyTyped typ := by
+    path.isSemanticallyTyped typ := by
   obtain ⟨typSerial, varMatch⟩ := hasVariable
-  refine .inl ⟨typSerial, λ env _ ctxHolds => ?_⟩
+  refine ⟨typSerial, λ env _ ctxHolds => ?_⟩
   cases path with
   | val _ => exact False.elim varMatch
   | ref _ _ =>
@@ -1483,34 +1386,39 @@ private theorem isDisjunctivelyTypedVariable {typ}
     exact CompilerCtx.lookupSatisfied ctxHolds found weakens
 
 /-- Semantic compatibility of singleton path introduction (`Pure.isTyped.singleton`). -/
-private theorem isDisjunctivelyTypedSingleton {typ}
-    (pureChecked : path.isSemanticallyTyped typ) :
-    path.isDisjunctivelyTyped ⟨serial, .TSingleton path, typ.captured⟩ := by
-  refine .inl ⟨rfl, λ env step ctxHolds => ?_⟩
-  obtain ⟨val, evalEq, _⟩ := pureChecked.2 env step ctxHolds
+private theorem isSemanticallyTypedSingleton {typ}
+    (pureTyped : path.isSemanticallyTyped typ) :
+    path.isSemanticallyTyped ⟨serial, .TSingleton path, typ.captured⟩ := by
+  refine ⟨rfl, λ env step ctxHolds => ?_⟩
+  obtain ⟨val, evalEq, _⟩ := pureTyped.2 env step ctxHolds
   refine ⟨val, evalEq, ?_⟩
   unfold ExeVal.canInhabit
   rw [evalEq]
   exact val.sameValueReflexive
-
-/-- Semantic compatibility of pure-path subsumption (`Pure.isTyped.subsumption`)[^dot-iris].
-
-[^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
-private theorem isDisjunctivelyTypedSubsumption {source target ctx}
-    (baseDisjunctive : path.isDisjunctivelyTyped ⟨serial, source, ctx⟩) (subtype : source.isSubtype ctx target)
-    (subtypeSound : source.isSemanticSubtype ctx target) :
-    path.isDisjunctivelyTyped ⟨serial, target, ctx⟩ := by
-  rcases baseDisjunctive with pureBase | ⟨input, output, body, _, _, fnEq, typeEq, synSub, semSub⟩
-  · exact .inl (isSemanticallyTypedSubsumption pureBase subtypeSound)
-  · cases typeEq
-    exact .inr ⟨input, output, body, target, ctx, fnEq, rfl, .transitive synSub subtype,
-      Typ.isSemanticSubtypeTransitive semSub subtypeSound⟩
 
 end
 
 section
 
 variable {serial ctx}
+
+/-- Semantic compatibility of function literal typing (`Pure.isTyped.function`)[^dot-iris].
+
+[^dot-iris]: Corresponds to `sT_All_I` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
+private theorem isSemanticallyTypedFunction {input output body}
+    (bodySound : Trm.isSemanticallyTyped (body.apply .only) ⟨serial + 1, output.apply .only, ctx.extend input⟩) :
+    isSemanticallyTyped (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩ := by
+  refine ⟨rfl, λ env step ctxHolds => ⟨⟨serial, .fn input output body, env⟩, rfl, ?_⟩⟩
+  unfold ExeVal.canInhabit
+  intro argVal subStep subStepBounded inputHolds
+  have ctxAtSub := (env.canInhabitSiProp ctx serial).closed ctxHolds subStepBounded
+  have extendedCtx := CompilerCtx.extendSatisfied ctxAtSub inputHolds
+  have applyEq :
+      (⟨serial, .fn input output body, env⟩ : ExeVal).apply argVal =
+        Trm.evaluate (body.apply .only) (env.set (serial + 1) argVal) :=
+    funext (λ _ => by simp only [ExeVal.apply])
+  rw [applyEq]
+  exact bodySound.2 (env.set (serial + 1) argVal) subStep extendedCtx
 
 /-- Semantic typing of primitive function callbacks `Val.fnPrimitive` under
 `Binded.isSatisfiedByPrimitive`[^dot-iris].
@@ -1535,9 +1443,9 @@ private theorem primitiveFunctionSoundness {output : Binded serial .typ} {operat
 /-- Semantic compatibility of exact type-member definition typing (`Pure.isTyped.onlyTypeDefinition`)[^dot-iris].
 
 [^dot-iris]: Analogous to `sD_Typ_Abs` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/defs_lr.v`). -/
-private theorem isDisjunctivelyTypedOnlyTypeDefinition {memberTyp} :
-    isDisjunctivelyTyped (.val (.onlyTypeDef memberTyp)) ⟨serial, .TOnlyMember memberTyp memberTyp, ctx⟩ :=
-  .inl ⟨rfl, λ env _ _ => ⟨⟨serial, .onlyTypeDef memberTyp, env⟩, rfl, by
+private theorem isSemanticallyTypedOnlyTypeDefinition {memberTyp} :
+    isSemanticallyTyped (.val (.onlyTypeDef memberTyp)) ⟨serial, .TOnlyMember memberTyp memberTyp, ctx⟩ :=
+  ⟨rfl, λ env _ _ => ⟨⟨serial, .onlyTypeDef memberTyp, env⟩, rfl, by
     unfold ExeVal.canInhabit
     exact λ _ _ _ => ⟨id, id⟩⟩⟩
 
@@ -1555,10 +1463,8 @@ variable {serial} {lower : Typ serial} {upper ctx}
 
 [^dot-iris]: Corresponds to `sStp_Sel` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
-    (pathDisjunctive : path.isDisjunctivelyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
+    (pureMember : path.isSemanticallyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
     lower.isSemanticSubtype ctx (.TOnlySelection path) := by
-  have pureMember := Pure.resolveBelowFunction pathDisjunctive
-    (by simp only [Typ.aboveFunction]; exact False.elim)
   intro env step ctxHolds val lowerHolds
   obtain ⟨memberVal, evalEq, memberHolds⟩ := pureMember.2 env step ctxHolds
   obtain ⟨mSerial, mVal, mCap⟩ := memberVal
@@ -1576,10 +1482,8 @@ private theorem isSemanticSubtypeSelectionLower {path : Pure serial}
 
 [^dot-iris]: Corresponds to `sSel_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 private theorem isSemanticSubtypeSelectionUpper {path : Pure serial}
-    (pathDisjunctive : path.isDisjunctivelyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
+    (pureMember : path.isSemanticallyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
     Typ.isSemanticSubtype ctx (.TOnlySelection path) (.TLater upper) := by
-  have pureMember := Pure.resolveBelowFunction pathDisjunctive
-    (by simp only [Typ.aboveFunction]; exact False.elim)
   intro env step ctxHolds val selHolds
   obtain ⟨memberVal, evalEq, memberHolds⟩ := pureMember.2 env step ctxHolds
   obtain ⟨mSerial, mVal, mCap⟩ := memberVal
@@ -1594,13 +1498,9 @@ private theorem isSemanticSubtypeSelectionUpper {path : Pure serial}
 /-- Semantic compatibility of singleton-aliased type selection (`Typ.isSubtype.selectionAlias`). -/
 private theorem isSemanticSubtypeSelectionAlias {firstPath secondPath anchorPath : Pure serial}
     (anchorPure : anchorPath.isSemanticallyTyped ⟨serial, .TOnlyMember lower upper, ctx⟩)
-    (leftDisjunctive : firstPath.isDisjunctivelyTyped ⟨serial, .TSingleton anchorPath, ctx⟩)
-    (rightDisjunctive : secondPath.isDisjunctivelyTyped ⟨serial, .TSingleton anchorPath, ctx⟩) :
+    (leftPure : firstPath.isSemanticallyTyped ⟨serial, .TSingleton anchorPath, ctx⟩)
+    (rightPure : secondPath.isSemanticallyTyped ⟨serial, .TSingleton anchorPath, ctx⟩) :
     Typ.isSemanticSubtype ctx (.TOnlySelection firstPath) (.TOnlySelection secondPath) := by
-  have leftPure := Pure.resolveBelowFunction leftDisjunctive
-    (by simp only [Typ.aboveFunction]; exact False.elim)
-  have rightPure := Pure.resolveBelowFunction rightDisjunctive
-    (by simp only [Typ.aboveFunction]; exact False.elim)
   intro env step ctxHolds val firstSelHolds
   obtain ⟨anchorVal, anchorEval, anchorHolds⟩ := anchorPure.2 env step ctxHolds
   obtain ⟨firstVal, firstEval, firstSat⟩ := leftPure.2 env step ctxHolds
@@ -1949,29 +1849,29 @@ theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivatio
     Typ.isSemanticSubtypeSelectionLower (Pure.pureFundamental pathTyped)
   | .selectionUpper pathTyped =>
     Typ.isSemanticSubtypeSelectionUpper (Pure.pureFundamental pathTyped)
-  | .singleton checked =>
-    Typ.isSemanticSubtypeSingleton ((Trm.termFundamental checked).2 _ rfl)
+  | .singleton pathTyped =>
+    Typ.isSemanticSubtypeSingleton (Pure.pureFundamental pathTyped)
   | .selectionAlias memberTyped left right =>
     Typ.isSemanticSubtypeSelectionAlias
-      ((Trm.termFundamental memberTyped).2 _ rfl) (Pure.pureFundamental left) (Pure.pureFundamental right)
+      (Pure.pureFundamental memberTyped) (Pure.pureFundamental left) (Pure.pureFundamental right)
 
-/-- Mutual soundness step for declarative pure-path typing under `Pure.isDisjunctivelyTyped`. -/
+/-- Mutual soundness step for declarative pure-path typing under `Pure.isSemanticallyTyped`. -/
 private theorem Pure.pureFundamental {serial} {path : Pure serial} {typ}
     (derivation : path.isTyped typ) :
-    path.isDisjunctivelyTyped typ :=
+    path.isSemanticallyTyped typ :=
   match derivation with
-  | .variable hasVariable => Pure.isDisjunctivelyTypedVariable hasVariable
+  | .variable hasVariable => Pure.isSemanticallyTypedVariable hasVariable
   | .literal repr =>
-    .inl ⟨rfl, λ env _ _ => ⟨⟨_, .lit repr, env⟩, rfl, by
+    ⟨rfl, λ env _ _ => ⟨⟨_, .lit repr, env⟩, rfl, by
       unfold ExeVal.canInhabit
       trivial⟩⟩
-  | .function => .inr ⟨_, _, _, _, _, rfl, rfl, .reflexive, Typ.isSemanticSubtypeReflexive _⟩
-  | .primitiveFunction sound => .inl (Pure.primitiveFunctionSoundness sound)
-  | .onlyTypeDefinition => Pure.isDisjunctivelyTypedOnlyTypeDefinition
-  | .singleton checked => Pure.isDisjunctivelyTypedSingleton ((Trm.termFundamental checked).2 _ rfl)
+  | .function bodyTyped => Pure.isSemanticallyTypedFunction (Trm.fundamentalSoundnessHolds bodyTyped)
+  | .primitiveFunction sound => Pure.primitiveFunctionSoundness sound
+  | .onlyTypeDefinition => Pure.isSemanticallyTypedOnlyTypeDefinition
+  | .singleton pathTyped => Pure.isSemanticallyTypedSingleton (Pure.pureFundamental pathTyped)
   | .subsumption base subtype =>
-    Pure.isDisjunctivelyTypedSubsumption
-      (Pure.pureFundamental base) subtype (Typ.fundamentalSubtypingHolds subtype)
+    Pure.isSemanticallyTypedSubsumption
+      (Pure.pureFundamental base) (Typ.fundamentalSubtypingHolds subtype)
 
 /-- Mutual soundness step for declarative call-site typing `CompilerTyp.hasCallResult`. -/
 private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {argument : Trm serial} {result}
@@ -1979,10 +1879,10 @@ private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {arg
     callee.hasSemanticCallResult argument result :=
   match derivation with
   | .pure typed instantiates =>
-    CompilerTyp.hasSemanticCallResultPure ((Trm.termFundamental typed).2 _ rfl) instantiates
+    CompilerTyp.hasSemanticCallResultPure (Pure.pureFundamental typed) instantiates
   | .avoid argTyped domain widened fresh =>
     CompilerTyp.hasSemanticCallResultAvoid
-      (Trm.termFundamental argTyped).1
+      (Trm.fundamentalSoundnessHolds argTyped)
       (Typ.fundamentalSubtypingHolds domain)
       (Typ.fundamentalSubtypingHolds widened)
       fresh
@@ -1994,39 +1894,22 @@ private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {arg
   | .or left right =>
     CompilerTyp.hasSemanticCallResultOr (CompilerTyp.callFundamental left) (CompilerTyp.callFundamental right)
 
-/-- Mutual soundness step for declarative term typing `Trm.isTyped`, pairing operational safety with pure-term
-inversion. -/
-private theorem Trm.termFundamental {serial} {term : Trm serial} {typ}
-    (derivation : term.isTyped typ) :
-    term.isSemanticallyTyped typ ∧
-      ∀ candidate : Pure serial,
-        term = .pure candidate → candidate.isSemanticallyTyped typ :=
-  match derivation with
-  | .pure pathTyped check =>
-    let pathPure := Pure.resolveDisjunctive (Pure.pureFundamental pathTyped)
-      (λ isFunction => (Trm.termFundamental (check isFunction)).1)
-    ⟨Pure.isSemanticallyTypedToTerm pathPure, λ _ termEq => by cases termEq; exact pathPure⟩
-  | .apply fnTyped call =>
-    ⟨Trm.isSemanticallyTypedApply (Trm.termFundamental fnTyped).1 (CompilerTyp.callFundamental call),
-      λ _ termEq => nomatch termEq⟩
-  | .skip termTyped =>
-    ⟨Trm.isSemanticallyTypedSkip (Trm.termFundamental termTyped).1, λ _ termEq => nomatch termEq⟩
-  | .subsumption base subtype =>
-    let baseResult := Trm.termFundamental base
-    let subtypeResult := Typ.fundamentalSubtypingHolds subtype
-    ⟨Trm.isSemanticallyTypedSubsumption baseResult.1 subtypeResult,
-      λ candidate termEq => Pure.isSemanticallyTypedSubsumption (baseResult.2 candidate termEq) subtypeResult⟩
-
-end
-
-namespace Trm
-
 /-- Proof of the fundamental typing conjecture: every declaratively well-typed term is semantically
 well-typed[^dot-iris].
 
 [^dot-iris]: Corresponds to `fundamental_typed` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
-theorem fundamentalSoundnessHolds : Trm.fundamentalSoundness :=
-  λ derivation => (Trm.termFundamental derivation).1
+theorem Trm.fundamentalSoundnessHolds : Trm.fundamentalSoundness := λ derivation =>
+  match derivation with
+  | .pure pathTyped => Pure.isSemanticallyTypedToTerm (Pure.pureFundamental pathTyped)
+  | .apply fnTyped call =>
+    Trm.isSemanticallyTypedApply (Trm.fundamentalSoundnessHolds fnTyped) (CompilerTyp.callFundamental call)
+  | .skip termTyped => Trm.isSemanticallyTypedSkip (Trm.fundamentalSoundnessHolds termTyped)
+  | .subsumption base subtype =>
+    Trm.isSemanticallyTypedSubsumption (Trm.fundamentalSoundnessHolds base) (Typ.fundamentalSubtypingHolds subtype)
+
+end
+
+namespace Trm
 
 /-- Proof of end-to-end type soundness: no closed well-typed term ever evaluates to `.yield none`[^dot-iris].
 
