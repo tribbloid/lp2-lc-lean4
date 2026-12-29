@@ -27,17 +27,18 @@ def semanticTypingSingleton : Prop :=
 [^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
 def semanticTypingSubsumption : Prop :=
-  ∀ {serial} {path : Pure serial} {source target},
-    Pure.isSemanticallyTyped path source → source.isSemanticSubtype target → Pure.isSemanticallyTyped path target
+  ∀ {serial} {path : Pure serial} {source target ctx},
+    Pure.isSemanticallyTyped path ⟨serial, source, ctx⟩ → source.isSemanticSubtype ctx target →
+      Pure.isSemanticallyTyped path ⟨serial, target, ctx⟩
 
 /-- Subsumption preserves the disjunctive path judgment using both subtyping relations[^dot-iris].
 
 [^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
 def disjunctiveTypingSubsumption : Prop :=
-  ∀ {serial} {path : Pure serial} {source target},
-    isDisjunctivelyTyped path source → source ≤ target → source.isSemanticSubtype target →
-      isDisjunctivelyTyped path target
+  ∀ {serial} {path : Pure serial} {source target ctx},
+    isDisjunctivelyTyped path ⟨serial, source, ctx⟩ → source.isSubtype ctx target →
+      source.isSemanticSubtype ctx target → isDisjunctivelyTyped path ⟨serial, target, ctx⟩
 
 /-- Checking a function literal's body turns disjunctive path typing into semantic typing[^dot-iris].
 
@@ -75,99 +76,98 @@ def semanticTypingOnlyTypeDefinition : Prop :=
 
 end Pure
 
-namespace CompilerTyp
+namespace Typ
 
 /-- Reflexivity of semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Refl` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeReflexive : Prop :=
-  ∀ (typ : CompilerTyp),
-    typ.isSemanticSubtype typ
+  ∀ {serial ctx} (typ : Typ serial),
+    typ.isSemanticSubtype ctx typ
 
 /-- Transitivity of semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Trans` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeTransitive : Prop :=
-  ∀ {source : CompilerTyp} {middle target},
-    source.isSemanticSubtype middle → middle.isSemanticSubtype target → source.isSemanticSubtype target
+  ∀ {serial ctx} {source middle : Typ serial} {target},
+    source.isSemanticSubtype ctx middle → middle.isSemanticSubtype ctx target → source.isSemanticSubtype ctx target
 
 /-- Introduction of intersection types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_And` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndIntroduction : Prop :=
-  ∀ {source : CompilerTyp} {leftTyp rightTyp},
-    source.isSemanticSubtype { source with value := leftTyp } →
-      source.isSemanticSubtype { source with value := rightTyp } →
-      source.isSemanticSubtype { source with value := .TAnd leftTyp rightTyp }
+  ∀ {serial ctx} {source : Typ serial} {leftTyp rightTyp},
+    source.isSemanticSubtype ctx leftTyp → source.isSemanticSubtype ctx rightTyp →
+      source.isSemanticSubtype ctx (.TAnd leftTyp rightTyp)
 
 /-- Elimination of union types in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sOr_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeOrElimination : Prop :=
-  ∀ {target : CompilerTyp} {leftTyp rightTyp},
-    { target with value := leftTyp }.isSemanticSubtype target →
-      { target with value := rightTyp }.isSemanticSubtype target →
-      { target with value := .TOr leftTyp rightTyp }.isSemanticSubtype target
+  ∀ {serial ctx target} {leftTyp rightTyp : Typ serial},
+    leftTyp.isSemanticSubtype ctx target → rightTyp.isSemanticSubtype ctx target →
+      Typ.isSemanticSubtype ctx (.TOr leftTyp rightTyp) target
 
 /-- Tightens an intersection of two type-member bounds by joining lower bounds and meeting upper bounds[^dot-iris].
 
 [^dot-iris]: Generalizes `sAnd_Typ_Stp_Distr` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeAndMemberTighten : Prop :=
-  ∀ {serial} {ctx lower₁ upper₁ lower₂ upper₂},
-    (⟨serial, .TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂), ctx⟩ : CompilerTyp).isSemanticSubtype
-      ⟨serial, .TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂), ctx⟩
+  ∀ {serial ctx} {lower₁ : Typ serial} {upper₁ lower₂ upper₂},
+    Typ.isSemanticSubtype ctx (.TAnd (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂))
+      (.TOnlyMember (.TOr lower₁ lower₂) (.TAnd upper₁ upper₂))
 
 /-- Variance rule for type-member bounds in semantic subtyping[^dot-iris].
 
 [^dot-iris]: Corresponds to `sTyp_Stp_Typ` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeMember : Prop :=
-  ∀ {serial} {ctx lower₁ lower₂ upper₁ upper₂},
-    (⟨serial, lower₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, lower₁, ctx⟩ →
-      (⟨serial, upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, upper₂, ctx⟩ →
-      (⟨serial, .TOnlyMember lower₁ upper₁, ctx⟩ : CompilerTyp).isSemanticSubtype
-        ⟨serial, .TOnlyMember lower₂ upper₂, ctx⟩
+  ∀ {serial ctx lower₁} {lower₂ upper₁ : Typ serial} {upper₂},
+    lower₂.isSemanticSubtype ctx lower₁ → upper₁.isSemanticSubtype ctx upper₂ →
+      Typ.isSemanticSubtype ctx (.TOnlyMember lower₁ upper₁) (.TOnlyMember lower₂ upper₂)
 
 /-- Contravariant/covariant subtyping rule for dependent function types[^dot-iris].
 
 [^dot-iris]: Corresponds to `sAll_Stp_All` / `All_Stp_All` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeFunction : Prop :=
-  ∀ {serial} {ctx input₁ input₂ output₁ output₂},
-    (⟨serial, input₂, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input₁, ctx⟩ →
-      (⟨serial + 1, output₁.apply .only, ctx.extend input₂⟩ : CompilerTyp).isSemanticSubtype
-        ⟨serial + 1, output₂.apply .only, ctx.extend input₂⟩ →
-      (⟨serial, .TFn input₁ output₁, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TFn input₂ output₂, ctx⟩
+  ∀ {serial ctx input₁} {input₂ : Typ serial} {output₁ output₂},
+    input₂.isSemanticSubtype ctx input₁ →
+      Typ.isSemanticSubtype (ctx.extend input₂) (output₁.apply .only) (output₂.apply .only) →
+      Typ.isSemanticSubtype ctx (.TFn input₁ output₁) (.TFn input₂ output₂)
 
 /-- Semantic compatibility lemma introducing a type selection from its declared lower bound[^dot-iris].
 
 [^dot-iris]: Corresponds to `sStp_Sel` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeSelectionLower : Prop :=
-  ∀ {serial} {lowerTyp upperTyp ctx path},
+  ∀ {serial} {lowerTyp : Typ serial} {upperTyp ctx path},
     isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
-      (⟨serial, lowerTyp, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TOnlySelection path, ctx⟩
+      lowerTyp.isSemanticSubtype ctx (.TOnlySelection path)
 
 /-- Semantic compatibility lemma eliminating a type selection to its guarded upper bound `TLater upperTyp`[^dot-iris].
 
 [^dot-iris]: Corresponds to `sSel_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeSelectionUpper : Prop :=
-  ∀ {serial} {lowerTyp upperTyp ctx path},
+  ∀ {serial} {lowerTyp : Typ serial} {upperTyp ctx path},
     isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
-      (⟨serial, .TOnlySelection path, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TLater upperTyp, ctx⟩
+      Typ.isSemanticSubtype ctx (.TOnlySelection path) (.TLater upperTyp)
 
 /-- Two paths with the same singleton type select the same type member. -/
 def semanticSubtypeSelectionAlias : Prop :=
-  ∀ {serial} {lower upper ctx first second anchor},
+  ∀ {serial} {lower : Typ serial} {upper ctx} {first second : Pure serial} {anchor},
     Pure.isSemanticallyTyped anchor ⟨serial, .TOnlyMember lower upper, ctx⟩ →
       isDisjunctivelyTyped first ⟨serial, .TSingleton anchor, ctx⟩ →
       isDisjunctivelyTyped second ⟨serial, .TSingleton anchor, ctx⟩ →
-      (⟨serial, .TOnlySelection first, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, .TOnlySelection second, ctx⟩
+      Typ.isSemanticSubtype ctx (.TOnlySelection first) (.TOnlySelection second)
 
 /-- A singleton is a subtype of every type satisfied by its checked path. -/
 def semanticSubtypeSingleton : Prop :=
-  ∀ {serial} {path target},
-    Pure.isSemanticallyTyped path target →
-      (⟨serial, .TSingleton path, target.captured⟩ : CompilerTyp).isSemanticSubtype target
+  ∀ {serial} {path : Pure serial} {target ctx},
+    Pure.isSemanticallyTyped path ⟨serial, target, ctx⟩ →
+      Typ.isSemanticSubtype ctx (.TSingleton path) target
+
+end Typ
+
+namespace CompilerTyp
 
 /-- Semantic compatibility lemma for dependent function calls with a stable pure argument[^dot-iris].
 
@@ -186,18 +186,17 @@ actual argument type, reversing the order in negative positions[^dot-iris].
 def semanticCallAvoid : Prop :=
   ∀ {serial} {input} {output : Binded serial .typ} {ctx} {arg : Trm serial} {argTyp result wide},
     arg.isSemanticallyTyped ⟨serial, argTyp, ctx⟩ →
-      (⟨serial, argTyp, ctx⟩ : CompilerTyp).isSemanticSubtype ⟨serial, input, ctx⟩ →
-      (⟨serial + 1, output.apply .only, ctx.extend argTyp⟩ : CompilerTyp).isSemanticSubtype
-        ⟨serial + 1, wide, ctx.extend argTyp⟩ →
+      argTyp.isSemanticSubtype ctx input →
+      Typ.isSemanticSubtype (ctx.extend argTyp) (output.apply .only) wide →
       result.weakensTo wide →
       hasSemanticCallResult ⟨serial, .TFn input output, ctx⟩ arg ⟨serial, result, ctx⟩
 
 /-- Semantic compatibility lemma for call-site subsumption, projecting a single applicable intersection branch,
 including inside a union. -/
 def semanticCallSubsumption : Prop :=
-  ∀ {serial} {arg : Trm serial} {source target result},
-    source.isSemanticSubtype target → hasSemanticCallResult target arg result →
-      hasSemanticCallResult source arg result
+  ∀ {serial} {arg : Trm serial} {source : Typ serial} {target result ctx},
+    source.isSemanticSubtype ctx target → hasSemanticCallResult ⟨serial, target, ctx⟩ arg result →
+      hasSemanticCallResult ⟨serial, source, ctx⟩ arg result
 
 /-- Semantic compatibility lemma combining call results across an intersection callee. -/
 def semanticCallAnd : Prop :=
@@ -221,8 +220,9 @@ namespace Trm
 
 [^dot-iris]: Corresponds to `sT_Sub` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingSubsumption : Prop :=
-  ∀ {serial} {term : Trm serial} {source target},
-    term.isSemanticallyTyped source → source.isSemanticSubtype target → term.isSemanticallyTyped target
+  ∀ {serial} {term : Trm serial} {source target ctx},
+    term.isSemanticallyTyped ⟨serial, source, ctx⟩ → source.isSemanticSubtype ctx target →
+      term.isSemanticallyTyped ⟨serial, target, ctx⟩
 
 /-- Semantic compatibility lemma lifting a semantically well-typed pure path to a term[^dot-iris].
 

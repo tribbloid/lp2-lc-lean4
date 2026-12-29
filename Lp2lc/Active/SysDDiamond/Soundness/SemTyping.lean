@@ -25,10 +25,8 @@ def ExeBindings.canInhabit (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings
         env key = some val ∧ val.canInhabit ⟨_, entry.value, env⟩ step
   | _, _ => False
 
-namespace CompilerTyp
-
 /-- Looks up a lexical variable reference `path` in `typ.captured` and weakens its stored annotation to `typ.value`. -/
-def hasVariable {serial} (typ : CompilerTyp) (path : Pure serial) : Prop :=
+def CompilerTyp.hasVariable {serial} (typ : CompilerTyp) (path : Pure serial) : Prop :=
   typ.serial = serial ∧
     match path with
     | .ref _ under =>
@@ -41,15 +39,12 @@ environment satisfying that context, every value satisfying `source` also satisf
 
 [^dot-iris]: Corresponds to `istpd` (`Γ ⊨ T1 <:[ i ] T2`) / `sstpd` (`Γ s⊨ T1 <:[ i ] T2`) in `Blaisorblade/dot-iris`
 v1.0 (`theories/Dot/lr/unary_lr.v`). -/
-def isSemanticSubtype (source target : CompilerTyp) : Prop :=
-  source.serial = target.serial ∧ source.captured = target.captured ∧
-    ∀ env step,
-      env.canInhabit source.captured source.serial step →
-        ∀ val : ExeVal,
-          val.canInhabit ⟨_, source.value, env⟩ step →
-            val.canInhabit ⟨_, target.value, env⟩ step
-
-end CompilerTyp
+def Typ.isSemanticSubtype {serial} (ctx : CompilerCtx) (source target : Typ serial) : Prop :=
+  ∀ env step,
+    env.canInhabit ctx serial step →
+      ∀ val : ExeVal,
+        val.canInhabit ⟨_, source, env⟩ step →
+          val.canInhabit ⟨_, target, env⟩ step
 
 /-- Semantic typing judgment: under every runtime environment satisfying `typ.captured`, evaluating `term` is safe with
 postcondition `typ`[^dot-iris].
