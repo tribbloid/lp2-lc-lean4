@@ -19,11 +19,10 @@ also holds at smaller steps.
       may appear only when referencing those external declarations or namespaces.
 - Place every `Prop` or `SiProp` definition whose subject is a local calculus type (such as `Trm`, `Typ`, `Pure`,
       `ExeVal`, `ExeTyp`, `CompilerTyp`, `ExeBindings`, `Binded`) under that subject's intrinsic namespace (e.g.
-      `Trm.isSemanticallyTyped`, `CompilerTyp.isSubtype`, `Pure.isTyped`, `ExeVal.canInhabit`,
-      `ExeBindings.canInhabit`). Once `instance : LE CompilerTyp` is declared after `CompilerTyp.isSubtype`'s `mutual`
-      inductive block, write applied `CompilerTyp.isSubtype` propositions with `≤` (`LE.le`; inside that `mutual` block
-      use dot notation `.isSubtype`, and keep `CompilerTyp.isSubtype` for the `LE` instance, recursor, and constructor
-      projections). At all other predicate application sites, use dot notation whenever the receiver is a subject
+      `Trm.isSemanticallyTyped`, `Pure.isTyped`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`).
+      For two `Typ serial` operands, pass their shared `CompilerCtx` explicitly to `isSubtype` and `isSemanticSubtype`.
+      For two `CompilerTyp` closures, write declarative subtyping with `≤` (`LE.le`) once the `LE CompilerTyp` instance
+      is available after the mutual block. Use dot notation for predicate applications whenever the receiver is a subject
       variable or a dedicated `ExeVal`/`CompilerTyp`/`ExeTyp` `structure` expression—including structure updates
       (`{ target with ... }`), `captured` lookups, and type-ascribed anonymous constructors or constructor-result
       updates (`(⟨...⟩ : CompilerTyp)`, `(⟨...⟩ : ExeVal)`, `({ ... with ... } : CompilerTyp)`), even when the
@@ -48,7 +47,7 @@ also holds at smaller steps.
 - Split step-indexed predicates and judgments between specification modules and `Proof/`:
     - Specification modules (`SemType.lean`, `SemTyping.lean`, `Conjecture.lean`) define pure step-indexed `holds`
           predicates (`... → Nat → Prop`, namely `RecOpt.isSafe`, `ExeVal.canInhabit`, `ExeBindings.canInhabit`) and
-          `Prop`-valued judgments (`CompilerTyp.isSemanticSubtype`, `Trm.isSemanticallyTyped`,
+          `Prop`-valued judgments (`isSemanticSubtype`, `Trm.isSemanticallyTyped`,
           `Binded.isSatisfiedByPrimitive`) without `SiProp`, `iprop(...)`, `⊢`, `closed` proofs, or extra step-budget
           typeclasses (use `Nat` for `step`).
     - `Proof/` wraps those `holds` predicates into `Iris.BI.SIProp` (`local stepindex Nat`, `SiProp`, `iprop(...)`,
@@ -63,7 +62,7 @@ also holds at smaller steps.
       fixpoints, auxiliary step-bound wrappers, and binder-level index-equality casts.
 - Keep only conjecture statements in `__Scaffold/`. Pair them one-to-one with the named private semantic
       compatibility theorems in `Proof/`. Exclude the mutual fundamental proof. Include every other private theorem
-      whose conclusion directly applies `CompilerTyp.isSemanticSubtype`, `Pure.isSemanticallyTyped`,
+      whose conclusion directly applies `isSemanticSubtype`, `Pure.isSemanticallyTyped`,
       `Pure.isDisjunctivelyTyped`, `CompilerTyp.hasSemanticCallResult` or `Trm.isSemanticallyTyped`.
     - Reuse the judgments from the proof modules. Match the full proposition, including implicit parameters,
           hypotheses and conclusion. Keep independent judgments and proof bodies out of the scaffold.
@@ -71,7 +70,7 @@ also holds at smaller steps.
           in both directions and verify each pair's type in Lean. Keep the scaffold out of the aggregator and build it
           separately with `lake build Lp2lc/Active/SysDDiamond/Soundness/__Scaffold/SemTyping.lean`.
 - Keep `Conjecture.lean` and `Tests/Example/Conjecture.scala` synchronized in the same task (in an immediately paired
-      commit) whenever declarative judgments or constructors (`CompilerTyp.isSubtype`, `Pure.isTyped`,
+      commit) whenever declarative judgments or constructors (`isSubtype`, `Pure.isTyped`,
       `CompilerTyp.hasCallResult`, `Trm.isTyped`) are added, renamed, reordered, or semantically revised:
     - Maintain 1-to-1 correspondence in object/method names, order, and semantics across `Subtyping`, `PureTyping`,
           `Call`, and `Typing`, without using higher-kinded type constructors absent from System D_<>.
