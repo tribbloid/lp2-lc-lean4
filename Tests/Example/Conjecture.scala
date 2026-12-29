@@ -70,7 +70,7 @@ object Conjecture {
     /* A singleton type is a subtype of any type of its term */
     def singleton[S](p: S) = summon[p.type <:< S]
 
-    /* Two aliases can exchange their selected types in either direction. */
+    /* x and y select the same type because both alias p. Sharing a scope and bounds alone is insufficient. */
     def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Type =:= y.Type]
 
     private val unrelatedSelections: false = scala.compiletime.testing.typeChecks(
