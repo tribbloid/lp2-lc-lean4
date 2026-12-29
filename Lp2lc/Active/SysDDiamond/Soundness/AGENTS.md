@@ -63,7 +63,7 @@ also holds at smaller steps.
 - Keep only conjecture statements in `__Scaffold/`. Pair them one-to-one with the named private semantic
       compatibility theorems in `Proof/`. Exclude the mutual fundamental proof. Include every other private theorem
       whose conclusion directly applies `isSemanticSubtype`, `Pure.isSemanticallyTyped`,
-      `Pure.isDisjunctivelyTyped`, `CompilerTyp.hasSemanticCallResult` or `Trm.isSemanticallyTyped`.
+      `CompilerTyp.hasSemanticCallResult` or `Trm.isSemanticallyTyped`.
     - Reuse the judgments from the proof modules. Match the full proposition, including implicit parameters,
           hypotheses and conclusion. Keep independent judgments and proof bodies out of the scaffold.
     - Synchronize additions, renames, revisions and removals on either side in the same task. Check coverage
@@ -74,7 +74,7 @@ also holds at smaller steps.
       `CompilerTyp.hasCallResult`, `Trm.isTyped`) are added, renamed, reordered, or semantically revised:
     - Maintain 1-to-1 correspondence in object/method names, order, and semantics across `Subtyping`, `PureTyping`,
           `Call`, and `Typing`, without using higher-kinded type constructors absent from System D_<>.
-    - When Scala 3 cannot mirror a rule directly (such as eager function-body checking, non-narrowing structural method
-          subtyping, primitive soundness, or `TLater`/`skip`), verify the limitation where feasible and document the
-          exact difference in `Conjecture.lean`'s module header docstring.
+    - When Scala 3 cannot mirror a rule directly (such as non-narrowing structural method subtyping, primitive
+          soundness, or `TLater`/`skip`), verify the limitation where feasible and document the exact difference in
+          `Conjecture.lean`'s module header docstring.
     - Verify both `lake build` and `sbt compile` after revising the pair.
