@@ -21,7 +21,7 @@ inductive Binder : Parameters → Label → UAST where
 Use `Binder.apply` under the index encoding's opening contract. UId opens only at `.inr ()`
 and substitutes receipts structurally; serial binders receive their sole context proxy.
 -/
-| private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
+| private body {P} (body : P.Next.Ref → AST P.Next l) : Binder P l
 
 /-- Source type, value, pure expression, and term syntax.
 
@@ -42,7 +42,7 @@ Technically not part of STLC. AKA PrimitiveOp -/
 | fnPrimitive {P} (tOut : AST P .typ) (op : P.B → AST P .val) : AST P .val
 
 /-- A lexical reference retains its source context and a witness reaching the current context. AKA variable, var -/
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 /-- A value is a pure expression. -/
 | val {P} (v : AST P .val) : AST P .pure -- AKA literal

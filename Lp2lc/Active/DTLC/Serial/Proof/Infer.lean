@@ -39,7 +39,7 @@ end Monotone
 
 /-- Reindexing a type twice has the same result as reindexing it directly. -/
 theorem resolveTypeResolve : Conjecture.resolveTypeResolve := by
-  let rec go {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index) (middle target : Nat) :
+  let rec go {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index) (middle target : Nat) :
       resolveType (resolveType self get middle) (λ _ => .only) target = resolveType self get target := by
     match self with
     | .TFn input (bind output) =>
@@ -59,7 +59,7 @@ theorem resolveTypeResolve : Conjecture.resolveTypeResolve := by
 
 /-- A successful structural comparison gives equal types in any common context. -/
 private theorem typeMatchesEq {P l m} (self : Pre.AST P l) (other : Typ m)
-    (get : ∀ index, P.I.getTRef index) (target : Nat) (h : typeMatches self other get = true) :
+    (get : ∀ index, P.I.getRefType index) (target : Nat) (h : typeMatches self other get = true) :
     resolveType self get target = resolveType other (λ _ => .only) target := by
   match self with
   | .TFn input (bind output) =>
@@ -93,7 +93,7 @@ private theorem sameTypeEq {n m fuel} {self : Typ n} {other : Typ m}
   | succ fuel => exact typeMatchesEq self other (λ _ => .only) 0 (Rec.Outcome.yield.inj h)
 
 /-- Normalizing the same source type to two contexts preserves structural equality. -/
-private theorem typeMatchesResolve {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+private theorem typeMatchesResolve {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
     (left right : Nat) :
     typeMatches (resolveType self get left) (resolveType self get right) (λ _ => .only) = true := by
   match self with

@@ -13,7 +13,7 @@ namespace AST
 The label is generalized to expose structural recursion on the indexed AST. Callers supply
 only types and serial proxies; context reindexing does not consume inference fuel.
 -/
-def resolveType {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+def resolveType {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
     (target : Nat := 0) : Typ target :=
   match self with
   | .TFn input (bind output) =>
@@ -22,7 +22,7 @@ def resolveType {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
   | _ => .TLit
 
 private def typeMatches {P l m} (self : Pre.AST P l) (other : Typ m)
-    (get : ∀ index, P.I.getTRef index) : Bool :=
+    (get : ∀ index, P.I.getRefType index) : Bool :=
   match self, other with
   | .TLit, .TLit => true
   | .TFn input (bind output), .TFn otherInput otherOutput =>
@@ -95,7 +95,7 @@ namespace Conjecture
 
 /-- Reindexing a type twice has the same result as reindexing it directly. -/
 def resolveTypeResolve : Prop :=
-  ∀ {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index) (middle target : Nat),
+  ∀ {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index) (middle target : Nat),
     resolveType (resolveType self get middle) (λ _ => .only) target = resolveType self get target
 
 /-- Inference always returns types already normalized to context zero. -/

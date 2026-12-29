@@ -10,8 +10,8 @@ variable {this : Root}
 @[match_pattern] private abbrev bind := @Pre.Binder.mk
 
 /-- Resolves an ancestor reference into the current carrier before shared receipt lookup. -/
-def mapRef {source P : Parameters} (under : source.Under P) (carrier : source.TRef)
-    (encoding : P.I = .FreeOrUnit := by rfl) : P.TRef := by
+def mapRef {source P : Parameters} (under : source.Under P) (carrier : source.Ref)
+    (encoding : P.I = .FreeOrUnit := by rfl) : P.Ref := by
   cases under with
   | same => exact carrier
   | @lower p2 prev =>
@@ -31,7 +31,7 @@ The local visitor keeps the shared syntax indices general for structural recursi
   visit self rfl map
 where
   visit {P l I} (self : Pre.AST P l) (encoding : P.I = .FreeOrUnit)
-      (map : P.TRef → I) : Pre.AST {P with I := .FreeOrUnit, index := I} l :=
+      (map : P.Ref → I) : Pre.AST {P with I := .FreeOrUnit, index := I} l :=
     match self with
     | .TLit => .TLit
     | .TFn tIn tOut => .TFn (visit tIn encoding map) (visit tOut encoding map)

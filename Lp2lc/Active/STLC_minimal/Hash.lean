@@ -7,7 +7,7 @@ open Lean (Json)
 
 @[match_pattern] private abbrev bind := @Pre.Binder.mk
 
-private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
     (sig : P.I.Index ⊕ P.B → Json) : Json :=
   match self with
   | .TLit => "primitive"

@@ -26,7 +26,7 @@ mutual
 
 /-- A single lexical binder; type constructors bind values, just like dependent functions. -/
 inductive Binder : Parameters → Label → Type 2 where
-| private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
+| private body {P} (body : P.Next.Ref → AST P.Next l) : Binder P l
 
 /-- Raw HK-gDOT syntax, with interval and dependent function kinds. -/
 inductive AST : Parameters → Label → Type 2 where
@@ -69,7 +69,7 @@ inductive AST : Parameters → Label → Type 2 where
 -- Eliminates one `TLater` after an extra reduction step, as in gDOT.
 -- | skip {P} (term : AST P .trm) : AST P .trm
 
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .val
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .val
 | val {P} (value : AST P .val) : AST P .trm
 
 -- Named object definitions; this is the body of `obj`.

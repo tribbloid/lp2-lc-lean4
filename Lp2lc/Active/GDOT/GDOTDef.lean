@@ -35,7 +35,7 @@ mutual
 
 /-- A single lexical binder, including object self and dependent type binders. -/
 inductive Binder : Parameters → Label → UAST where
-| private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
+| private body {P} (body : P.Next.Ref → AST P.Next l) : Binder P l
 
 /-- Raw gDOT syntax indexed by lexical context and syntactic family.
 
@@ -88,7 +88,7 @@ inductive AST : Parameters → Label → UAST where
 | val {P} (this : AST P .val) : AST P .pure
 
 /-- `x`, a lexical reference that can serve as the base of a type selection. -/
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 /-- `p.a`, a field selection that extends a prepath. -/
 | pathSel {P} (base : AST P .pure) (name : String) : AST P .pure

@@ -20,7 +20,7 @@ content-based comparators are expressed by their canonical image.
 Primitive callbacks are opaque and represented only by their declared result type.
 Signature equality does not establish callback equality.
 -/
-private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
     (sig : P.I.Index ⊕ P.B → Json) : Json :=
   match self with
   | .TLit => "primitive"

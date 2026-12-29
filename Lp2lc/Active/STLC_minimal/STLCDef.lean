@@ -11,7 +11,7 @@ mutual
 
 inductive Binder : Parameters → Label → UAST where
 
-| private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
+| private body {P} (body : P.Next.Ref → AST P.Next l) : Binder P l
 
 inductive AST : Parameters → Label → UAST where
 
@@ -25,7 +25,7 @@ inductive AST : Parameters → Label → UAST where
 
 | fnPrimitive {P} (tOut : AST P .typ) (op : P.B → AST P .val) : AST P .val
 
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 | val {P} (v : AST P .val) : AST P .pure
 

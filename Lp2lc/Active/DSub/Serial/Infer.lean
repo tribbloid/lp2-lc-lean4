@@ -170,7 +170,7 @@ private def quoteType (self : CompilerTyp) (imports : Option ExeBindings)
     let follow (self : CompilerTyp) (imports : Option ExeBindings) (context : NatBindings CompilerTyp)
         (target : Nat) (names : Nat → Nat) (targetCaptures : NatBindings CompilerTyp) :=
       quoteType self imports context target names targetCaptures fuel
-    let rec visit {P l} (node : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+    let rec visit {P l} (node : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
         (encoding : P.I = .Serial) (captured context : NatBindings CompilerTyp)
         (target : Nat) (names : Nat → Nat) (targetCaptures : NatBindings CompilerTyp) :
         Rec.Outcome (Option (Typ target)) :=

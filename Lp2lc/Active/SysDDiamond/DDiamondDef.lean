@@ -62,7 +62,7 @@ mutual
 
 /-- A body bound by one lexical variable, as in `(x: S) => x`. -/
 inductive Binded : (P : Parameters) → (l : Label) → UAST where
-| private body {P l} (body : (carrier : P.Next.TRef) → AST P.Next l) : Binded P l
+| private body {P l} (body : (carrier : P.Next.Ref) → AST P.Next l) : Binded P l
 
 /-- System D_<> (`D_diamond`): `DSub` (`DSubSup`) extended with intersection and union types
 to form a bounded subtyping lattice over the single unnamed type member.
@@ -101,7 +101,7 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | val {P} (this : AST P .val) : AST P .pure
 
 /-- `x`, a lexical reference; pure expressions may occur in type selections. -/
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 /- See `Typ.isSubtype.selectionUpper` and `Trm.isTyped.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Type`. -/
 | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
@@ -117,7 +117,7 @@ namespace Binded
 def mk := @body
 
 /-- Open a bound body under the index encoding's reference contract. -/
-def apply {P l} (self : Binded P l) (carrier : P.Next.TRef) : AST P.Next l :=
+def apply {P l} (self : Binded P l) (carrier : P.Next.Ref) : AST P.Next l :=
   match self with
   | .body code => code carrier
 

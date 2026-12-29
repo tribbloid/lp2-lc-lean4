@@ -27,7 +27,7 @@ mutual
 /-- Compare syntax under a correspondence between reference slots. Opening binders at their serial
 proxies exposes all references, including those in annotations and every primitive result. -/
 private def AST.sameSyntax {params serial label} (left : AST params label) (right : SysDDiamond.AST serial label)
-    (get : ∀ index, params.I.getTRef index) (encode : (repr : params.B) → String)
+    (get : ∀ index, params.I.getRefType index) (encode : (repr : params.B) → String)
     (related : (source : params.I.Index) → (target : Nat) → Prop) : Prop :=
   match left, right with
   | .TTop, .TTop
@@ -59,7 +59,7 @@ private def AST.sameSyntax {params serial label} (left : AST params label) (righ
 
 /-- Compare both bodies at the next binder, keeping the original correspondence for free references. -/
 private def Binded.sameSyntax {params serial label} (left : Binded params label)
-    (right : SysDDiamond.Binded serial label) (get : ∀ index, params.I.getTRef index)
+    (right : SysDDiamond.Binded serial label) (get : ∀ index, params.I.getRefType index)
     (encode : (repr : params.B) → String) (related : (source : params.I.Index) → (target : Nat) → Prop) : Prop :=
   match left with
   | .mk body => (body (get params.Next.index)).sameSyntax (right.apply .only) get encode related

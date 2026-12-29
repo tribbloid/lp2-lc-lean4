@@ -9,7 +9,7 @@ namespace Lp2lc.Active.SysDDiamond
 
 open Lean (Json)
 
-private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getTRef index)
+private def visit {P l} (self : Pre.AST P l) (get : ∀ index, P.I.getRefType index)
     (sig : P.I.Index ⊕ P.B → Json) : Json :=
   match self with
   | .TTop => "top"

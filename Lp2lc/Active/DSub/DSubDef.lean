@@ -16,7 +16,7 @@ mutual
 
 /-- A single lexical binder for functions and dependent result types. -/
 inductive Binder : Parameters → Label → UAST where
-| private body {P} (body : P.Next.TRef → AST P.Next l) : Binder P l
+| private body {P} (body : P.Next.Ref → AST P.Next l) : Binder P l
 
 /-- System D_Sub (AKA System D_SubSup in the original DOT paper)
 
@@ -47,7 +47,7 @@ inductive AST : Parameters → Label → UAST where
 | val {P} (this : AST P .val) : AST P .pure
 
 /-- Lexical references are pure expressions and may occur in type selections. -/
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 -- Upstream guarded forms are deferred, as in GDOT, until their typing rules are settled.
 -- | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T

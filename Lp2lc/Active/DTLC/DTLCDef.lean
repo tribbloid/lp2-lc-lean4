@@ -16,7 +16,7 @@ inductive Binder : (P : Parameters) → (l : Label) → UAST where
 Use `Binder.apply` under the index encoding's opening contract. UId opens only at `.inr ()`
 and substitutes receipts structurally; serial binders receive their sole context proxy.
 -/
-| private body {P} (body : (carrier : P.Next.TRef) → AST P.Next l) : Binder P l
+| private body {P} (body : (carrier : P.Next.Ref) → AST P.Next l) : Binder P l
 
 /-- Dependently-typed lambda calculus
 
@@ -36,7 +36,7 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | fnPrimitive {P} (tOut : Binder P .typ) (op : (repr : P.B) → AST P .val) : AST P .val
 
 /-- A lexical reference retains its source context and a witness reaching the current context. AKA variable, var -/
-| ref {P} {P' : Parameters} (carrier : P'.TRef) (under : P'.Under P) : AST P .pure
+| ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
 /-- A value is a pure expression. -/
 | val {P} (v : AST P .val) : AST P .pure -- AKA literal
