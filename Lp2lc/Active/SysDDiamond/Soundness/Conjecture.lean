@@ -20,6 +20,8 @@ namespace Lp2lc.Active.SysDDiamond
 
 mutual
 
+-- LATER: to avoid boilerplate, it's easier to use explicit namespace block to contain inductive type and constructors
+
 /-- Declarative subtyping judgment: `source.isSubtype ctx target` means that in `ctx`, a value of type `source`
 can be used at type `target`[^dot-iris].
 
@@ -58,6 +60,7 @@ inductive Typ.isSubtype : {serial : Nat} → (ctx : CompilerCtx) → (source tar
       lower.isSubtype ctx (.TOnlySelection path)
   | selectionUpper {path : Pure serial} (pathTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩) :
       Typ.isSubtype ctx (.TOnlySelection path) (.TLater upper)
+      -- TODO: there are 2 references of Trm.isTyped and they are all about pure expressions, should use Pure.isTyped instead.
   /-- `p.type <: S` uses the checked term, including the body of a function literal. -/
   | singleton {path : Pure serial} (checked : Trm.isTyped (.pure path) ⟨serial, typ, ctx⟩) :
       Typ.isSubtype ctx (.TSingleton path) typ
