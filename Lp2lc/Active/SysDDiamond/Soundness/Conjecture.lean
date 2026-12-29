@@ -78,6 +78,9 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
   | variable {path : Pure serial} {typ} (hasVariable : typ.hasVariable path) : path.isTyped typ
   | literal (repr : String) : Pure.isTyped (serial := serial) (.val (.lit repr)) ⟨serial, .TLit, ctx⟩
 
+    -- TODO: I think there is no need to use `Trm.isTyped` (and make the mutual block huge),
+    --  as the function output type already provide enough evidence for this subtyping judgement
+    --  let's see if you can get rid of it, and break this mutual block into 2 or more
   | function (bodyTyped : Trm.isTyped (body.apply .only) ⟨serial + 1, output.apply .only, ctx.extend input⟩) :
       Pure.isTyped (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩
   | primitiveFunction {output : Binded serial .typ} {op} (sound : output.isSatisfiedByPrimitive ctx op) :
@@ -90,6 +93,22 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
       path.isTyped ⟨serial, .TSingleton path, typ.captured⟩
   | subsumption {path : Pure serial} (base : path.isTyped ⟨serial, source, ctx⟩)
       (subtype : source.isSubtype ctx target) : path.isTyped ⟨serial, target, ctx⟩
+
+/-- Declarative term-typing judgment: `term.isTyped typ` derives type `typ` for term `term`.
+`val result: Int = ((x: Int) => x)(42)`[^dot-iris]
+
+[^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) in `Blaisorblade/dot-iris` v1.0
+(`theories/Dot/typing/typing.v`). -/
+inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (typ : CompilerTyp) → Prop where
+  | pure {path : Pure serial} (pathTyped : path.isTyped typ) :
+      Trm.isTyped (.pure path) typ
+  | apply {fn : Trm serial} {callee} (fnTyped : fn.isTyped callee)
+      (call : callee.hasCallResult arg result) : Trm.isTyped (.apply fn arg) result
+
+  | skip {term : Trm serial} (termTyped : term.isTyped ⟨serial, .TLater typ, ctx⟩) :
+      Trm.isTyped (.skip term) ⟨serial, typ, ctx⟩
+  | subsumption {term : Trm serial} (base : term.isTyped ⟨serial, source, ctx⟩)
+      (subtype : source.isSubtype ctx target) : term.isTyped ⟨serial, target, ctx⟩
 
 /-- Declarative call-site typing judgment: `callee.hasCallResult arg result` assigns result type `result` to a call
 on a callee of type `callee` with argument `arg`, supporting dependent instantiation, avoidance, and intersection/union
@@ -116,22 +135,6 @@ inductive CompilerTyp.hasCallResult :
   | or {arg : Trm serial} (left : (⟨serial, typ₁, ctx⟩ : CompilerTyp).hasCallResult arg ⟨serial, result₁, ctx⟩)
       (right : (⟨serial, typ₂, ctx⟩ : CompilerTyp).hasCallResult arg ⟨serial, result₂, ctx⟩) :
       (⟨serial, .TOr typ₁ typ₂, ctx⟩ : CompilerTyp).hasCallResult arg ⟨serial, .TOr result₁ result₂, ctx⟩
-
-/-- Declarative term-typing judgment: `term.isTyped typ` derives type `typ` for term `term`.
-`val result: Int = ((x: Int) => x)(42)`[^dot-iris]
-
-[^dot-iris]: Corresponds to `typed` (`Γ t⊢ₜ e : T`) in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/typing/typing.v`). -/
-inductive Trm.isTyped : {serial : Nat} → (term : Trm serial) → (typ : CompilerTyp) → Prop where
-  | pure {path : Pure serial} (pathTyped : path.isTyped typ) :
-      Trm.isTyped (.pure path) typ
-  | apply {fn : Trm serial} {callee} (fnTyped : fn.isTyped callee)
-      (call : callee.hasCallResult arg result) : Trm.isTyped (.apply fn arg) result
-
-  | skip {term : Trm serial} (termTyped : term.isTyped ⟨serial, .TLater typ, ctx⟩) :
-      Trm.isTyped (.skip term) ⟨serial, typ, ctx⟩
-  | subsumption {term : Trm serial} (base : term.isTyped ⟨serial, source, ctx⟩)
-      (subtype : source.isSubtype ctx target) : term.isTyped ⟨serial, target, ctx⟩
 
 end
 
