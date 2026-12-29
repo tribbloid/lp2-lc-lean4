@@ -4,7 +4,7 @@ import «Lp2lc».Active.SysDDiamond.Soundness.Proof.Conjecture
 
 namespace Lp2lc.Active.SysDDiamond
 
-open private Pure.isSemanticallyTyped isDisjunctivelyTyped aboveFunction hasSemanticCallResult
+open private Pure.isSemanticallyTyped hasSemanticCallResult
   from «Lp2lc».Active.SysDDiamond.Soundness.Proof.Conjecture
 
 namespace Pure
@@ -15,12 +15,12 @@ namespace Pure
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
 def semanticTypingVariable : Prop :=
   ∀ {serial} {path : Pure serial} {typ},
-    typ.hasVariable path → isDisjunctivelyTyped path typ
+    typ.hasVariable path → Pure.isSemanticallyTyped path typ
 
-/-- A checked path inhabits its own singleton type. -/
+/-- A typed pure expression inhabits its own singleton type. -/
 def semanticTypingSingleton : Prop :=
   ∀ {serial} {path typ},
-    Pure.isSemanticallyTyped path typ → isDisjunctivelyTyped path ⟨serial, .TSingleton path, typ.captured⟩
+    Pure.isSemanticallyTyped path typ → Pure.isSemanticallyTyped path ⟨serial, .TSingleton path, typ.captured⟩
 
 /-- Semantic compatibility lemma for pure-path subsumption[^dot-iris].
 
@@ -31,38 +31,21 @@ def semanticTypingSubsumption : Prop :=
     Pure.isSemanticallyTyped path ⟨serial, source, ctx⟩ → source.isSemanticSubtype ctx target →
       Pure.isSemanticallyTyped path ⟨serial, target, ctx⟩
 
-/-- Subsumption preserves the disjunctive path judgment using both subtyping relations[^dot-iris].
-
-[^dot-iris]: Corresponds to `sP_Sub` in `Blaisorblade/dot-iris` v1.0
-(`theories/Dot/semtyp_lemmas/path_repl_lr.v`). -/
-def disjunctiveTypingSubsumption : Prop :=
-  ∀ {serial} {path : Pure serial} {source target ctx},
-    isDisjunctivelyTyped path ⟨serial, source, ctx⟩ → source.isSubtype ctx target →
-      source.isSemanticSubtype ctx target → isDisjunctivelyTyped path ⟨serial, target, ctx⟩
-
-/-- Checking a function literal's body turns disjunctive path typing into semantic typing[^dot-iris].
+/-- Semantic compatibility lemma for function literal typing[^dot-iris].
 
 [^dot-iris]: Corresponds to `sT_All_I` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/binding_lr.v`). -/
-def semanticTypingCheckedBody : Prop :=
-  ∀ {serial} {path typ},
-    isDisjunctivelyTyped path typ →
-      (∀ {input output body},
-        path = .val (.fn input output body) →
-          Trm.isSemanticallyTyped (body.apply .only) ⟨serial + 1, output.apply .only, typ.captured.extend input⟩) →
-      Pure.isSemanticallyTyped path typ
-
-/-- A type that cannot be a function supertype rules out the unchecked function branch. -/
-def semanticTypingBelowFunction : Prop :=
-  ∀ {serial} {path : Pure serial} {typ},
-    isDisjunctivelyTyped path typ → ¬ aboveFunction typ.value → Pure.isSemanticallyTyped path typ
+def semanticTypingFunction : Prop :=
+  ∀ {serial ctx input output body},
+    Trm.isSemanticallyTyped (body.apply .only) ⟨serial + 1, output.apply .only, ctx.extend input⟩ →
+      Pure.isSemanticallyTyped (.val (.fn input output body)) ⟨serial, .TFn input output, ctx⟩
 
 /-- Semantic compatibility of primitive functions satisfying their dependent output type[^dot-iris].
 
 [^dot-iris]: Analogous to `un_op_semtype` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/prims_lr.v`). -/
 def semanticTypingPrimitiveFunction : Prop :=
-  ∀ {serial} {ctx} {output : Binded serial .typ} {op},
+  ∀ {serial ctx} {output : Binded serial .typ} {op},
     output.isSatisfiedByPrimitive ctx op →
       Pure.isSemanticallyTyped (.val (.fnPrimitive output op)) ⟨serial, .TFn .TLit output, ctx⟩
 
@@ -71,8 +54,8 @@ def semanticTypingPrimitiveFunction : Prop :=
 [^dot-iris]: Analogous to `sD_Typ_Abs` in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/semtyp_lemmas/defs_lr.v`). -/
 def semanticTypingOnlyTypeDefinition : Prop :=
-  ∀ {serial} {ctx typ},
-    isDisjunctivelyTyped (.val (.onlyTypeDef typ)) ⟨serial, .TOnlyMember typ typ, ctx⟩
+  ∀ {serial ctx typ},
+    Pure.isSemanticallyTyped (.val (.onlyTypeDef typ)) ⟨serial, .TOnlyMember typ typ, ctx⟩
 
 end Pure
 
@@ -139,29 +122,29 @@ def semanticSubtypeFunction : Prop :=
 
 [^dot-iris]: Corresponds to `sStp_Sel` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeSelectionLower : Prop :=
-  ∀ {serial} {lowerTyp : Typ serial} {upperTyp ctx path},
-    isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
+  ∀ {serial ctx} {lowerTyp : Typ serial} {upperTyp path},
+    Pure.isSemanticallyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
       lowerTyp.isSemanticSubtype ctx (.TOnlySelection path)
 
 /-- Semantic compatibility lemma eliminating a type selection to its guarded upper bound `TLater upperTyp`[^dot-iris].
 
 [^dot-iris]: Corresponds to `sSel_Stp` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/semtyp_lemmas/dsub_lr.v`). -/
 def semanticSubtypeSelectionUpper : Prop :=
-  ∀ {serial} {lowerTyp : Typ serial} {upperTyp ctx path},
-    isDisjunctivelyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
+  ∀ {serial ctx lowerTyp upperTyp path},
+    Pure.isSemanticallyTyped path ⟨serial, .TOnlyMember lowerTyp upperTyp, ctx⟩ →
       Typ.isSemanticSubtype ctx (.TOnlySelection path) (.TLater upperTyp)
 
 /-- Two paths with the same singleton type select the same type member. -/
 def semanticSubtypeSelectionAlias : Prop :=
-  ∀ {serial} {lower : Typ serial} {upper ctx} {first second : Pure serial} {anchor},
+  ∀ {serial ctx lower upper} {first : Pure serial} {second anchor},
     Pure.isSemanticallyTyped anchor ⟨serial, .TOnlyMember lower upper, ctx⟩ →
-      isDisjunctivelyTyped first ⟨serial, .TSingleton anchor, ctx⟩ →
-      isDisjunctivelyTyped second ⟨serial, .TSingleton anchor, ctx⟩ →
+      Pure.isSemanticallyTyped first ⟨serial, .TSingleton anchor, ctx⟩ →
+      Pure.isSemanticallyTyped second ⟨serial, .TSingleton anchor, ctx⟩ →
       Typ.isSemanticSubtype ctx (.TOnlySelection first) (.TOnlySelection second)
 
-/-- A singleton is a subtype of every type satisfied by its checked path. -/
+/-- A singleton is a subtype of every type satisfied by its pure expression. -/
 def semanticSubtypeSingleton : Prop :=
-  ∀ {serial} {path target ctx},
+  ∀ {serial ctx path target},
     Pure.isSemanticallyTyped path ⟨serial, target, ctx⟩ →
       Typ.isSemanticSubtype ctx (.TSingleton path) target
 
