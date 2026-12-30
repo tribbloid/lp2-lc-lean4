@@ -1257,13 +1257,11 @@ private theorem isSemanticallyTypedSubsumption {source target ctx}
 private theorem isSemanticallyTypedVariable {typ}
     (hasVariable : typ.hasVariable path) :
     path.isSemanticallyTyped typ := by
-  obtain ⟨typSerial, varMatch⟩ := hasVariable
+  obtain ⟨typSerial, entry, found, weakens⟩ := hasVariable
   refine ⟨typSerial, λ env _ ctxHolds => ?_⟩
   cases path with
-  | val _ => exact False.elim varMatch
-  | ref _ _ =>
-    obtain ⟨entry, found, weakens⟩ := varMatch
-    exact CompilerCtx.lookupSatisfied ctxHolds found weakens
+  | val _ => contradiction
+  | ref _ _ => exact CompilerCtx.lookupSatisfied ctxHolds found weakens
 
 /-- Semantic compatibility of singleton path introduction (`Pure.isTyped.singleton`). -/
 private theorem isSemanticallyTypedSingleton {typ}
@@ -1792,18 +1790,26 @@ end
 
 end Trm
 
+/-- Restrict coverage to either premise, keeping the list of checked bodies shared. -/
+private def Compilation.split {first second : List (Scoped (Val ·) CompilerCtx)}
+    (compilation : Compilation (first ++ second)) : Compilation first × Compilation second :=
+  let restrict {part} (subset : part ⊆ first ++ second) : Compilation part :=
+    ⟨compilation.bodies, λ declaration member => compilation.covers declaration (subset member)⟩
+  ⟨restrict (List.subset_append_left _ _), restrict (List.subset_append_right _ _)⟩
+
 mutual
 
-/-- Proof of the fundamental subtyping conjecture: every declarative subtyping derivation holds
-semantically[^dot-iris].
-
-[^dot-iris]: Corresponds to `fundamental_subtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
-theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivation =>
+/-- Interpret signature comparisons given the semantic obligations of the bodies they use. -/
+private theorem Typ.subtypeFundamental {serial ctx} {source target : Typ serial} {uses}
+    (derivation : source.isSubtype ctx target uses) (compilation : Compilation uses)
+    (checked : compilation.satisfies Trm.isSemanticallyTyped) :
+    source.isSemanticSubtype ctx target :=
   match derivation with
   | .reflexive => Typ.isSemanticSubtypeReflexive _
   | .transitive left right =>
     Typ.isSemanticSubtypeTransitive
-      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+      (Typ.subtypeFundamental left compilation.split.1 checked)
+      (Typ.subtypeFundamental right compilation.split.2 checked)
   | .top =>
     λ _ _ _ _ _ => by
       unfold ExeVal.canInhabit
@@ -1822,7 +1828,8 @@ theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivatio
       exact andHolds.2
   | .andIntroduction left right =>
     Typ.isSemanticSubtypeAndIntroduction
-      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+      (Typ.subtypeFundamental left compilation.split.1 checked)
+      (Typ.subtypeFundamental right compilation.split.2 checked)
   | .orLeft =>
     λ _ _ _ _ leftHolds => by
       unfold ExeVal.canInhabit
@@ -1833,27 +1840,33 @@ theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivatio
       exact .inr rightHolds
   | .orElimination left right =>
     Typ.isSemanticSubtypeOrElimination
-      (Typ.fundamentalSubtypingHolds left) (Typ.fundamentalSubtypingHolds right)
+      (Typ.subtypeFundamental left compilation.split.1 checked)
+      (Typ.subtypeFundamental right compilation.split.2 checked)
   | .member lower upper =>
     Typ.isSemanticSubtypeMember
-      (Typ.fundamentalSubtypingHolds lower) (Typ.fundamentalSubtypingHolds upper)
+      (Typ.subtypeFundamental lower compilation.split.1 checked)
+      (Typ.subtypeFundamental upper compilation.split.2 checked)
   | .tighten => Typ.isSemanticSubtypeTighten
   | .function domain codomain =>
     Typ.isSemanticSubtypeFunction
-      (Typ.fundamentalSubtypingHolds domain) (Typ.fundamentalSubtypingHolds codomain)
+      (Typ.subtypeFundamental domain compilation.split.1 checked)
+      (Typ.subtypeFundamental codomain compilation.split.2 checked)
   | .selectionLower pathTyped =>
-    Typ.isSemanticSubtypeSelectionLower (Pure.pureFundamental pathTyped)
+    Typ.isSemanticSubtypeSelectionLower (Pure.pureFundamental pathTyped compilation checked)
   | .selectionUpper pathTyped =>
-    Typ.isSemanticSubtypeSelectionUpper (Pure.pureFundamental pathTyped)
+    Typ.isSemanticSubtypeSelectionUpper (Pure.pureFundamental pathTyped compilation checked)
   | .singleton pathTyped =>
-    Typ.isSemanticSubtypeSingleton (Pure.pureFundamental pathTyped)
+    Typ.isSemanticSubtypeSingleton (Pure.pureFundamental pathTyped compilation checked)
   | .selectionAlias memberTyped left right =>
     Typ.isSemanticSubtypeSelectionAlias
-      (Pure.pureFundamental memberTyped) (Pure.pureFundamental left) (Pure.pureFundamental right)
+      (Pure.pureFundamental memberTyped compilation.split.1.split.1 checked)
+      (Pure.pureFundamental left compilation.split.1.split.2 checked)
+      (Pure.pureFundamental right compilation.split.2 checked)
 
 /-- Mutual soundness step for declarative pure-path typing under `Pure.isSemanticallyTyped`. -/
-private theorem Pure.pureFundamental {serial} {path : Pure serial} {typ}
-    (derivation : path.isTyped typ) :
+private theorem Pure.pureFundamental {serial} {path : Pure serial} {typ uses}
+    (derivation : path.isTyped typ uses) (compilation : Compilation uses)
+    (checked : compilation.satisfies Trm.isSemanticallyTyped) :
     path.isSemanticallyTyped typ :=
   match derivation with
   | .variable hasVariable => Pure.isSemanticallyTypedVariable hasVariable
@@ -1861,49 +1874,58 @@ private theorem Pure.pureFundamental {serial} {path : Pure serial} {typ}
     ⟨rfl, λ env _ _ => ⟨⟨_, .lit repr, env⟩, rfl, by
       unfold ExeVal.canInhabit
       trivial⟩⟩
-  | .function bodyTyped => Pure.isSemanticallyTypedFunction (Trm.fundamentalSoundnessHolds bodyTyped)
-  | .primitiveFunction sound => Pure.primitiveFunctionSoundness sound
+  | .function
+  | .primitiveFunction => by
+    obtain ⟨_, formed, included⟩ := compilation.covers _ (.head _)
+    cases formed
+    · contradiction
+    · first
+      | exact Pure.isSemanticallyTypedFunction (checked _ (included (.head _)))
+      | apply Pure.primitiveFunctionSoundness
+        assumption
   | .onlyTypeDefinition => Pure.isSemanticallyTypedOnlyTypeDefinition
-  | .singleton pathTyped => Pure.isSemanticallyTypedSingleton (Pure.pureFundamental pathTyped)
+  | .singleton pathTyped => Pure.isSemanticallyTypedSingleton (Pure.pureFundamental pathTyped compilation checked)
   | .subsumption base subtype =>
     Pure.isSemanticallyTypedSubsumption
-      (Pure.pureFundamental base) (Typ.fundamentalSubtypingHolds subtype)
+      (Pure.pureFundamental base compilation.split.1 checked)
+      (Typ.subtypeFundamental subtype compilation.split.2 checked)
 
-/-- Mutual soundness step for declarative call-site typing `CompilerTyp.hasCallResult`. -/
-private theorem CompilerTyp.callFundamental {serial} {callee : CompilerTyp} {argument : Trm serial} {result}
-    (derivation : callee.hasCallResult argument result) :
-    callee.hasSemanticCallResult argument result :=
-  match derivation with
-  | .pure typed instantiates =>
-    CompilerTyp.hasSemanticCallResultPure (Pure.pureFundamental typed) instantiates
-  | .avoid argTyped domain widened fresh =>
-    CompilerTyp.hasSemanticCallResultAvoid
-      (Trm.fundamentalSoundnessHolds argTyped)
-      (Typ.fundamentalSubtypingHolds domain)
-      (Typ.fundamentalSubtypingHolds widened)
-      fresh
-  | .subsumption subtype call =>
-    CompilerTyp.hasSemanticCallResultSubsumption
-      (Typ.fundamentalSubtypingHolds subtype) (CompilerTyp.callFundamental call)
-  | .and left right =>
-    CompilerTyp.hasSemanticCallResultAnd (CompilerTyp.callFundamental left) (CompilerTyp.callFundamental right)
-  | .or left right =>
-    CompilerTyp.hasSemanticCallResultOr (CompilerTyp.callFundamental left) (CompilerTyp.callFundamental right)
+end
 
-/-- Proof of the fundamental typing conjecture: every declaratively well-typed term is semantically
-well-typed[^dot-iris].
+/-- Proof of the fundamental typing conjecture by joint induction on term and call-site typing
+(`CompilerTyp.hasCallResult`). Each compilation premise supplies the semantic induction hypothesis
+for every body in its list[^dot-iris].
 
 [^dot-iris]: Corresponds to `fundamental_typed` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
 theorem Trm.fundamentalSoundnessHolds : Trm.fundamentalSoundness := λ derivation =>
-  match derivation with
-  | .pure pathTyped => Pure.isSemanticallyTypedToTerm (Pure.pureFundamental pathTyped)
-  | .apply fnTyped call =>
-    Trm.isSemanticallyTypedApply (Trm.fundamentalSoundnessHolds fnTyped) (CompilerTyp.callFundamental call)
-  | .skip termTyped => Trm.isSemanticallyTypedSkip (Trm.fundamentalSoundnessHolds termTyped)
-  | .subsumption base subtype =>
-    Trm.isSemanticallyTypedSubsumption (Trm.fundamentalSoundnessHolds base) (Typ.fundamentalSubtypingHolds subtype)
+  Trm.isTyped.rec
+    (motive_1 := λ term typ _ => term.isSemanticallyTyped typ)
+    (motive_2 := λ callee argument result _ => callee.hasSemanticCallResult argument result)
+    (λ pathTyped compilation _ checked =>
+      Pure.isSemanticallyTypedToTerm (Pure.pureFundamental pathTyped compilation checked))
+    (λ _ _ => Trm.isSemanticallyTypedApply)
+    (λ _ => Trm.isSemanticallyTypedSkip)
+    (λ _ subtype compilation _ base checked =>
+      Trm.isSemanticallyTypedSubsumption base (Typ.subtypeFundamental subtype compilation checked))
+    (λ typed compilation _ instantiates checked =>
+      CompilerTyp.hasSemanticCallResultPure (Pure.pureFundamental typed compilation checked) instantiates)
+    (λ _ domain widened compilation _ fresh argument checked =>
+      CompilerTyp.hasSemanticCallResultAvoid argument
+        (Typ.subtypeFundamental domain compilation.split.1 checked)
+        (Typ.subtypeFundamental widened compilation.split.2 checked) fresh)
+    (λ subtype compilation _ _ checked =>
+      CompilerTyp.hasSemanticCallResultSubsumption (Typ.subtypeFundamental subtype compilation checked))
+    (λ _ _ => CompilerTyp.hasSemanticCallResultAnd)
+    (λ _ _ => CompilerTyp.hasSemanticCallResultOr)
+    derivation
 
-end
+/-- Proof of fundamental subtyping. Interpret each required body by fundamental term soundness
+before relying on its declared result[^dot-iris].
+
+[^dot-iris]: Corresponds to `fundamental_subtype` in `Blaisorblade/dot-iris` v1.0 (`theories/Dot/fundamental.v`). -/
+theorem Typ.fundamentalSubtypingHolds : Typ.fundamentalSubtyping := λ derivation compilation checked =>
+  Typ.subtypeFundamental derivation compilation
+    (λ request member => Trm.fundamentalSoundnessHolds (checked request member))
 
 namespace Trm
 
