@@ -106,35 +106,30 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
 
 end
 
-mutual
-
-/-- A path exposes a member after `depth` selections. Resolve references in their declaration scope. -/
-inductive Pure.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (path : Pure serial) → (depth : Nat) → Prop where
-  | variable {path : Pure serial} {entry : CompilerTyp} (found : path.lookup ctx = some entry)
-      (member : entry.value.exposesMember entry.captured depth) : path.exposesMember ctx depth
-  | definition : Pure.exposesMember ctx (.val (.onlyTypeDef typ)) 0
-  | selected {typ : Typ serial} (member : typ.exposesMember ctx depth) :
-      Pure.exposesMember ctx (.val (.onlyTypeDef typ)) (depth + 1)
-
-/-- Follow member declarations and singleton aliases for formation only. A union must expose
-the member in both alternatives. No bound ordering or subtyping derivation is required. -/
-inductive Typ.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) → (depth : Nat) → Prop where
-  | bottom : Typ.exposesMember ctx .TBot depth
-  | member : Typ.exposesMember ctx (.TOnlyMember lower upper) 0
-  | upper {upper : Typ serial} (member : upper.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TOnlyMember lower upper) (depth + 1)
-  | singleton {path : Pure serial} (member : path.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TSingleton path) depth
-  | selection {path : Pure serial} (member : path.exposesMember ctx (depth + 1)) :
-      Typ.exposesMember ctx (.TOnlySelection path) depth
-  | andLeft {left : Typ serial} (member : left.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TAnd left right) depth
-  | andRight {right : Typ serial} (member : right.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TAnd left right) depth
-  | or {left right : Typ serial} (first : left.exposesMember ctx depth) (second : right.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TOr left right) depth
-
-end
+/-- Follow singleton aliases and check each upper bound in its declaration scope.
+Both arms of a union must meet `accepts`, even when they supply different bounds.
+Formation requires no subtyping derivation or ordering of member bounds. -/
+inductive Typ.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) →
+    (accepts : CompilerTyp → Prop) → Prop where
+  | bottom : Typ.exposesMember ctx .TBot accepts
+  | member (bound : accepts ⟨_, upper, ctx⟩) : Typ.exposesMember ctx (.TOnlyMember lower upper) accepts
+  | variable {path : Pure serial} (found : path.lookup ctx = some entry)
+      (member : entry.value.exposesMember entry.captured accepts) :
+      Typ.exposesMember ctx (.TSingleton path) accepts
+  | definition (member : Typ.exposesMember ctx (.TOnlyMember typ typ) accepts) :
+      Typ.exposesMember ctx (.TSingleton (.val (.onlyTypeDef typ))) accepts
+  /-- In `def keep(x: { type Only <: { type Only } })(y: x.Only)(z: y.Only) = z`,
+  checking `y.Only` requires each upper bound of `x.Only` covered by `bounds` to expose `Only`. -/
+  | selection (source : Typ.exposesMember ctx (.TSingleton path) bounds)
+      (next : ∀ upper,
+        bounds upper → upper.value.exposesMember upper.captured accepts) :
+      Typ.exposesMember ctx (.TOnlySelection path) accepts
+  | andLeft {left : Typ serial} (member : left.exposesMember ctx accepts) :
+      Typ.exposesMember ctx (.TAnd left right) accepts
+  | andRight {right : Typ serial} (member : right.exposesMember ctx accepts) :
+      Typ.exposesMember ctx (.TAnd left right) accepts
+  | or {left right : Typ serial} (first : left.exposesMember ctx accepts) (second : right.exposesMember ctx accepts) :
+      Typ.exposesMember ctx (.TOr left right) accepts
 
 mutual
 
@@ -158,7 +153,8 @@ inductive Typ.isWellFormed :
       Typ.isWellFormed ctx (.TFn input output) (checks₁ ++ checks₂)
   | singleton {path : Pure serial} (formed : path.isWellFormed ctx bodies) :
       Typ.isWellFormed ctx (.TSingleton path) bodies
-  | selection {path : Pure serial} (formed : path.isWellFormed ctx bodies) (member : path.exposesMember ctx 0) :
+  | selection {path : Pure serial} (formed : path.isWellFormed ctx bodies)
+      (member : Typ.exposesMember ctx (.TSingleton path) (λ _ => True)) :
       Typ.isWellFormed ctx (.TOnlySelection path) bodies
   | later {typ : Typ serial} (formed : typ.isWellFormed ctx bodies) : Typ.isWellFormed ctx (.TLater typ) bodies
 
