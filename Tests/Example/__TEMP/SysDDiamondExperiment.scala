@@ -23,10 +23,10 @@ object SysDDiamondExperiment {
   trait U1
   trait U2
 
-  // Shared nominal carrier for the single `Type` member, used to separate DOT's universal type member
+  // Shared nominal carrier for the single `Only` member, used to separate DOT's universal type member
   // from Scala 3's restriction against selecting members on unions of unrelated structural refinements.
   trait HasType {
-    type Type
+    type Only
   }
 
   // ---------------------------------------------------------------------------
@@ -52,15 +52,15 @@ object SysDDiamondExperiment {
   // 2. Single type-member lattice subtyping and selection
   // ---------------------------------------------------------------------------
   object TypeMemberLattice {
-    type M1 = HasType { type Type >: L1 <: U1 }
-    type M2 = HasType { type Type >: L2 <: U2 }
-    type MMergedAnd = HasType { type Type >: L1 | L2 <: U1 & U2 }
-    type MMergedOr = HasType { type Type >: L1 & L2 <: U1 | U2 }
+    type M1 = HasType { type Only >: L1 <: U1 }
+    type M2 = HasType { type Only >: L2 <: U2 }
+    type MMergedAnd = HasType { type Only >: L1 | L2 <: U1 & U2 }
+    type MMergedOr = HasType { type Only >: L1 & L2 <: U1 | U2 }
 
-    type SM1 = { type Type >: L1 <: U1 }
-    type SM2 = { type Type >: L2 <: U2 }
-    type SMMergedAnd = { type Type >: L1 | L2 <: U1 & U2 }
-    type SMMergedOr = { type Type >: L1 & L2 <: U1 | U2 }
+    type SM1 = { type Only >: L1 <: U1 }
+    type SM2 = { type Only >: L2 <: U2 }
+    type SMMergedAnd = { type Only >: L1 | L2 <: U1 & U2 }
+    type SMMergedOr = { type Only >: L1 & L2 <: U1 | U2 }
 
     // Intersection of members is equivalent to the tightened interval member.
     summon[(M1 & M2) <:< MMergedAnd]
@@ -75,27 +75,27 @@ object SysDDiamondExperiment {
 
     // Selection on an intersected path immediately combines both branches' bounds.
     def selectAnd(x: M1 & M2)(l: L1 | L2): U1 & U2 = {
-      val v: x.Type = l
+      val v: x.Only = l
       v
     }
 
     // On a union path `M1 | M2` (or `SM1 | SM2`), Scala 3.10.1 drops refinements during direct
-    // `x.Type` lookup, even though `(M1 | M2) <:< MMergedOr` holds and upcasting succeeds.
-    val selectUnionDirect: false = typeChecks("def f(x: M1 | M2)(l: L1 & L2): U1 | U2 = { val v: x.Type = l; v }")
+    // `x.Only` lookup, even though `(M1 | M2) <:< MMergedOr` holds and upcasting succeeds.
+    val selectUnionDirect: false = typeChecks("def f(x: M1 | M2)(l: L1 & L2): U1 | U2 = { val v: x.Only = l; v }")
     val selectStructuralOrDirect: false = typeChecks(
-      "def f(x: SM1 | SM2)(l: L1 & L2): U1 | U2 = { val v: x.Type = l; v }"
+      "def f(x: SM1 | SM2)(l: L1 & L2): U1 | U2 = { val v: x.Only = l; v }"
     )
 
     def selectOrViaJoin(x: M1 | M2)(l: L1 & L2): U1 | U2 = {
       val joined: MMergedOr = x
-      val v: joined.Type = l
+      val v: joined.Only = l
       v
     }
 
     // Nested selections through intersected members.
-    type Outer1 = HasType { type Type <: HasType { type Type <: A1 } }
-    type Outer2 = HasType { type Type <: HasType { type Type <: A2 } }
-    def selectNestedAnd(x: Outer1 & Outer2)(y: x.Type)(v: y.Type): A1 & A2 = v
+    type Outer1 = HasType { type Only <: HasType { type Only <: A1 } }
+    type Outer2 = HasType { type Only <: HasType { type Only <: A2 } }
+    def selectNestedAnd(x: Outer1 & Outer2)(y: x.Only)(v: y.Only): A1 & A2 = v
   }
 
   // ---------------------------------------------------------------------------
@@ -145,17 +145,17 @@ object SysDDiamondExperiment {
     val depFnAppOrDirectDropsRefinement: false = typeChecks("def f(fn: DF1 | DF2, a: A1 & A2): B1 | B2 = fn(a)")
 
     // Native Scala 3 dependent function types `(x: M) => ...` desugar to `Function1` refinements;
-    // when intersected with a plain `Function1` (`NDF2`), typer lets the refinement `apply(x: M1): x.Type`
+    // when intersected with a plain `Function1` (`NDF2`), typer lets the refinement `apply(x: M1): x.Only`
     // take precedence in both orders (rejecting `a: M2`), though direct definitions crash Scala 3.10.1's
     // Erasure phase (`no owner from <none>/<none> in fn.apply`), so the positive checks stay in `typeChecks`:
-    type NDF1 = (x: M1) => x.Type
+    type NDF1 = (x: M1) => x.Only
     type NDF2 = (x: M2) => B2
-    val ndfAppAndLeft: true = typeChecks("def f(fn: NDF1 & NDF2)(a: M1): a.Type = fn(a)")
-    val ndfAppAndLeftFlipped: true = typeChecks("def f(fn: NDF2 & NDF1)(a: M1): a.Type = fn(a)")
+    val ndfAppAndLeft: true = typeChecks("def f(fn: NDF1 & NDF2)(a: M1): a.Only = fn(a)")
+    val ndfAppAndLeftFlipped: true = typeChecks("def f(fn: NDF2 & NDF1)(a: M1): a.Only = fn(a)")
     val ndfAppAndRight: false = typeChecks("def f(fn: NDF1 & NDF2)(a: M2): B2 = fn(a)")
     val ndfAppAndRightFlipped: false = typeChecks("def f(fn: NDF2 & NDF1)(a: M2): B2 = fn(a)")
-    val ndfAppAndBoth: false = typeChecks("def f(fn: NDF1 & NDF2)(a: M1 & M2): a.Type & B2 = fn(a)")
-    val ndfAppOrBoth: false = typeChecks("def f(fn: NDF1 | NDF2)(a: M1 & M2): a.Type | B2 = fn(a)")
+    val ndfAppAndBoth: false = typeChecks("def f(fn: NDF1 & NDF2)(a: M1 & M2): a.Only & B2 = fn(a)")
+    val ndfAppOrBoth: false = typeChecks("def f(fn: NDF1 | NDF2)(a: M1 & M2): a.Only | B2 = fn(a)")
   }
 
   // ---------------------------------------------------------------------------
@@ -164,43 +164,43 @@ object SysDDiamondExperiment {
   object BadBoundsAndUninhabited {
     // Scala 3.10.1 allows writing bad bounds in uncallable parameter annotations (and even exploiting
     // them inside the dead body), while rejecting any construction or call attempting to inhabit them.
-    val paramCrossBranchBadBounds: ({ type Type = Int } & { type Type = String }) => Any = x => x
-    val bodyExploitsBadBounds: ({ type Type = Int } & { type Type = String }) => Int = x => "hi": x.Type
-    val paramDirectBadBounds: ({ type Type >: Any <: Nothing }) => Any = x => x
+    val paramCrossBranchBadBounds: ({ type Only = Int } & { type Only = String }) => Any = x => x
+    val bodyExploitsBadBounds: ({ type Only = Int } & { type Only = String }) => Int = x => "hi": x.Only
+    val paramDirectBadBounds: ({ type Only >: Any <: Nothing }) => Any = x => x
 
-    val callBadBoundsRejected: false = typeChecks("paramCrossBranchBadBounds(new { type Type = Int })")
+    val callBadBoundsRejected: false = typeChecks("paramCrossBranchBadBounds(new { type Only = Int })")
     val constructDirectBadBoundsRejected: false = typeChecks(
-      "val v: { type Type >: Any <: Nothing } = new { type Type = Int }"
+      "val v: { type Only >: Any <: Nothing } = new { type Only = Int }"
     )
 
     // Disjoint head intersections are NOT reduced to `Nothing` by Scala 3.10.1 subtyping.
     val intAndFnIsNothing: false = typeChecks("summon[(Int & (Any => Any)) <:< Nothing]")
-    val intAndMemberIsNothing: false = typeChecks("summon[(Int & { type Type = Int }) <:< Nothing]")
-    val fnAndMemberIsNothing: false = typeChecks("summon[((Any => Any) & { type Type = Int }) <:< Nothing]")
+    val intAndMemberIsNothing: false = typeChecks("summon[(Int & { type Only = Int }) <:< Nothing]")
+    val fnAndMemberIsNothing: false = typeChecks("summon[((Any => Any) & { type Only = Int }) <:< Nothing]")
   }
 
   // ---------------------------------------------------------------------------
   // 5. Dependent-application avoidance on impure arguments & bottom behavior
   // ---------------------------------------------------------------------------
   object ImpureAvoidance {
-    type MSubInt = HasType { type Type >: Nothing <: Int }
-    type MSupInt = HasType { type Type >: Int <: Any }
+    type MSubInt = HasType { type Only >: Nothing <: Int }
+    type MSupInt = HasType { type Only >: Int <: Any }
 
-    def mkBounded[L, U >: L](): HasType { type Type >: L <: U } = ???
+    def mkBounded[L, U >: L](): HasType { type Only >: L <: U } = ???
     def mkExactAnd(): MSupInt & MSubInt = ???
-    def mkUnionExact(): (HasType { type Type = Int }) | (HasType { type Type = String }) = ???
-    def mkUnionBounded(): (HasType { type Type >: A1 <: B1 }) | (HasType { type Type >: A2 <: B2 }) = ???
+    def mkUnionExact(): (HasType { type Only = Int }) | (HasType { type Only = String }) = ???
+    def mkUnionBounded(): (HasType { type Only >: A1 <: B1 }) | (HasType { type Only >: A2 <: B2 }) = ???
     def mkBot(): Nothing = ???
 
-    def depCov(x: MSubInt): x.Type = ???
-    def depContra(x: MSupInt): x.Type => Boolean = ???
-    def depInv(x: MSubInt): HasType { type Type = x.Type } = ???
-    def depContraInv(x: MSubInt): (HasType { type Type = x.Type }) => Boolean = ???
-    def depSelf(x: HasType): x.Type => x.Type = ???
-    def depAndOut(x: MSubInt): x.Type & Boolean = ???
-    def depOrOut(x: MSubInt): x.Type | Boolean = ???
-    def depContraAnd(x: MSupInt): (x.Type & Boolean) => Boolean = ???
-    def depContraOr(x: MSupInt): (x.Type | Boolean) => Boolean = ???
+    def depCov(x: MSubInt): x.Only = ???
+    def depContra(x: MSupInt): x.Only => Boolean = ???
+    def depInv(x: MSubInt): HasType { type Only = x.Only } = ???
+    def depContraInv(x: MSubInt): (HasType { type Only = x.Only }) => Boolean = ???
+    def depSelf(x: HasType): x.Only => x.Only = ???
+    def depAndOut(x: MSubInt): x.Only & Boolean = ???
+    def depOrOut(x: MSubInt): x.Only | Boolean = ???
+    def depContraAnd(x: MSupInt): (x.Only & Boolean) => Boolean = ???
+    def depContraOr(x: MSupInt): (x.Only | Boolean) => Boolean = ???
 
     // Covariant, contravariant, invariant, and lattice avoidance all succeed unannotated:
     val rCov = depCov(mkBounded[Nothing, Int]())
@@ -229,7 +229,7 @@ object SysDDiamondExperiment {
     val rContraInvChecked: Nothing => Boolean = depContraInv(mkBounded[Nothing, Int]())
     val rContraInvUnannotated: false = typeChecks("val r = depContraInv(mkBounded[Nothing, Int]())")
 
-    // Correlated `x.Type => x.Type`:
+    // Correlated `x.Only => x.Only`:
     // - Bounded member widens to `L => U` (`Int => Any`).
     // - Intersected bounds `MSupInt & MSubInt` tighten to `Int => Int`.
     val rSelfBounded = depSelf(mkBounded[Int, Any]())
@@ -239,18 +239,18 @@ object SysDDiamondExperiment {
     summon[rSelfExactAnd.type <:< (Int => Int)]
 
     // On a union argument `mkUnionExact()` / `mkUnionBounded()`, Scala 3.10.1's AvoidMap fails to
-    // reduce `(M1 | M2)#Type` unless upcast to the joined member type first:
+    // reduce `(M1 | M2)#Only` unless upcast to the joined member type first:
     val rSelfUnionExact = depSelf(mkUnionExact())
     val rSelfUnionExactMerged: false = typeChecks("summon[rSelfUnionExact.type <:< (Int & String => Int | String)]")
     val rSelfUnionExactTight: false = typeChecks("summon[rSelfUnionExact.type <:< ((Int => Int) | (String => String))]")
 
-    val rSelfUnionViaJoin = depSelf(mkUnionBounded(): HasType { type Type >: A1 & A2 <: B1 | B2 })
+    val rSelfUnionViaJoin = depSelf(mkUnionBounded(): HasType { type Only >: A1 & A2 <: B1 | B2 })
     summon[rSelfUnionViaJoin.type <:< (A1 & A2 => B1 | B2)]
 
     // Bottom argument & bottom callee in Scala 3.10.1:
     // - `idBool(mkBot())` infers `Boolean`, NOT `Nothing`.
     // - `depCov(mkBot())` fails unannotated and checked against `Int` or `Nothing` because
-    //   Scala's `Nothing` has no `Type` member for `?1.Type`.
+    //   Scala's `Nothing` has no `Only` member for `?1.Only`.
     // - `(x: Nothing) => x(x)` fails because `Nothing` is not directly callable in Scala.
     def idBool(x: Boolean): Boolean = x
     val rBotOnBool = idBool(mkBot())

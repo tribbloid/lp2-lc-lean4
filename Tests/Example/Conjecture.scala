@@ -6,7 +6,7 @@ object Conjecture {
 
   import Preamble.DepFn
 
-  type Member[-S, +U] = { type Type >: S <: U }
+  type Member[-S, +U] = { type Only >: S <: U }
 
   type Callable[-A, +R] = DepFn[A] & (A => R)
 
@@ -63,20 +63,20 @@ object Conjecture {
       "def narrow[S, T <: S] = summon[(DepFn[S] { def apply(p: S): p.type }) <:< (DepFn[T] { def apply(p: T): T })]"
     )
 
-    /* The declared lower bound is a subtype of p.Type */
-    def selectionLower[S, U](p: Member[S, U]) = summon[S <:< p.Type]
+    /* The declared lower bound is a subtype of p.Only */
+    def selectionLower[S, U](p: Member[S, U]) = summon[S <:< p.Only]
 
-    /* The selected type p.Type is a subtype of its declared upper bound */
-    def selectionUpper[S, U](p: Member[S, U]) = summon[p.Type <:< U]
+    /* The selected type p.Only is a subtype of its declared upper bound */
+    def selectionUpper[S, U](p: Member[S, U]) = summon[p.Only <:< U]
 
     /* A singleton type is a subtype of any type of its pure expression */
     def singleton[S](p: S) = summon[p.type <:< S]
 
     /* x and y select the same type because both alias p. Sharing a scope and bounds alone is insufficient. */
-    def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Type =:= y.Type]
+    def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Only =:= y.Only]
 
     private val unrelatedSelections: false = typeChecks(
-      "def transport(x: { type Type })(y: { type Type })(a: x.Type): y.Type = a"
+      "def transport(x: { type Only })(y: { type Only })(a: x.Only): y.Only = a"
     )
   }
 
@@ -89,17 +89,17 @@ object Conjecture {
     def literal[TLit](b: TLit): TLit = b
 
     /* Scala checks the body when the literal declares its dependent result. */
-    def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Type => U } =
+    def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Only => U } =
       new DepFn[Member[L, U]] {
-        def apply(p: Member[L, U]): p.Type => U = x => x
+        def apply(p: Member[L, U]): p.Only => U = x => x
       }
 
     private val identity: (x: Boolean) => x.type = x => x
     private val wrongBody: false = typeChecks("val bad: (x: Boolean) => x.type = x => true")
 
-    /* An unused parameter still needs a valid type. Only the lowercase singleton is available here. */
+    /* An unused parameter still needs a valid type. Here `x.type` is valid, but `x.Only` is undefined. */
     private def ignore(f: (x: Boolean) => x.type): Boolean = true
-    private val missingMember: false = typeChecks("def ignore(f: (x: Boolean) => x.Type): Boolean = true")
+    private val missingMember: false = typeChecks("def ignore(f: (x: Boolean) => x.Only): Boolean = true")
 
     /* The primitive must produce its declared result for every literal input */
     def primitiveFunction[TLit](op: (p: TLit) => p.type): DepFn[TLit] { def apply(p: TLit): p.type } =
@@ -108,7 +108,7 @@ object Conjecture {
       }
 
     /* A type alias fixes both member bounds to T */
-    def onlyTypeDefinition[T]: Member[T, T] = new { type Type = T }
+    def onlyTypeDefinition[T]: Member[T, T] = new { type Only = T }
 
     /* A typed pure expression has its own singleton type */
     def singleton[S](p: S): p.type = p
@@ -137,17 +137,17 @@ object Conjecture {
     /* Substitute the stable argument p into the dependent result type */
     def pure[L, U](
         p: Member[L, U],
-        f: DepFn[Member[L, U]] { def apply(x: Member[L, U]): x.Type }
-    ): p.Type =
+        f: DepFn[Member[L, U]] { def apply(x: Member[L, U]): x.Only }
+    ): p.Only =
       f(p)
 
     /* Evaluate a once. Widen the dependent result under the actual argument type so no local reference escapes. */
     def avoid[L1, U1, L2 >: L1, U2 <: U1](
         a: => Member[L2, U2],
-        f: DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Type }
+        f: DepFn[Member[L1, U1]] { def apply(p: Member[L1, U1]): p.Only }
     ): U2 = {
       val x: Member[L2, U2] = a
-      val result: x.Type = f(x)
+      val result: x.Only = f(x)
       result
     }
 

@@ -121,12 +121,12 @@ object TrmDemo {
   }
 
   object InDSub {
-    /* DSub examples use structural types with a single member named `Type` instead of nominal Scala classes.
+    /* DSub examples use structural types with a single member named `Only` instead of nominal Scala classes.
      */
 
-    val boolType: TypDemo.InDSub.boolType = new { type Type = Boolean }
+    val boolType: TypDemo.InDSub.boolType = new { type Only = Boolean }
 
-    val fnType: TypDemo.InDSub.fnType = new { type Type = Boolean => Boolean }
+    val fnType: TypDemo.InDSub.fnType = new { type Only = Boolean => Boolean }
 
     val boundedId: TypDemo.InDSub.boundedMember => TypDemo.InDSub.boundedMember =
       x => x
@@ -153,7 +153,7 @@ object TrmDemo {
       dependentId(boolType)(vFalse)
 
     val dependentType: TypDemo.InDSub.dependentType =
-      x => new { type Type = x.Type }
+      x => new { type Only = x.Only }
 
     val dependentTypeApplication: TypDemo.InDSub.boolType =
       dependentType(boolType)
@@ -190,9 +190,9 @@ object TrmDemo {
       checkTyping("boolType(vFalse)", false)
 
       lazy val wrongMember: TypDemo.InDSub.boundedMember =
-        boundedId(new { type Type = Any }.asInstanceOf[TypDemo.InDSub.boundedMember])
+        boundedId(new { type Only = Any }.asInstanceOf[TypDemo.InDSub.boundedMember])
 
-      checkTyping("boundedId(new { type Type = Any })", false)
+      checkTyping("boundedId(new { type Only = Any })", false)
 
       lazy val wrongSelectedArgument: TypDemo.InDSub.selectedBool =
         selectedId(boolType.asInstanceOf[TypDemo.InDSub.selectedBool])
@@ -293,8 +293,8 @@ object TrmDemo {
       //   }
       // }
 
-      // Bounded quantification selects x.Type from a structural member, as in Hu and Lhotak's encoding.
-      type Negate[T] = (x: { type Type <: T }) => x.Type
+      // Bounded quantification selects x.Only from a structural member, as in Hu and Lhotak's encoding.
+      type Negate[T] = (x: { type Only <: T }) => x.Only
 
       // Scala accepts an explicit adapter but rejects the direct dependent-function subtype comparison below.
       def narrowNegation1: Negate[Any] => Negate[Boolean] =
@@ -307,21 +307,21 @@ object TrmDemo {
       """)
 
       // Ghelli's finite bound contains nested quantification and contravariant occurrences of selected types.
-      type ExpandingBound = (x: { type Type }) => Negate[(y: { type Type <: x.Type }) => Negate[y.Type]]
+      type ExpandingBound = (x: { type Only }) => Negate[(y: { type Only <: x.Only }) => Negate[y.Only]]
 
-      // Full F<: subtype search repeats the query with x1.Type in place of x0.Type, under x1.Type <: x0.Type,
+      // Full F<: subtype search repeats the query with x1.Only in place of x0.Only, under x1.Only <: x0.Only,
       // adding another binding each time. Scala 3.10.0 instead reports a type mismatch for this translation.
       val expandingSubtypingAccepted: false = typeChecks("""
-      def expandingSubtyping(x0: { type Type <: ExpandingBound })(value: x0.Type): (x1: {
-        type Type <: x0.Type
-      }) => Negate[x1.Type] = value
+      def expandingSubtyping(x0: { type Only <: ExpandingBound })(value: x0.Only): (x1: {
+        type Only <: x0.Only
+      }) => Negate[x1.Only] = value
       """)
 
       // Mackay et al., Section 3.4: direct self-reference, beyond DSub's nonrecursive objects.
       // Scala 3.10.0 detects the illegal cyclic upper bound; this is distinct from Ghelli's growing context.
       val cyclicBoundAccepted: false = typeChecks("""
         object cyclic {
-          type Type <: cyclic.Type
+          type Only <: cyclic.Only
         }
       """)
     }
@@ -330,57 +330,57 @@ object TrmDemo {
 
       import scala.compiletime.testing.typeChecks
 
-      type TypeSub[+T] = { type Type <: T }
+      type TypeSub[+T] = { type Only <: T }
 
       // Structural encoding of F<: negation `∀(X <: T). X`.
-      type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Type }
+      type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Only }
 
       // .. equivalent to
       trait Negate2[-T] {
 
         type In >: TypeSub[T] <: TypeSub[Any]
-        def apply(x: In): x.Type
+        def apply(x: In): x.Only
       }
 
       trait Negate3[-T] {
 
         type In >: TypeSub[T] <: TypeSub[Any]
         val x: In
-        type Out = x.Type
+        type Out = x.Only
         def result: Out = ???
       }
 
-      // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
+      // Unlike `(x: { type Only <: T }) => x.Only`, the structural encoding is contravariant in `T` directly.
       def narrow(value: Negate[Any]): Negate[Boolean] = value
 
       // Textbook Ghelli-Pierce bound `θ = ∀(X <: Top). ¬(∀(Y <: X). ¬Y)`.
       type ExpandingBound = DepFn[TypeSub[Any]] {
-        def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Type]] { def apply(y: TypeSub[x.Type]): Negate[y.Type] }]
+        def apply(x: TypeSub[Any]): Negate[DepFn[TypeSub[x.Only]] { def apply(y: TypeSub[x.Only]): Negate[y.Only] }]
       }
 
-      // In full F<: / DSub, checking `x0.Type <: ∀(X1 <: x0.Type). ¬X1` under `x0.Type <: ExpandingBound`
-      // introduces `x1.Type <: x0.Type` and reduces to `x1.Type <: ∀(X2 <: x1.Type). ¬X2`, diverging.
+      // In full F<: / DSub, checking `x0.Only <: ∀(X1 <: x0.Only). ¬X1` under `x0.Only <: ExpandingBound`
+      // introduces `x1.Only <: x0.Only` and reduces to `x1.Only <: ∀(X2 <: x1.Only). ¬X2`, diverging.
       // Scala 3 instead retains the wider LHS parameter `x: TypeSub[Any]` when comparing dependent `apply` methods.
 
       // Uncommenting the definition below triggers "Type mismatch" in Scala 3.10.0:
-      // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Type): DepFn[TypeSub[x0.Type]] {
-      //   def apply(x1: TypeSub[x0.Type]): Negate[x1.Type]
+      // def expandingSubtyping(x0: TypeSub[ExpandingBound])(value: x0.Only): DepFn[TypeSub[x0.Only]] {
+      //   def apply(x1: TypeSub[x0.Only]): Negate[x1.Only]
       // } = value
 
       object _Double {
 
-        // Shifting by one outer `Negate` flips LHS and RHS before comparing `apply`, placing `x: TypeSub[x0.Type]`
-        // on the LHS so Scala 3 retains the narrowed bound `x.Type <: x0.Type` and diverges (`Recursion limit exceeded.`).
+        // Shifting by one outer `Negate` flips LHS and RHS before comparing `apply`, placing `x: TypeSub[x0.Only]`
+        // on the LHS so Scala 3 retains the narrowed bound `x.Only <: x0.Only` and diverges (`Recursion limit exceeded.`).
         type DoubleNegate[+S] = Negate[Negate[S]]
 
         type DivergingBound = Negate[
           DepFn[TypeSub[Nothing]] {
-            def apply(u: TypeSub[Nothing]): DoubleNegate[u.Type]
+            def apply(u: TypeSub[Nothing]): DoubleNegate[u.Only]
           }
         ]
 
         // Uncommenting the definition below triggers "Recursion limit exceeded." in Scala 3.10.0:
-        // def divergeStructural(x0: TypeSub[DivergingBound])(value: x0.Type): DoubleNegate[x0.Type] = value
+        // def divergeStructural(x0: TypeSub[DivergingBound])(value: x0.Only): DoubleNegate[x0.Only] = value
 
         // Direct System F<: formulation using polymorphic function types `[X <: T] => Unit => X`.
         type PolyNegate[-T] = [X <: T] => Unit => X
@@ -423,11 +423,11 @@ object TrmDemo {
     def applyOrBoth(f: fnOr)(a: aAnd): b1 | b2 = f(a)
 
     // The common call signatures retain the dependent result through Function1 erasure.
-    def applyDepAnd(f: depAnd)(a: mAnd): a.Type & b2 =
-      f.asInstanceOf[(x: mAnd) => x.Type & b2](a)
+    def applyDepAnd(f: depAnd)(a: mAnd): a.Only & b2 =
+      f.asInstanceOf[(x: mAnd) => x.Only & b2](a)
 
-    def applyDepOr(f: depOr)(a: mAnd): a.Type | b2 =
-      f.asInstanceOf[(x: mAnd) => x.Type | b2](a)
+    def applyDepOr(f: depOr)(a: mAnd): a.Only | b2 =
+      f.asInstanceOf[(x: mAnd) => x.Only | b2](a)
 
     val bottomMeet: (Nothing & m1) => Nothing & m1 = x => x
 
@@ -449,28 +449,28 @@ object TrmDemo {
     def strictBottom(f: TypDemo.idFn)(make: Boolean => Nothing): Nothing =
       f(make(vFalse)).asInstanceOf[Nothing]
 
-    def pureReference(f: depCov)(a: m1): a.Type = f(a)
+    def pureReference(f: depCov)(a: m1): a.Only = f(a)
 
-    def selectAnd(x: mAnd)(value: aOr): b1 & b2 = ((selected: x.Type) => selected)(value)
+    def selectAnd(x: mAnd)(value: aOr): b1 & b2 = ((selected: x.Only) => selected)(value)
 
-    def selectOr(x: mOr)(value: aAnd): b1 | b2 = ((selected: x.Type) => selected)(value)
+    def selectOr(x: mOr)(value: aAnd): b1 | b2 = ((selected: x.Only) => selected)(value)
 
-    def composeAnd(x: mAnd)(y: { type Type <: x.Type })(value: y.Type): b1 & b2 = value
+    def composeAnd(x: mAnd)(y: { type Only <: x.Only })(value: y.Only): b1 & b2 = value
 
-    def composeOr(x: mOr)(y: { type Type <: x.Type })(value: y.Type): b1 | b2 = value
+    def composeOr(x: mOr)(y: { type Only <: x.Only })(value: y.Only): b1 | b2 = value
 
     // Inconsistent member bounds define well-formed, uninhabited types.
     val badParam: badMember => badMember = x => x
 
-    val badTypeDef: { type Type = badMember } = new { type Type = badMember }
+    val badTypeDef: { type Only = badMember } = new { type Only = badMember }
 
     val badUnionParam: (badMember | Boolean) => badMember | Boolean = x => x
 
     val conflictingCall: conflictingFns => Boolean => badMember = f => a => f(a)
 
-    val bottomBadBounds: Nothing => { type Type = badMember } = _ => badTypeDef
+    val bottomBadBounds: Nothing => { type Only = badMember } = _ => badTypeDef
 
-    val meetBadBounds: mAnd => { type Type = badMember } = _ => badTypeDef
+    val meetBadBounds: mAnd => { type Only = badMember } = _ => badTypeDef
 
     // The independent branch still applies when the dependent branch does not match.
     def badMemberNarrowing(x: nestedBoolType)(f: dependentOverload): Boolean =

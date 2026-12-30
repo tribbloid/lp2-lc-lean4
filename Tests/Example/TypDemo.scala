@@ -16,27 +16,27 @@ object TypDemo {
 
   object InDSub {
 
-    type boolType = { type Type = Boolean }
+    type boolType = { type Only = Boolean }
 
-    type fnType = { type Type = idFn }
+    type fnType = { type Only = idFn }
 
-    type boundedMember = { type Type >: Nothing <: Boolean }
+    type boundedMember = { type Only >: Nothing <: Boolean }
 
-    type lowerBoundedMember = { type Type >: Boolean }
+    type lowerBoundedMember = { type Only >: Boolean }
 
-    type abstractMember = { type Type }
+    type abstractMember = { type Only }
 
-    type dependentId = (x: abstractMember) => x.Type => x.Type
+    type dependentId = (x: abstractMember) => x.Only => x.Only
 
-    type dependentType = (x: abstractMember) => { type Type = x.Type }
+    type dependentType = (x: abstractMember) => { type Only = x.Only }
 
-    type capturedId = (x: abstractMember) => abstractMember => x.Type => x.Type
+    type capturedId = (x: abstractMember) => abstractMember => x.Only => x.Only
 
-    type boundedDependentId = (x: boundedMember) => x.Type => Boolean
+    type boundedDependentId = (x: boundedMember) => x.Only => Boolean
 
-    type selectedBool = TrmDemo.InDSub.boolType.Type
+    type selectedBool = TrmDemo.InDSub.boolType.Only
 
-    type selectedFn = TrmDemo.InDSub.fnType.Type
+    type selectedFn = TrmDemo.InDSub.fnType.Only
   }
 
   object InSysDDiamond {
@@ -48,14 +48,14 @@ object TypDemo {
 
     // A common carrier keeps the shared bounds available on a union-valued path.
     trait HasType {
-      type Type >: aAnd <: b1 | b2
+      type Only >: aAnd <: b1 | b2
     }
 
-    type m1 = HasType { type Type >: Boolean <: b1 }
-    type m2 = HasType { type Type >: idFn <: b2 }
+    type m1 = HasType { type Only >: Boolean <: b1 }
+    type m2 = HasType { type Only >: idFn <: b2 }
     type mAnd = m1 & m2
     type mOr = m1 | m2
-    type mergedAnd = HasType { type Type >: aOr <: b1 & b2 }
+    type mergedAnd = HasType { type Only >: aOr <: b1 & b2 }
     type mergedOr = HasType
 
     type f1 = Boolean => b1
@@ -65,20 +65,20 @@ object TypDemo {
     type wideMeetResult = aOr => b1 & b2
     type wideJoinResult = aOr => b1 | b2
 
-    type depCov = (x: m1) => x.Type
+    type depCov = (x: m1) => x.Only
     type memberFns = (m1 => b1) & (m2 => b2)
     type depAnd = depCov & (m2 => b2)
     type depOr = depCov | (m2 => b2)
-    type depWide = (x: mOr) => x.Type
+    type depWide = (x: mOr) => x.Only
 
-    type depContra = (x: m1) => x.Type => Boolean
-    type depInv = (x: m1) => HasType { type Type = x.Type }
-    type depContraInv = (x: m1) => ({ type Type = x.Type }) => Boolean
+    type depContra = (x: m1) => x.Only => Boolean
+    type depInv = (x: m1) => HasType { type Only = x.Only }
+    type depContraInv = (x: m1) => ({ type Only = x.Only }) => Boolean
     type depSelf = InDSub.dependentId
 
     type badMember = InDSub.boolType & InDSub.fnType
     type conflictingFns = (Boolean => InDSub.boolType) & (Boolean => InDSub.fnType)
-    type nestedBoolType = InDSub.boolType & { type Type = InDSub.boolType }
-    type dependentOverload = (Any => Boolean) & ((a: InDSub.boolType) => a.Type)
+    type nestedBoolType = InDSub.boolType & { type Only = InDSub.boolType }
+    type dependentOverload = (Any => Boolean) & ((a: InDSub.boolType) => a.Only)
   }
 }

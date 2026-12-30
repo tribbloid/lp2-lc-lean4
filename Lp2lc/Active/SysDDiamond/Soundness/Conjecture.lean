@@ -70,7 +70,7 @@ inductive Typ.isSubtype : {serial : Nat} → (ctx : CompilerCtx) → (source tar
   /-- `p.type <: S` widens a singleton to any type of its pure expression. -/
   | singleton {path : Pure serial} (pathTyped : path.isTyped ⟨serial, typ, ctx⟩ uses) :
       Typ.isSubtype ctx (.TSingleton path) typ uses
-  /-- `def transport(x: { type Type })(y: x.type)(a: x.Type): y.Type = a`.
+  /-- `def transport(x: { type Only })(y: x.type)(a: x.Only): y.Only = a`.
   Swap the two aliases for the reverse direction. Both select the same typed member. -/
   | selectionAlias {first second path : Pure serial}
       (memberTyped : path.isTyped ⟨serial, .TOnlyMember lower upper, ctx⟩ uses₁)
@@ -80,7 +80,7 @@ inductive Typ.isSubtype : {serial : Nat} → (ctx : CompilerCtx) → (source tar
 
 /-- Declarative pure-expression typing judgment: `path.isTyped typ declarations` reads a stable expression’s
 type directly from its declaration and reports the annotations to compile.
-`def keep(p: { type Type })(x: p.Type): p.Type = x`[^dot-iris]
+`def keep(p: { type Only })(x: p.Only): p.Only = x`[^dot-iris]
 
 [^dot-iris]: Corresponds to `path_typed` (`Γ t⊢ₚ p : T , i`) in `Blaisorblade/dot-iris` v1.0
 (`theories/Dot/typing/subtyping.v`). -/

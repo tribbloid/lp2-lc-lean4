@@ -12,17 +12,17 @@ object Counterexample {
   import scala.compiletime.testing.typeChecks
 
   trait HasType {
-    type Type
+    type Only
   }
 
-  type Lower = HasType { type Type = Boolean }
-  type Upper = HasType { type Type = String }
-  trait Bad extends HasType { type Type >: Lower <: Upper }
+  type Lower = HasType { type Only = Boolean }
+  type Upper = HasType { type Only = String }
+  trait Bad extends HasType { type Only >: Lower <: Upper }
 
   trait Case0 extends Bad {
 
-    summon[Lower <:< Type]
-    summon[Type <:< Upper]
+    summon[Lower <:< Only]
+    summon[Only <:< Upper]
     val lowerToUpper: false = typeChecks("summon[Lower <:< Upper]")
     // summon[Lower <:< Upper] // most simple non-transitivity.
   }
@@ -32,7 +32,7 @@ object Counterexample {
     val bad: Bad = ???
 
     type DepA = DepFn[Upper] { def apply(y: Upper): Unit }
-    type DepB = DepFn[bad.Type] { def apply(y: bad.Type): Unit }
+    type DepB = DepFn[bad.Only] { def apply(y: bad.Only): Unit }
     type DepC = DepFn[Lower] { def apply(y: Lower): Unit }
 
     summon[DepA <:< DepB]
@@ -44,7 +44,7 @@ object Counterexample {
   object Case2 {
 
     type DepA = DepFn[Bad] { def apply(x: Bad): DepFn[Upper] { def apply(y: Upper): Unit } }
-    type DepB = DepFn[Bad] { def apply(x: Bad): DepFn[x.Type] { def apply(y: x.Type): Unit } }
+    type DepB = DepFn[Bad] { def apply(x: Bad): DepFn[x.Only] { def apply(y: x.Only): Unit } }
     type DepC = DepFn[Bad] { def apply(x: Bad): DepFn[Lower] { def apply(y: Lower): Unit } }
 
     summon[DepA <:< DepB]

@@ -7,7 +7,7 @@ It extends `DSub` (`DSubSup` / `D<:>`) with intersection (`TAnd`) and union (`TO
 turning the `TTop`/`TBot`-bounded subtyping order into a bounded lattice while keeping a single
 unnamed type member. It also includes the guarded type `TLater` and term `skip` from gDOT.
 As in `DSub` and `GDOT`, `Parameters` supplies bytecode and lexical references, and `TLit`
-generalizes primitive literals. As in `DSub`, `onlyTypeDef` directly encodes `{ Type = T }`
+generalizes primitive literals. As in `DSub`, `onlyTypeDef` directly encodes `new { type Only = T }`
 (`trm_mem` in `Ddia.v`), rather than using `dot-iris`/gDOT semantic stamps.
 
 Rules (for `SysDDiamond` type inference and subtyping):
@@ -22,12 +22,12 @@ Rules (for `SysDDiamond` type inference and subtyping):
   the union of their instantiated outputs.
 - **No syntactic normal form required from term type inference:** Term type inference (e.g.
   `AST.infer` once added, following `DSub`) need not canonicalize lattice or alias syntax (e.g.
-  `A & B` vs `B & A`, `T & T` vs `T`, `x.Type` vs an alias); such ASTs are equated downstream by an
+  `A & B` vs `B & A`, `T & T` vs `T`, `x.Only` vs an alias); such ASTs are equated downstream by an
   egglog-style implication/equivalence solver.
 - **Uninhabited cross-branch bad bounds in `TAnd`:** A `TAnd` of two member types,
-  `{ type Type >: L1 <: U1 } & { type Type >: L2 <: U2 }`, implies the tightened member type
-  `{ type Type >: (L1 | L2) <: (U1 & U2) }`. For aliases, the intersection
-  `{ type Type = S } & { type Type = T }` implies `{ type Type >: (S | T) <: (S & T) }`.
+  `{ type Only >: L1 <: U1 } & { type Only >: L2 <: U2 }`, implies the tightened member type
+  `{ type Only >: (L1 | L2) <: (U1 & U2) }`. For aliases, the intersection
+  `{ type Only = S } & { type Only = T }` implies `{ type Only >: (S | T) <: (S & T) }`.
   In DOT (`Ddia.v`) and Scala 3.10.1, types with inconsistent member bounds are well-formed and
   uninhabited: no concrete `onlyTypeDef` or other value can subtype such a type, so a call to a
   function requiring it rejects a concrete argument. Annotation resolution and application merging
@@ -36,12 +36,12 @@ Rules (for `SysDDiamond` type inference and subtyping):
 - **Dependent-application avoidance on impure arguments:** When `apply f a` passes a computed/impure
   argument `a` to a dependent `TFn` `(x: S) => T(x)`, eliminate `x` from `T(x)` using the inferred
   most specific type/bounds of `a` according to variance (matching Scala 3 avoidance): replace
-  `x.Type` with its inferred upper bound `U` in covariant positions (e.g. `TFn` output,
+  `x.Only` with its inferred upper bound `U` in covariant positions (e.g. `TFn` output,
   `TOnlyMember` upper bound, `TAnd`/`TOr` operands) and with its inferred lower bound `L` in
   contravariant positions (e.g. `TFn` input, `TOnlyMember` lower bound). For example, given
-  `a: { type Type >: L <: U }`, `x.Type` widens to `U`, `x.Type => R` widens to `L => R`, and
-  `{ type Type = x.Type }` widens to `{ type Type >: L <: U }`; if contravariant avoidance inverts
-  a nested `TOnlyMember` to `{ type Type >: U <: L }` with `U </: L`, collapse that contravariant
+  `a: { type Only >: L <: U }`, `x.Only` widens to `U`, `x.Only => R` widens to `L => R`, and
+  `{ type Only = x.Only }` widens to `{ type Only >: L <: U }`; if contravariant avoidance inverts
+  a nested `TOnlyMember` to `{ type Only >: U <: L }` with `U </: L`, collapse that contravariant
   type to `TBot` (`Nothing`).
 - **Undecidability accepted; target relative completeness over checking:** Both type checking and
   type inference are undecidable in System D_<>, DOT, and Scala (subtyping is already undecidable
@@ -85,17 +85,17 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 | lit {P} (repr : P.B) : AST P .val
 
 | TFn {P} (tIn : AST P .typ) (tOut : Binded P .typ) : AST P .typ
-/-- `def keep(x: { type Type }): x.Type => x.Type = y => y` -/
+/-- `def keep(x: { type Only }): x.Only => x.Only = y => y` -/
 | fn {P} (tIn : AST P .typ) (tOut : Binded P .typ) (body : Binded P .trm) : AST P .val
 | fnPrimitive {P} (tOut : Binded P .typ) (op : (repr : P.B) → AST P .val) : AST P .val
 
-/-- `{ type Type >: L <: U }` -/
+/-- `{ type Only >: L <: U }` -/
 | TOnlyMember {P} (lower upper : AST P .typ) : AST P .typ
-/-- `value.Type`, selecting the sole type member of a stable pure expression. -/
+/-- `value.Only`, selecting the sole type member of a stable pure expression. -/
 | TOnlySelection {P} (pure : AST P .pure) : AST P .typ
 /-- `p.type`, the singleton of the value denoted by a pure expression. -/
 | TSingleton {P} (pure : AST P .pure) : AST P .typ
-/-- `new { type Type = T }` -/
+/-- `new { type Only = T }` -/
 | onlyTypeDef {P} (typ : AST P .typ) : AST P .val
 
 | val {P} (this : AST P .val) : AST P .pure
@@ -103,7 +103,7 @@ inductive AST : (P : Parameters) → (l : Label) → UAST where
 /-- `x`, a lexical reference; pure expressions may occur in type selections. -/
 | ref {P} {P' : Parameters} (carrier : P'.Ref) (under : P'.Under P) : AST P .pure
 
-/- See `Typ.isSubtype.selectionUpper` and `Trm.isTyped.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Type`. -/
+/- See `Typ.isSubtype.selectionUpper` and `Trm.isTyped.skip` in `Soundness/Conjecture.lean` for the rules governing `x.Only`. -/
 | TLater {P} (typ : AST P .typ) : AST P .typ -- ▷ T
 | skip {P} (term : AST P .trm) : AST P .trm
 

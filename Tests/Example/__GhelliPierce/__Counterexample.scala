@@ -12,7 +12,7 @@ object __GhelliPierceCounterexample {
     // `In` should be `Max[Sub[?]]`, but Scala doesn't have it.
     type Negate1[-T] = DepFn[Sub[T]] { def apply(x: Sub[T]): x.Peer }
 
-    // // Unlike `(x: { type Type <: T }) => x.Type`, the structural encoding is contravariant in `T` directly.
+    // // Unlike `(x: { type Only <: T }) => x.Only`, the structural encoding is contravariant in `T` directly.
     summon[Negate1[Any] <:< Negate1[Boolean]]
     def narrow(value: Negate1[Any]): Negate1[Boolean] = value
 

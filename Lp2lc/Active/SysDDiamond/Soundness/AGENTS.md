@@ -10,9 +10,9 @@ also holds at smaller steps.
 
 - In Scala examples and semantic arguments, trace each `.ref` to a function parameter or, where supported, a recursive
       self binder. A local `val` introduces no new binder. Follow the value or selection it names.
-      For `val x: { type Type = Any } = new { type Type = Any }`, encode `x.Type` as
-      `.TOnlySelection (.val (.onlyTypeDef .TTop))`. In `def keep(x: { type Type }): x.Type => x.Type = y => y`,
-      `x` is a parameter. When comparing closures, distinguish the open type `x.Type` from its interpretation at a call.
+      For `val x: { type Only = Any } = new { type Only = Any }`, encode `x.Only` as
+      `.TOnlySelection (.val (.onlyTypeDef .TTop))`. In `def keep(x: { type Only }): x.Only => x.Only = y => y`,
+      `x` is a parameter. When comparing closures, distinguish the open type `x.Only` from its interpretation at a call.
 - Use full words in all declaration and inductive constructor names coined here (no abbreviations such as `Sem`, `Sub`,
       `Val`, `Ctx`, `Eval`, `Var`, `Lit`, `Fn`, `Sel`, `Compat`); external abbreviations defined outside this directory
       (such as `Trm`, `Typ`, `Val`, `ExeVal`, `ExeTyp`, `ExeBindings`, `CompilerTyp`, `CompilerCtx`, `RecOpt`, `SiProp`)

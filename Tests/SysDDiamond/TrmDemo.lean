@@ -26,12 +26,12 @@ private def outerRef (x : IndexEncoding.SerialProxy serial) : Lp2lc.Active.SysDD
 private def identityFn (typ : {innerSerial : Nat} → Typ innerSerial) : Trm serial :=
   lambda typ typ (λ x => .pure (.ref x .same))
 
-/-- The innermost parameter's `x.Type` in a serial result annotation. -/
+/-- The innermost parameter's `x.Only` in a serial result annotation. -/
 private def selected : Typ (serial + 1) := .TOnlySelection (.ref (IndexEncoding.SerialProxy.only) .same)
 
 end
 
-/-- With `x` in slot one and a second parameter in scope, `(y: x.Type) => y` still refers to `x`. -/
+/-- With `x` in slot one and a second parameter in scope, `(y: x.Only) => y` still refers to `x`. -/
 private def capturedIdentity : Typ 2 × Trm 2 :=
   let input : Typ 2 := .TOnlySelection (outerRef .only)
   let output : Typ 3 := .TOnlySelection

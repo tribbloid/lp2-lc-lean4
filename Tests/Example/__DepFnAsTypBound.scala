@@ -82,10 +82,10 @@ object __DepFnAsTypBound {
   }
 
   private object Example2 {
-    type TypeSub[+T] = { type Type <: T }
+    type TypeSub[+T] = { type Only <: T }
 
     // Structural encoding of F<: negation `∀(X <: T). X`.
-    type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Type }
+    type Negate[-T] = DepFn[TypeSub[T]] { def apply(x: TypeSub[T]): x.Only }
 
     type Largest = DepFn[TypeSub[Nothing]] { def apply(x: TypeSub[Nothing]): Any }
     type Smallest = DepFn[Any] { def apply(x: Any): Nothing }
@@ -108,7 +108,7 @@ object __DepFnAsTypBound {
         // opaque type _In = TypeSub[T]
         type In >: TypeSub[T]
 
-        def applied(x: TypeSub[T]): Applied[x.Type]
+        def applied(x: TypeSub[T]): Applied[x.Only]
       }
 
       type Largest = {
