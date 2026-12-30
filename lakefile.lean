@@ -20,4 +20,4 @@ require aesop from git
   "https://github.com/leanprover-community/aesop" @ "v4.37.0"
 
 require iris from git
-  "https://github.com/leanprover-community/iris-lean.git" @ "v4.37.0" / "Iris"
+  "https://github.com/leanprover-community/iris-lean.git" @ "v4.37.1" / "Iris"
