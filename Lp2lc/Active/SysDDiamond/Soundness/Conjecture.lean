@@ -22,80 +22,6 @@ namespace Lp2lc.Active.SysDDiamond
 
 mutual
 
-/-- A path exposes a member after `depth` selections. Resolve references in their declaration scope. -/
-inductive Pure.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (path : Pure serial) → (depth : Nat) → Prop where
-  | variable {path : Pure serial} {entry : CompilerTyp} (found : path.lookup ctx = some entry)
-      (member : entry.value.exposesMember entry.captured depth) : path.exposesMember ctx depth
-  | definition : Pure.exposesMember ctx (.val (.onlyTypeDef typ)) 0
-  | selected {typ : Typ serial} (member : typ.exposesMember ctx depth) :
-      Pure.exposesMember ctx (.val (.onlyTypeDef typ)) (depth + 1)
-
-/-- Follow member declarations and singleton aliases for formation only. A union must expose
-the member in both alternatives. No bound ordering or subtyping derivation is required. -/
-inductive Typ.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) → (depth : Nat) → Prop where
-  | bottom : Typ.exposesMember ctx .TBot depth
-  | member : Typ.exposesMember ctx (.TOnlyMember lower upper) 0
-  | upper {upper : Typ serial} (member : upper.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TOnlyMember lower upper) (depth + 1)
-  | singleton {path : Pure serial} (member : path.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TSingleton path) depth
-  | selection {path : Pure serial} (member : path.exposesMember ctx (depth + 1)) :
-      Typ.exposesMember ctx (.TOnlySelection path) depth
-  | andLeft {left : Typ serial} (member : left.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TAnd left right) depth
-  | andRight {right : Typ serial} (member : right.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TAnd left right) depth
-  | or {left right : Typ serial} (first : left.exposesMember ctx depth) (second : right.exposesMember ctx depth) :
-      Typ.exposesMember ctx (.TOr left right) depth
-
-end
-
-mutual
-
-/-- Standalone annotation formation. Open each output under its declared input. The last index
-reports bodies nested in paths, paired with their expected types for later compilation. -/
-inductive Typ.isWellFormed :
-    {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) →
-    (bodies : List (Σ expected : CompilerTyp, Trm expected.serial)) → Prop where
-  | top : Typ.isWellFormed ctx .TTop []
-  | bottom : Typ.isWellFormed ctx .TBot []
-  | literal : Typ.isWellFormed ctx .TLit []
-  | and {left right : Typ serial} (first : left.isWellFormed ctx checks₁) (second : right.isWellFormed ctx checks₂) :
-      Typ.isWellFormed ctx (.TAnd left right) (checks₁ ++ checks₂)
-  | or {left right : Typ serial} (first : left.isWellFormed ctx checks₁) (second : right.isWellFormed ctx checks₂) :
-      Typ.isWellFormed ctx (.TOr left right) (checks₁ ++ checks₂)
-  | member {lower upper : Typ serial}
-      (first : lower.isWellFormed ctx checks₁) (second : upper.isWellFormed ctx checks₂) :
-      Typ.isWellFormed ctx (.TOnlyMember lower upper) (checks₁ ++ checks₂)
-  | function {input : Typ serial} (domain : input.isWellFormed ctx checks₁)
-      (codomain : Typ.isWellFormed (ctx.extend input) (output.apply .only) checks₂) :
-      Typ.isWellFormed ctx (.TFn input output) (checks₁ ++ checks₂)
-  | singleton {path : Pure serial} (formed : path.isWellFormed ctx bodies) :
-      Typ.isWellFormed ctx (.TSingleton path) bodies
-  | selection {path : Pure serial} (formed : path.isWellFormed ctx bodies) (member : path.exposesMember ctx 0) :
-      Typ.isWellFormed ctx (.TOnlySelection path) bodies
-  | later {typ : Typ serial} (formed : typ.isWellFormed ctx bodies) : Typ.isWellFormed ctx (.TLater typ) bodies
-
-/-- Check explicit annotations before any widening, including those on literals embedded in types.
-A function contributes its own body and any bodies nested in its signature. -/
-inductive Pure.isWellFormed :
-    {serial : Nat} → (ctx : CompilerCtx) → (path : Pure serial) →
-    (bodies : List (Σ expected : CompilerTyp, Trm expected.serial)) → Prop where
-  | variable {path : Pure serial} (bound : (path.lookup ctx).isSome) : path.isWellFormed ctx []
-  | literal (repr : String) : Pure.isWellFormed ctx (.val (.lit repr)) []
-  | function {input : Typ serial} (formed : Typ.isWellFormed ctx (.TFn input output) nested) :
-      Pure.isWellFormed ctx (.val (.fn input output body))
-        (⟨⟨serial + 1, output.apply .only, ctx.extend input⟩, body.apply .only⟩ :: nested)
-  | primitiveFunction {output : Binded serial .typ} (formed : Typ.isWellFormed ctx (.TFn .TLit output) nested)
-      (sound : output.isSatisfiedByPrimitive ctx op) :
-      Pure.isWellFormed ctx (.val (.fnPrimitive output op)) nested
-  | onlyTypeDefinition {typ : Typ serial} (formed : typ.isWellFormed ctx nested) :
-      Pure.isWellFormed ctx (.val (.onlyTypeDef typ)) nested
-
-end
-
-mutual
-
 -- LATER: to avoid boilerplate, it's easier to use explicit namespace block to contain inductive type and constructors
 
 /-- Declarative subtyping judgment: `source.isSubtype ctx target declarations` compares the types
@@ -177,6 +103,80 @@ inductive Pure.isTyped : {serial : Nat} → (path : Pure serial) → (typ : Comp
       path.isTyped ⟨serial, .TSingleton path, typ.captured⟩ uses
   | subsumption {path : Pure serial} (base : path.isTyped ⟨serial, source, ctx⟩ uses₁)
       (subtype : source.isSubtype ctx target uses₂) : path.isTyped ⟨serial, target, ctx⟩ (uses₁ ++ uses₂)
+
+end
+
+mutual
+
+/-- A path exposes a member after `depth` selections. Resolve references in their declaration scope. -/
+inductive Pure.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (path : Pure serial) → (depth : Nat) → Prop where
+  | variable {path : Pure serial} {entry : CompilerTyp} (found : path.lookup ctx = some entry)
+      (member : entry.value.exposesMember entry.captured depth) : path.exposesMember ctx depth
+  | definition : Pure.exposesMember ctx (.val (.onlyTypeDef typ)) 0
+  | selected {typ : Typ serial} (member : typ.exposesMember ctx depth) :
+      Pure.exposesMember ctx (.val (.onlyTypeDef typ)) (depth + 1)
+
+/-- Follow member declarations and singleton aliases for formation only. A union must expose
+the member in both alternatives. No bound ordering or subtyping derivation is required. -/
+inductive Typ.exposesMember : {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) → (depth : Nat) → Prop where
+  | bottom : Typ.exposesMember ctx .TBot depth
+  | member : Typ.exposesMember ctx (.TOnlyMember lower upper) 0
+  | upper {upper : Typ serial} (member : upper.exposesMember ctx depth) :
+      Typ.exposesMember ctx (.TOnlyMember lower upper) (depth + 1)
+  | singleton {path : Pure serial} (member : path.exposesMember ctx depth) :
+      Typ.exposesMember ctx (.TSingleton path) depth
+  | selection {path : Pure serial} (member : path.exposesMember ctx (depth + 1)) :
+      Typ.exposesMember ctx (.TOnlySelection path) depth
+  | andLeft {left : Typ serial} (member : left.exposesMember ctx depth) :
+      Typ.exposesMember ctx (.TAnd left right) depth
+  | andRight {right : Typ serial} (member : right.exposesMember ctx depth) :
+      Typ.exposesMember ctx (.TAnd left right) depth
+  | or {left right : Typ serial} (first : left.exposesMember ctx depth) (second : right.exposesMember ctx depth) :
+      Typ.exposesMember ctx (.TOr left right) depth
+
+end
+
+mutual
+
+/-- Standalone annotation formation. Open each output under its declared input. The last index
+reports bodies nested in paths, paired with their expected types for later compilation. -/
+inductive Typ.isWellFormed :
+    {serial : Nat} → (ctx : CompilerCtx) → (typ : Typ serial) →
+    (bodies : List (Σ expected : CompilerTyp, Trm expected.serial)) → Prop where
+  | top : Typ.isWellFormed ctx .TTop []
+  | bottom : Typ.isWellFormed ctx .TBot []
+  | literal : Typ.isWellFormed ctx .TLit []
+  | and {left right : Typ serial} (first : left.isWellFormed ctx checks₁) (second : right.isWellFormed ctx checks₂) :
+      Typ.isWellFormed ctx (.TAnd left right) (checks₁ ++ checks₂)
+  | or {left right : Typ serial} (first : left.isWellFormed ctx checks₁) (second : right.isWellFormed ctx checks₂) :
+      Typ.isWellFormed ctx (.TOr left right) (checks₁ ++ checks₂)
+  | member {lower upper : Typ serial}
+      (first : lower.isWellFormed ctx checks₁) (second : upper.isWellFormed ctx checks₂) :
+      Typ.isWellFormed ctx (.TOnlyMember lower upper) (checks₁ ++ checks₂)
+  | function {input : Typ serial} (domain : input.isWellFormed ctx checks₁)
+      (codomain : Typ.isWellFormed (ctx.extend input) (output.apply .only) checks₂) :
+      Typ.isWellFormed ctx (.TFn input output) (checks₁ ++ checks₂)
+  | singleton {path : Pure serial} (formed : path.isWellFormed ctx bodies) :
+      Typ.isWellFormed ctx (.TSingleton path) bodies
+  | selection {path : Pure serial} (formed : path.isWellFormed ctx bodies) (member : path.exposesMember ctx 0) :
+      Typ.isWellFormed ctx (.TOnlySelection path) bodies
+  | later {typ : Typ serial} (formed : typ.isWellFormed ctx bodies) : Typ.isWellFormed ctx (.TLater typ) bodies
+
+/-- Check explicit annotations before any widening, including those on literals embedded in types.
+A function contributes its own body and any bodies nested in its signature. -/
+inductive Pure.isWellFormed :
+    {serial : Nat} → (ctx : CompilerCtx) → (path : Pure serial) →
+    (bodies : List (Σ expected : CompilerTyp, Trm expected.serial)) → Prop where
+  | variable {path : Pure serial} (bound : (path.lookup ctx).isSome) : path.isWellFormed ctx []
+  | literal (repr : String) : Pure.isWellFormed ctx (.val (.lit repr)) []
+  | function {input : Typ serial} (formed : Typ.isWellFormed ctx (.TFn input output) nested) :
+      Pure.isWellFormed ctx (.val (.fn input output body))
+        (⟨⟨serial + 1, output.apply .only, ctx.extend input⟩, body.apply .only⟩ :: nested)
+  | primitiveFunction {output : Binded serial .typ} (formed : Typ.isWellFormed ctx (.TFn .TLit output) nested)
+      (sound : output.isSatisfiedByPrimitive ctx op) :
+      Pure.isWellFormed ctx (.val (.fnPrimitive output op)) nested
+  | onlyTypeDefinition {typ : Typ serial} (formed : typ.isWellFormed ctx nested) :
+      Pure.isWellFormed ctx (.val (.onlyTypeDef typ)) nested
 
 end
 
