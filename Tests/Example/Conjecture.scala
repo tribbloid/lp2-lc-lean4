@@ -2,6 +2,8 @@ package Example
 
 object Conjecture {
 
+  import scala.compiletime.testing.typeChecks
+
   import Preamble.DepFn
 
   type Member[-S, +U] = { type Type >: S <: U }
@@ -57,7 +59,7 @@ object Conjecture {
       summon[(DepFn[S] { def apply(p: S): p.type }) <:< (DepFn[T] { def apply(p: T): R })]
 
     /* Scala retains the wider source parameter in structural subtyping rather than narrowing it to T. */
-    private val narrowedFunctionSubtyping: false = scala.compiletime.testing.typeChecks(
+    private val narrowedFunctionSubtyping: false = typeChecks(
       "def narrow[S, T <: S] = summon[(DepFn[S] { def apply(p: S): p.type }) <:< (DepFn[T] { def apply(p: T): T })]"
     )
 
@@ -73,7 +75,7 @@ object Conjecture {
     /* x and y select the same type because both alias p. Sharing a scope and bounds alone is insufficient. */
     def selectionAlias[S, U](p: Member[S, U])(x: p.type, y: p.type) = summon[x.Type =:= y.Type]
 
-    private val unrelatedSelections: false = scala.compiletime.testing.typeChecks(
+    private val unrelatedSelections: false = typeChecks(
       "def transport(x: { type Type })(y: { type Type })(a: x.Type): y.Type = a"
     )
   }
@@ -86,11 +88,18 @@ object Conjecture {
     /* The payload b has the chosen literal type TLit */
     def literal[TLit](b: TLit): TLit = b
 
-    /* A function literal checks its body and introduces its declared dependent signature */
+    /* Scala checks the body when the literal declares its dependent result. */
     def function[L, U]: DepFn[Member[L, U]] { def apply(p: Member[L, U]): p.Type => U } =
       new DepFn[Member[L, U]] {
         def apply(p: Member[L, U]): p.Type => U = x => x
       }
+
+    private val identity: (x: Boolean) => x.type = x => x
+    private val wrongBody: false = typeChecks("val bad: (x: Boolean) => x.type = x => true")
+
+    /* An unused parameter still needs a valid type. Only the lowercase singleton is available here. */
+    private def ignore(f: (x: Boolean) => x.type): Boolean = true
+    private val missingMember: false = typeChecks("def ignore(f: (x: Boolean) => x.Type): Boolean = true")
 
     /* The primitive must produce its declared result for every literal input */
     def primitiveFunction[TLit](op: (p: TLit) => p.type): DepFn[TLit] { def apply(p: TLit): p.type } =
@@ -106,6 +115,21 @@ object Conjecture {
 
     /* Widen a stable path from S to T */
     def subsumption[S, T >: S](p: S): T = p
+  }
+
+  object Typing {
+
+    /* Lift a typed stable expression to a term of the same type */
+    def pure[T](p: T): T = p
+
+    /* Apply the callee e of type F to a and return the call result R */
+    def apply[A, R, F <: Callable[A, R]](e: F, a: A): R = e(a)
+
+    /* Evaluate the delayed expression e to obtain a value of type T */
+    def skip[T](e: => T): T = e
+
+    /* Widen the result of an expression from S to T */
+    def subsumption[S, T >: S](e: => S): T = e
   }
 
   object Call {
@@ -136,20 +160,5 @@ object Conjecture {
     /* Both alternatives must accept the argument, and either result type is possible */
     def or[A, S, T, F <: Callable[A, S], G <: Callable[A, T]](f: F | G, a: A): S | T =
       (f: Callable[A, S | T])(a)
-  }
-
-  object Typing {
-
-    /* Lift a typed stable expression to a term of the same type */
-    def pure[T](p: T): T = p
-
-    /* Apply the callee e of type F to a and return the call result R */
-    def apply[A, R, F <: Callable[A, R]](e: F, a: A): R = e(a)
-
-    /* Evaluate the delayed expression e to obtain a value of type T */
-    def skip[T](e: => T): T = e
-
-    /* Widen the result of an expression from S to T */
-    def subsumption[S, T >: S](e: => S): T = e
   }
 }
