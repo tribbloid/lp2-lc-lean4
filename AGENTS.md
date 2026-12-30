@@ -149,6 +149,18 @@ Lean rules in this section do not apply to [Docs](Docs/AGENTS.md), which holds p
     - `show` (use simple type annotation)
     - `suffices` (use `have`)
 
+### Conjecture Design
+
+**Always prefer the simplest conjecture that preserves the intended semantics.** When designing or revising a
+conjecture, simplify its statement and supporting definitions before starting proof work.
+
+- Compare formulations on the same cases, including those that must fail. If removing a premise or index breaks
+      the current encoding, check whether another representation preserves the distinction without it.
+- Prefer judgments that resolve each obligation locally using existing abstractions and information already in scope.
+      Justify each additional premise, index, helper, or mutual dependency by the behavior it preserves.
+- Treat growth in a definition or its dependent proofs as a reason to reconsider the design. Shorter code alone
+      does not justify weakening the conjecture.
+
 ### Task-specific Guardrails
 
 When working on an issue that contains multiple subtasks:
