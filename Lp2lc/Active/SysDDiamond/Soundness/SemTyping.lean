@@ -25,14 +25,17 @@ def ExeBindings.canInhabit (ctx : CompilerCtx) (serial : Nat) (env : ExeBindings
         env key = some val ∧ val.canInhabit ⟨_, entry.value, env⟩ step
   | _, _ => False
 
+/-- Resolve a reference in its lexical scope. A literal occupies no parameter slot. -/
+def Pure.lookup {serial} (path : Pure serial) (ctx : CompilerCtx) : Option CompilerTyp :=
+  match path with
+  | .ref _ under => ctx under.sourceIndex.down
+  | .val _ => none
+
 /-- Looks up a lexical variable reference `path` in `typ.captured` and weakens its stored annotation to `typ.value`. -/
 def CompilerTyp.hasVariable {serial} (typ : CompilerTyp) (path : Pure serial) : Prop :=
   typ.serial = serial ∧
-    match path with
-    | .ref _ under =>
-      ∃ entry,
-        typ.captured under.sourceIndex.down = some entry ∧ entry.value.weakensTo typ.value
-    | .val _ => False
+    ∃ entry,
+      path.lookup typ.captured = some entry ∧ entry.value.weakensTo typ.value
 
 /-- Semantic subtyping judgment: `source` and `target` share a lexical typing context, and under every runtime
 environment satisfying that context, every value satisfying `source` also satisfies `target`[^dot-iris].
